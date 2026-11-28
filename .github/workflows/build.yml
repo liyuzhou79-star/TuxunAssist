@@ -54,7 +54,16 @@ jobs:
       - name: Flutter test
         run: flutter test
       - name: Build debug APK
-        run: flutter build apk --debug --target-platform android-arm64
+        run: |
+          set -o pipefail
+          flutter build apk --debug --target-platform android-arm64 2>&1 | tee /tmp/build.log
+      - name: Diagnose build failure
+        if: failure()
+        run: |
+          grep -E "e: |error:|FAILURE|What went wrong|Execution failed|A problem occurred|Could not|minSdk|Manifest merger|warning: " /tmp/build.log | head -30 | cut -c1-240 | while IFS= read -r line; do
+            esc=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g')
+            echo "::error::$esc"
+          done
       - name: Verify APK contents and signing
         run: |
           APK=$(ls build/app/outputs/flutter-apk/app-debug.apk)
