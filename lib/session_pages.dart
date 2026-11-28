@@ -598,6 +598,7 @@ class _HostSessionPageState extends State<HostSessionPage> {
   bool _sharing = false;
   int _sentFrames = 0;
   int _lastFrameCount = -1;
+  String? _lastJpg;
   bool _ended = false;
 
   @override
@@ -640,6 +641,9 @@ class _HostSessionPageState extends State<HostSessionPage> {
       final jpg = frame['jpeg'] as String?;
       if (jpg == null || count == _lastFrameCount) return;
       _lastFrameCount = count;
+      // Static screen: the JPEG is identical, do not waste LAN bandwidth.
+      if (jpg == _lastJpg) return;
+      _lastJpg = jpg;
       await widget.secure.sendJson(<String, dynamic>{
         't': 'frame',
         'seq': count,
@@ -662,7 +666,7 @@ class _HostSessionPageState extends State<HostSessionPage> {
     }
     await NativeBridge.stopCapture();
     await widget.secure.frames.destroy();
-    if (mounted && (popPage || true)) {
+    if (mounted) {
       Navigator.of(context).pop();
     }
   }
@@ -671,6 +675,13 @@ class _HostSessionPageState extends State<HostSessionPage> {
   void dispose() {
     _pump?.cancel();
     _sub?.cancel();
+    if (!_ended) {
+      // Page closed via the system back button: still stop everything.
+      _ended = true;
+      widget.secure.sendJson(<String, dynamic>{'t': 'bye'});
+      NativeBridge.stopCapture();
+      widget.secure.frames.destroy();
+    }
     super.dispose();
   }
 
@@ -764,10 +775,16 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
   Offset? _panStart;
   DateTime? _panStartAt;
   bool _peerGone = false;
+  bool _disconnected = false;
+  DateTime? _lastFrameAt;
+  Timer? _ticker;
 
   @override
   void initState() {
     super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
     _sub = widget.secure.messages.listen((msg) {
       if (msg['t'] == 'frame') {
         final jpg = msg['jpg'] as String?;
@@ -776,6 +793,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
             _image = base64Decode(jpg);
             _frameW = (msg['w'] as num?)?.toInt() ?? _frameW;
             _frameH = (msg['h'] as num?)?.toInt() ?? _frameH;
+            _lastFrameAt = DateTime.now();
           });
         }
       } else if (msg['t'] == 'bye') {
@@ -786,11 +804,19 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
 
   @override
   void dispose() {
+    _ticker?.cancel();
     _sub?.cancel();
+    if (!_disconnected) {
+      _disconnected = true;
+      widget.secure.sendJson(<String, dynamic>{'t': 'bye'});
+      widget.secure.frames.destroy();
+    }
     super.dispose();
   }
 
   Future<void> _disconnect() async {
+    if (_disconnected) return;
+    _disconnected = true;
     try {
       await widget.secure.sendJson(<String, dynamic>{'t': 'bye'});
     } catch (_) {
@@ -799,6 +825,11 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
     await widget.secure.frames.destroy();
     if (mounted) Navigator.of(context).pop();
   }
+
+  bool get _frameStale =>
+      _image != null &&
+      _lastFrameAt != null &&
+      DateTime.now().difference(_lastFrameAt!).inSeconds >= 5;
 
   @override
   Widget build(BuildContext context) {
@@ -825,7 +856,9 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
                   child: Text(
                     _peerGone
                         ? '对方已断开。'
-                        : '已加密连接（${widget.usingRust ? 'Rust' : 'Dart'} 核心），密钥指纹 ${widget.fingerprint}。点画面=点击，拖动=滑动。',
+                        : _frameStale
+                            ? '画面已经几秒没有更新了：可能是对方屏幕没有变化，也可能是对方停止了共享或网络断开。'
+                            : '已加密连接（${widget.usingRust ? 'Rust' : 'Dart'} 核心），密钥指纹 ${widget.fingerprint}。点画面=点击，拖动=滑动。',
                   ),
                 ),
               ],

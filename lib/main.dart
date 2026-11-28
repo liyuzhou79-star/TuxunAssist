@@ -587,7 +587,7 @@ class AboutPage extends StatelessWidget {
                   Text('TuxunAssist',
                       style: Theme.of(context).textTheme.headlineSmall),
                   const SizedBox(height: 4),
-                  const Text('版本 0.1.0'),
+                  const Text('版本 0.1.1'),
                   const SizedBox(height: 8),
                   const Text(
                       '同一局域网内的同屏协助工具：双方明确同意后，一方可以查看另一方的屏幕并协助操作。画面以每秒数帧的节奏在局域网内加密传输，不经过任何服务器。'),
