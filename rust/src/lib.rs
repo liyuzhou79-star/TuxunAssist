@@ -1,0 +1,284 @@
+//! TuxunAssist security core.
+//!
+//! Responsibilities:
+//! - 6-digit pairing codes with 5-minute expiry and single-use semantics
+//! - attempt limiting: lock after 5 wrong tries
+//! - X25519 key agreement, hashed to a 32-byte session key
+//! - ChaCha20-Poly1305 authenticated encryption for control messages
+//! - HMAC-SHA256 message tags (signing) for control messages
+//!
+//! Binding choice (documented in docs/DEV_NOTES.md): plain C ABI exported
+//! functions loaded from Dart via dart:ffi. No code generation step, which
+//! keeps CI simple and reliable.
+
+use chacha20poly1305::aead::{Aead, KeyInit};
+use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
+use rand_core::{OsRng, RngCore};
+use sha2::{Digest, Sha256};
+use x25519_dalek::{PublicKey, StaticSecret};
+
+pub const CODE_TTL_SECONDS: i64 = 300;
+pub const MAX_ATTEMPTS: u32 = 5;
+
+fn random_code() -> String {
+    let mut buf = [0u8; 4];
+    OsRng.fill_bytes(&mut buf);
+    let n = u32::from_le_bytes(buf) % 900_000 + 100_000;
+    format!("{n:06}")
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VerifyResult {
+    Ok,
+    WrongCode,
+    Expired,
+    Locked,
+    AlreadyUsed,
+}
+
+/// A pairing session held by the assisted side. The code can be verified
+/// exactly once; after that, or after expiry/lockout, it is dead.
+#[derive(Debug, Clone)]
+pub struct PairingSession {
+    code: String,
+    expires_at_unix: i64,
+    used: bool,
+    attempts: u32,
+    locked: bool,
+}
+
+impl PairingSession {
+    pub fn new(now_unix: i64) -> Self {
+        Self::with_code(&random_code(), now_unix)
+    }
+
+    pub fn with_code(code: &str, now_unix: i64) -> Self {
+        PairingSession {
+            code: code.to_string(),
+            expires_at_unix: now_unix + CODE_TTL_SECONDS,
+            used: false,
+            attempts: 0,
+            locked: false,
+        }
+    }
+
+    pub fn code(&self) -> &str {
+        &self.code
+    }
+
+    pub fn expires_at_unix(&self) -> i64 {
+        self.expires_at_unix
+    }
+
+    pub fn attempts(&self) -> u32 {
+        self.attempts
+    }
+
+    pub fn verify(&mut self, input: &str, now_unix: i64) -> VerifyResult {
+        if self.locked {
+            return VerifyResult::Locked;
+        }
+        if now_unix > self.expires_at_unix {
+            return VerifyResult::Expired;
+        }
+        if self.used {
+            return VerifyResult::AlreadyUsed;
+        }
+        if input == self.code {
+            self.used = true;
+            VerifyResult::Ok
+        } else {
+            self.attempts += 1;
+            if self.attempts >= MAX_ATTEMPTS {
+                self.locked = true;
+                VerifyResult::Locked
+            } else {
+                VerifyResult::WrongCode
+            }
+        }
+    }
+}
+
+/// Generate a fresh random 32-byte secret key (raw bytes for X25519).
+pub fn generate_secret() -> [u8; 32] {
+    StaticSecret::random_from_rng(OsRng).to_bytes()
+}
+
+pub fn public_from_secret(secret_bytes: &[u8; 32]) -> [u8; 32] {
+    PublicKey::from(&StaticSecret::from(*secret_bytes)).to_bytes()
+}
+
+/// X25519 agreement, hashed with SHA-256 so the result is a uniform
+/// 32-byte symmetric session key.
+pub fn derive_session_key(my_secret: &[u8; 32], peer_public: &[u8; 32]) -> [u8; 32] {
+    let secret = StaticSecret::from(*my_secret);
+    let peer = PublicKey::from(*peer_public);
+    let shared = secret.diffie_hellman(&peer);
+    let digest = Sha256::digest(shared.as_bytes());
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&digest);
+    out
+}
+
+pub fn encrypt_message(key: &[u8; 32], nonce: &[u8; 12], plaintext: &[u8]) -> Option<Vec<u8>> {
+    let cipher = ChaCha20Poly1305::new(Key::from_slice(key));
+    cipher.encrypt(Nonce::from_slice(nonce), plaintext).ok()
+}
+
+pub fn decrypt_message(key: &[u8; 32], nonce: &[u8; 12], ciphertext: &[u8]) -> Option<Vec<u8>> {
+    let cipher = ChaCha20Poly1305::new(Key::from_slice(key));
+    cipher.decrypt(Nonce::from_slice(nonce), ciphertext).ok()
+}
+
+fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
+    let mut key_block = [0u8; 64];
+    if key.len() > 64 {
+        let hashed = Sha256::digest(key);
+        key_block[..32].copy_from_slice(&hashed);
+    } else {
+        key_block[..key.len()].copy_from_slice(key);
+    }
+    let mut ipad = [0x36u8; 64];
+    let mut opad = [0x5cu8; 64];
+    for i in 0..64 {
+        ipad[i] ^= key_block[i];
+        opad[i] ^= key_block[i];
+    }
+    let mut inner = Sha256::new();
+    inner.update(ipad);
+    inner.update(msg);
+    let inner_hash = inner.finalize();
+    let mut outer = Sha256::new();
+    outer.update(opad);
+    outer.update(inner_hash);
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&outer.finalize());
+    out
+}
+
+/// Sign a control message (HMAC-SHA256 tag under the session key).
+pub fn sign_message(key: &[u8; 32], msg: &[u8]) -> [u8; 32] {
+    hmac_sha256(key, msg)
+}
+
+pub fn verify_message_tag(key: &[u8; 32], msg: &[u8], tag: &[u8; 32]) -> bool {
+    let expected = sign_message(key, msg);
+    let mut diff = 0u8;
+    for i in 0..32 {
+        diff |= expected[i] ^ tag[i];
+    }
+    diff == 0
+}
+
+// ---------- C ABI for dart:ffi ----------
+
+fn write_bytes(out: *mut u8, out_cap: usize, data: &[u8]) -> i32 {
+    if out.is_null() || out_cap < data.len() {
+        return -1;
+    }
+    unsafe {
+        std::ptr::copy_nonoverlapping(data.as_ptr(), out, data.len());
+    }
+    data.len() as i32
+}
+
+/// Generate a pairing code. Writes 6 ASCII digits to `out` and returns the
+/// expiry unix timestamp (now + 300), or -1 on failure.
+#[no_mangle]
+pub extern "C" fn tux_generate_code(now_unix: i64, out: *mut u8, out_cap: usize) -> i64 {
+    let session = PairingSession::new(now_unix);
+    if write_bytes(out, out_cap, session.code().as_bytes()) < 0 {
+        return -1;
+    }
+    session.expires_at_unix()
+}
+
+/// Test key agreement: creates two fresh keypairs, derives the session key
+/// both ways and writes the first 16 bytes as lowercase hex (32 chars) to
+/// `out`. Returns chars written, or -1 on failure. Used by the spike UI to
+/// prove the Flutter -> Rust path end to end.
+#[no_mangle]
+pub extern "C" fn tux_test_fingerprint(out: *mut u8, out_cap: usize) -> i32 {
+    let a_secret = generate_secret();
+    let b_secret = generate_secret();
+    let a_public = public_from_secret(&a_secret);
+    let b_public = public_from_secret(&b_secret);
+    let k1 = derive_session_key(&a_secret, &b_public);
+    let k2 = derive_session_key(&b_secret, &a_public);
+    if k1 != k2 {
+        return -1;
+    }
+    let hex: String = k1[..16].iter().map(|b| format!("{b:02x}")).collect();
+    write_bytes(out, out_cap, hex.as_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn code_is_six_digits() {
+        let s = PairingSession::new(1_000);
+        assert_eq!(s.code().len(), 6);
+        assert!(s.code().chars().all(|c| c.is_ascii_digit()));
+        assert_eq!(s.expires_at_unix(), 1_000 + CODE_TTL_SECONDS);
+    }
+
+    #[test]
+    fn correct_code_works_once() {
+        let mut s = PairingSession::with_code("123456", 0);
+        assert_eq!(s.verify("123456", 10), VerifyResult::Ok);
+        assert_eq!(s.verify("123456", 11), VerifyResult::AlreadyUsed);
+    }
+
+    #[test]
+    fn expired_code_rejected() {
+        let mut s = PairingSession::with_code("123456", 0);
+        assert_eq!(
+            s.verify("123456", CODE_TTL_SECONDS + 1),
+            VerifyResult::Expired
+        );
+    }
+
+    #[test]
+    fn locks_after_five_wrong_tries() {
+        let mut s = PairingSession::with_code("123456", 0);
+        for _ in 0..4 {
+            assert_eq!(s.verify("000000", 1), VerifyResult::WrongCode);
+        }
+        assert_eq!(s.verify("000000", 1), VerifyResult::Locked);
+        // Even the right code is refused once locked.
+        assert_eq!(s.verify("123456", 1), VerifyResult::Locked);
+    }
+
+    #[test]
+    fn key_agreement_matches_both_sides() {
+        let a = generate_secret();
+        let b = generate_secret();
+        let k1 = derive_session_key(&a, &public_from_secret(&b));
+        let k2 = derive_session_key(&b, &public_from_secret(&a));
+        assert_eq!(k1, k2);
+    }
+
+    #[test]
+    fn encrypt_roundtrip_and_tamper_fails() {
+        let key = [7u8; 32];
+        let nonce = [3u8; 12];
+        let ct = encrypt_message(&key, &nonce, b"tap:100,200").unwrap();
+        assert_eq!(
+            decrypt_message(&key, &nonce, &ct).unwrap(),
+            b"tap:100,200".to_vec()
+        );
+        let mut bad = ct.clone();
+        bad[0] ^= 1;
+        assert!(decrypt_message(&key, &nonce, &bad).is_none());
+    }
+
+    #[test]
+    fn message_tag_verifies() {
+        let key = [9u8; 32];
+        let tag = sign_message(&key, b"swipe");
+        assert!(verify_message_tag(&key, b"swipe", &tag));
+        assert!(!verify_message_tag(&key, b"tap", &tag));
+    }
+}

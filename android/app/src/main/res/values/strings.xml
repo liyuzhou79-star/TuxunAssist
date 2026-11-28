@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">TuxunAssist 协助操作：仅在您明确同意的协助会话中，代替协助方执行点击和滑动。不会读取其他应用的内容。</string>
+</resources>

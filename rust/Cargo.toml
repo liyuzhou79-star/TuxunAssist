@@ -1,0 +1,15 @@
+[package]
+name = "tuxunassist_core"
+version = "0.0.1"
+edition = "2021"
+description = "TuxunAssist security core: pairing codes, attempt limiting, X25519 key agreement, authenticated encryption for control messages."
+license = "GPL-3.0-only"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+sha2 = "0.10"
+chacha20poly1305 = "0.10"
