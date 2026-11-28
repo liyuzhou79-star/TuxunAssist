@@ -288,10 +288,10 @@ class MainActivity : FlutterActivity() {
     // Shizuku; when authorized, taps/swipes are injected through a
     // Shizuku user service (IInputManager as shell) and the
     // accessibility path stays as the automatic fallback.
-    private var shizukuInput: IShizukuInput? = null
+    private var shizukuInput: ShizukuInputProxy? = null
     private val shizukuConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-            shizukuInput = IShizukuInput.Stub.asInterface(service)
+            shizukuInput = service?.let { ShizukuInputProxy(it) }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {

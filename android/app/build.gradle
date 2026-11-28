@@ -54,10 +54,6 @@ android {
         }
     }
 
-    buildFeatures {
-        aidl = true
-    }
-
     sourceSets {
         main {
             jniLibs.srcDirs = ["src/main/jniLibs"]

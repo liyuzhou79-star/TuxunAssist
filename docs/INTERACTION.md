@@ -248,7 +248,7 @@
   各状态行与连接按钮统一 fadeSwitch 交叉淡变，系统减动效时入场直显、切换归零。
 
 - v0.4.0：Shizuku 增强落地——Kotlin 桥检测未安装/未运行/未授权/已授权四态，
-  授权后经 Shizuku UserService（AIDL，IInputManager.injectInputEvent 反射调用 +
+  授权后经 Shizuku UserService（手写 Binder 协议，IInputManager.injectInputEvent 反射调用 +
   HiddenApiBypass）注入点按/滑动，dispatchTap/dispatchSwipe 先走 Shizuku、
   失败自动退回无障碍；权限页新增 Shizuku 卡（未授权时有请求授权按钮），
   设置页 Shizuku 行显示真实状态。采集仍走 MediaProjection 不变。
