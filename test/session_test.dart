@@ -27,6 +27,27 @@ void main() {
     });
   });
 
+  group('ResumeGuard', () {
+    test('accepts the same fingerprint inside the window', () {
+      final g = ResumeGuard(fingerprint: 'AB12', expiresAtUnix: 1000);
+      expect(g.accept('AB12', 999), isTrue);
+    });
+
+    test('rejects a different fingerprint and expired windows', () {
+      final g = ResumeGuard(fingerprint: 'AB12', expiresAtUnix: 1000);
+      expect(g.accept('ZZ99', 10), isFalse);
+      expect(g.accept('AB12', 1001), isFalse);
+    });
+
+    test('stops after maxResumes', () {
+      final g =
+          ResumeGuard(fingerprint: 'AB12', expiresAtUnix: 1000, maxResumes: 2);
+      expect(g.accept('AB12', 10), isTrue);
+      expect(g.accept('AB12', 11), isTrue);
+      expect(g.accept('AB12', 12), isFalse);
+    });
+  });
+
   group('SessionCrypto (fallback path on host)', () {
     test('two sides derive the same key and roundtrip a message', () async {
       final a = await SessionCrypto.create();

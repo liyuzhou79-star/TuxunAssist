@@ -26,6 +26,11 @@ import 'security_core.dart';
 ///   {"t":"tap","x":0..1,"y":0..1}                          joiner -> host
 ///   {"t":"swipe","x1":..,"y1":..,"x2":..,"y2":..,"ms":300} joiner -> host
 ///   {"t":"bye"}                                            either side
+///   {"t":"ping"} / {"t":"pong"}                            heartbeat, 3 s
+/// After an accepted session drops, the joiner may reconnect within
+/// 30 s with {"t":"resume","fp":<session key fingerprint>} as the first
+/// frame; the host only accepts it when the fingerprint matches the
+/// just-ended session, then both sides keep using the same key.
 const int sessionPort = 47810;
 
 String b64(Uint8List bytes) => base64Encode(bytes);
@@ -46,6 +51,13 @@ class FrameChannel {
 
   Stream<Uint8List> get messages => _messages.stream;
   bool get closed => _closed;
+
+  bool _flushing = false;
+
+  /// True while a previous write has not flushed yet. Frame senders use
+  /// this as a backpressure signal: skip new frames instead of queueing
+  /// stale ones behind a congested socket.
+  bool get congested => _flushing;
 
   void _onData(Uint8List data) {
     _buf.addAll(data);
@@ -72,6 +84,14 @@ class FrameChannel {
       len & 0xff,
     ]);
     socket.add(payload);
+    if (!_flushing) {
+      _flushing = true;
+      socket.flush().then((_) {
+        _flushing = false;
+      }, onError: (_) {
+        _flushing = false;
+      });
+    }
   }
 
   void sendJson(Map<String, dynamic> msg) {
@@ -117,7 +137,8 @@ class SecureChannel {
   }
 
   Future<void> sendJson(Map<String, dynamic> msg) async {
-    final enc = await crypto.encrypt(Uint8List.fromList(utf8.encode(jsonEncode(msg))));
+    final enc =
+        await crypto.encrypt(Uint8List.fromList(utf8.encode(jsonEncode(msg))));
     frames.send(enc);
   }
 }
@@ -153,6 +174,34 @@ class HostPairing {
       return 'locked';
     }
     return 'wrong';
+  }
+}
+
+/// Host-side record of the just-ended session, used to accept a
+/// short-window resume from the same controller without a new pairing
+/// code. The pairing code itself stays single-use; a resume is only
+/// possible with the already-derived session key fingerprint, within
+/// [windowSeconds], and at most [maxResumes] times.
+class ResumeGuard {
+  ResumeGuard({
+    required this.fingerprint,
+    required this.expiresAtUnix,
+    this.maxResumes = 3,
+  });
+
+  final String fingerprint;
+  final int expiresAtUnix;
+  final int maxResumes;
+  int resumes = 0;
+
+  static const int windowSeconds = 30;
+
+  bool accept(String peerFingerprint, int nowUnix) {
+    if (peerFingerprint != fingerprint) return false;
+    if (nowUnix > expiresAtUnix) return false;
+    if (resumes >= maxResumes) return false;
+    resumes += 1;
+    return true;
   }
 }
 

@@ -47,6 +47,8 @@ class _HostPageState extends State<HostPage> {
   String _status = '正在准备…';
   JoinRequest? _pending;
   Completer<bool>? _decision;
+  SessionCrypto? _resumeCrypto;
+  ResumeGuard? _resumeGuard;
   Timer? _ticker;
   bool _a11y = false;
 
@@ -88,75 +90,116 @@ class _HostPageState extends State<HostPage> {
   Future<void> _onSocket(Socket socket) async {
     final channel = FrameChannel(socket);
     channel.messages.listen((payload) async {
-      Map<String, dynamic> msg;
       try {
-        msg = jsonDecode(utf8.decode(payload)) as Map<String, dynamic>;
-      } catch (_) {
-        return;
-      }
-      if (msg['t'] != 'hello') return;
-      final hp = _hostPairing;
-      final crypto = _crypto;
-      if (hp == null || crypto == null) {
-        channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'code'});
-        return;
-      }
-      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      final result = hp.verify((msg['code'] as String? ?? ''), now);
-      if (result != 'ok') {
-        channel.sendJson(<String, dynamic>{
-          't': 'reject',
-          'why': result == 'wrong' ? 'code' : result,
+        Map<String, dynamic> msg;
+        try {
+          msg = jsonDecode(utf8.decode(payload)) as Map<String, dynamic>;
+        } catch (_) {
+          return;
+        }
+        if (msg['t'] == 'resume') {
+          final guard = _resumeGuard;
+          final resumeCrypto = _resumeCrypto;
+          final nowR = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+          if (guard == null ||
+              resumeCrypto == null ||
+              !guard.accept((msg['fp'] as String?) ?? '', nowR)) {
+            channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'code'});
+            return;
+          }
+          channel.sendJson(<String, dynamic>{'t': 'accept', 'resume': true});
+          final secure = SecureChannel(channel, resumeCrypto);
+          if (!mounted) return;
+          await Navigator.of(context).push<String>(
+            MaterialPageRoute<String>(
+              builder: (_) => HostSessionPage(
+                secure: secure,
+                controllerName: (msg['name'] as String?) ?? '对方',
+                fingerprint: resumeCrypto.fingerprint,
+              ),
+            ),
+          );
+          if (mounted) {
+            setState(() => _status = '上一次协助已结束。需要再次协助时，把新配对码给对方。');
+          }
+          return;
+        }
+        if (msg['t'] != 'hello') return;
+        final hp = _hostPairing;
+        final crypto = _crypto;
+        if (hp == null || crypto == null) {
+          channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'code'});
+          return;
+        }
+        final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+        final result = hp.verify((msg['code'] as String? ?? ''), now);
+        if (result != 'ok') {
+          channel.sendJson(<String, dynamic>{
+            't': 'reject',
+            'why': result == 'wrong' ? 'code' : result,
+          });
+          return;
+        }
+        Uint8List peerPublic;
+        try {
+          peerPublic = unb64(msg['pub'] as String);
+        } catch (_) {
+          channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'code'});
+          return;
+        }
+        final request = JoinRequest(
+          deviceName: (msg['name'] as String?) ?? '未知设备',
+          peerPublic: peerPublic,
+          channel: channel,
+          crypto: crypto,
+        );
+        if (!mounted) return;
+        setState(() {
+          _pending = request;
+          _status = '收到协助请求，请确认是否同意。';
         });
-        return;
-      }
-      Uint8List peerPublic;
-      try {
-        peerPublic = unb64(msg['pub'] as String);
-      } catch (_) {
-        channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'code'});
-        return;
-      }
-      final request = JoinRequest(
-        deviceName: (msg['name'] as String?) ?? '未知设备',
-        peerPublic: peerPublic,
-        channel: channel,
-        crypto: crypto,
-      );
-      if (!mounted) return;
-      setState(() {
-        _pending = request;
-        _status = '收到协助请求，请确认是否同意。';
-      });
-      final completer = Completer<bool>();
-      _decision = completer;
-      final accepted = await completer.future;
-      if (!mounted) return;
-      setState(() => _pending = null);
-      if (!accepted) {
-        channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'user'});
-        return;
-      }
-      await crypto.derive(peerPublic);
-      channel.sendJson(<String, dynamic>{
-        't': 'accept',
-        'pub': b64(crypto.publicKey),
-      });
-      final secure = SecureChannel(channel, crypto);
-      if (!mounted) return;
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => HostSessionPage(
-            secure: secure,
-            controllerName: request.deviceName,
-            fingerprint: crypto.fingerprint,
+        final completer = Completer<bool>();
+        _decision = completer;
+        final accepted = await completer.future;
+        if (!mounted) return;
+        setState(() => _pending = null);
+        if (!accepted) {
+          channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'user'});
+          return;
+        }
+        await crypto.derive(peerPublic);
+        channel.sendJson(<String, dynamic>{
+          't': 'accept',
+          'pub': b64(crypto.publicKey),
+        });
+        final secure = SecureChannel(channel, crypto);
+        if (!mounted) return;
+        final sessionResult = await Navigator.of(context).push<String>(
+          MaterialPageRoute<String>(
+            builder: (_) => HostSessionPage(
+              secure: secure,
+              controllerName: request.deviceName,
+              fingerprint: crypto.fingerprint,
+            ),
           ),
-        ),
-      );
-      // Code was single-use: issue a fresh one for any next session.
-      _regenerate();
-      if (mounted) {
-        setState(() => _status = '上一次协助已结束。需要再次协助时，把新配对码给对方。');
+        );
+        // Arm a 30 s resume window for this controller (same session key
+        // only; the pairing code itself stays single-use).
+        _resumeCrypto = crypto;
+        _resumeGuard = ResumeGuard(
+          fingerprint: crypto.fingerprint,
+          expiresAtUnix: DateTime.now().millisecondsSinceEpoch ~/ 1000 +
+              ResumeGuard.windowSeconds,
+        );
+        // Code was single-use: issue a fresh one for any next session.
+        _regenerate();
+        if (mounted) {
+          setState(() => _status = sessionResult == 'lost'
+              ? '对方连接中断，会话已结束。'
+              : '上一次协助已结束。需要再次协助时，把新配对码给对方。');
+        }
+      } catch (_) {
+        // One bad socket must never affect the listener or others.
       }
     });
   }
@@ -457,6 +500,8 @@ class _JoinPageState extends State<JoinPage> {
         MaterialPageRoute<void>(
           builder: (_) => ControllerSessionPage(
             secure: secure,
+            crypto: crypto,
+            hostAddress: host,
             fingerprint: crypto.fingerprint,
             usingRust: crypto.usingRust,
           ),
@@ -656,6 +701,8 @@ class HostSessionPage extends StatefulWidget {
 class _HostSessionPageState extends State<HostSessionPage> {
   StreamSubscription<Map<String, dynamic>>? _sub;
   Timer? _pump;
+  Timer? _heartbeat;
+  DateTime _lastActivity = DateTime.now();
   bool _sharing = false;
   int _sentFrames = 0;
   int _lastFrameCount = -1;
@@ -668,9 +715,25 @@ class _HostSessionPageState extends State<HostSessionPage> {
     AppSettings.keepScreenOn().then((on) {
       if (on) NativeBridge.setKeepScreenOn(true);
     });
+    _heartbeat = Timer.periodic(const Duration(seconds: 3), (_) async {
+      try {
+        await widget.secure.sendJson(<String, dynamic>{'t': 'ping'});
+      } catch (_) {
+        // liveness check below handles a dead channel
+      }
+      if (DateTime.now().difference(_lastActivity).inSeconds > 10) {
+        _end('lost');
+      }
+    });
     _sub = widget.secure.messages.listen((msg) async {
+      _lastActivity = DateTime.now();
+      if (msg['t'] == 'ping') {
+        await widget.secure.sendJson(<String, dynamic>{'t': 'pong'});
+        return;
+      }
+      if (msg['t'] == 'pong') return;
       if (msg['t'] == 'bye') {
-        _end(popPage: true);
+        _end('ended');
         return;
       }
       final size = await NativeBridge.screenSize();
@@ -705,6 +768,9 @@ class _HostSessionPageState extends State<HostSessionPage> {
       final count = (frame['frames'] as num?)?.toInt() ?? 0;
       final jpg = frame['jpeg'] as String?;
       if (jpg == null || count == _lastFrameCount) return;
+      // Backpressure: socket still flushing -> skip this frame instead
+      // of queueing stale frames behind it.
+      if (widget.secure.frames.congested) return;
       _lastFrameCount = count;
       // Static screen: the JPEG is identical, do not waste LAN bandwidth.
       if (jpg == _lastJpg) return;
@@ -720,10 +786,11 @@ class _HostSessionPageState extends State<HostSessionPage> {
     });
   }
 
-  Future<void> _end({bool popPage = false}) async {
+  Future<void> _end([String result = 'ended']) async {
     if (_ended) return;
     _ended = true;
     _pump?.cancel();
+    _heartbeat?.cancel();
     try {
       await widget.secure.sendJson(<String, dynamic>{'t': 'bye'});
     } catch (_) {
@@ -732,7 +799,7 @@ class _HostSessionPageState extends State<HostSessionPage> {
     await NativeBridge.stopCapture();
     await widget.secure.frames.destroy();
     if (mounted) {
-      Navigator.of(context).pop();
+      Navigator.of(context).pop(result);
     }
   }
 
@@ -740,6 +807,7 @@ class _HostSessionPageState extends State<HostSessionPage> {
   void dispose() {
     NativeBridge.setKeepScreenOn(false);
     _pump?.cancel();
+    _heartbeat?.cancel();
     _sub?.cancel();
     if (!_ended) {
       // Page closed via the system back button: still stop everything.
@@ -779,7 +847,7 @@ class _HostSessionPageState extends State<HostSessionPage> {
                   const Text('通知栏有“停止共享”，随时可断开。'),
                   const SizedBox(height: 12),
                   FilledButton.icon(
-                    onPressed: () => _end(),
+                    onPressed: () => _end('ended'),
                     icon: const Icon(Icons.stop_circle),
                     label: const Text('断开连接'),
                   ),
@@ -796,15 +864,27 @@ class _HostSessionPageState extends State<HostSessionPage> {
                 children: [
                   Text('密钥指纹：${widget.fingerprint}（与对方一致才对）'),
                   const SizedBox(height: 8),
-                  Text(_sharing
-                      ? '共享中，已发送 $_sentFrames 帧。'
-                      : '点按钮开始共享，系统会弹窗确认。'),
-                  const SizedBox(height: 12),
-                  if (!_sharing)
-                    FilledButton(
-                      onPressed: _startSharing,
-                      child: const Text('开始共享屏幕'),
-                    ),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 300),
+                    child: _sharing
+                        ? Align(
+                            key: const ValueKey<String>('sharing'),
+                            alignment: Alignment.centerLeft,
+                            child: Text('共享中，已发送 $_sentFrames 帧。'),
+                          )
+                        : Column(
+                            key: const ValueKey<String>('idle'),
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('点按钮开始共享，系统会弹窗确认。'),
+                              const SizedBox(height: 12),
+                              FilledButton(
+                                onPressed: _startSharing,
+                                child: const Text('开始共享屏幕'),
+                              ),
+                            ],
+                          ),
+                  ),
                 ],
               ),
             ),
@@ -816,16 +896,20 @@ class _HostSessionPageState extends State<HostSessionPage> {
 }
 
 /// Controller side during a live session: live view, tap/swipe forwarding,
-/// disconnect.
+/// heartbeat with resume-reconnect, quality readout, disconnect.
 class ControllerSessionPage extends StatefulWidget {
   const ControllerSessionPage({
     super.key,
     required this.secure,
+    required this.crypto,
+    required this.hostAddress,
     required this.fingerprint,
     required this.usingRust,
   });
 
   final SecureChannel secure;
+  final SessionCrypto crypto;
+  final String hostAddress;
   final String fingerprint;
   final bool usingRust;
 
@@ -834,6 +918,7 @@ class ControllerSessionPage extends StatefulWidget {
 }
 
 class _ControllerSessionPageState extends State<ControllerSessionPage> {
+  SecureChannel? _secure;
   StreamSubscription<Map<String, dynamic>>? _sub;
   Uint8List? _image;
   int _frameW = 0;
@@ -842,8 +927,14 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
   DateTime? _panStartAt;
   bool _peerGone = false;
   bool _disconnected = false;
+  bool _reconnecting = false;
   DateTime? _lastFrameAt;
+  DateTime _lastActivity = DateTime.now();
+  final List<DateTime> _frameTimes = <DateTime>[];
   Timer? _ticker;
+  Timer? _heartbeat;
+
+  SecureChannel get secure => _secure ?? widget.secure;
 
   @override
   void initState() {
@@ -851,35 +942,118 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
     AppSettings.keepScreenOn().then((on) {
       if (on) NativeBridge.setKeepScreenOn(true);
     });
+    _attach(widget.secure);
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {});
+      _watchdog();
     });
-    _sub = widget.secure.messages.listen((msg) {
-      if (msg['t'] == 'frame') {
-        final jpg = msg['jpg'] as String?;
-        if (jpg != null) {
-          setState(() {
-            _image = base64Decode(jpg);
-            _frameW = (msg['w'] as num?)?.toInt() ?? _frameW;
-            _frameH = (msg['h'] as num?)?.toInt() ?? _frameH;
-            _lastFrameAt = DateTime.now();
-          });
-        }
-      } else if (msg['t'] == 'bye') {
-        setState(() => _peerGone = true);
+    _heartbeat = Timer.periodic(const Duration(seconds: 3), (_) async {
+      if (_reconnecting || _peerGone || _disconnected) return;
+      try {
+        await secure.sendJson(<String, dynamic>{'t': 'ping'});
+      } catch (_) {
+        // watchdog handles a dead channel
       }
     });
+  }
+
+  void _attach(SecureChannel channel) {
+    _secure = channel;
+    _sub?.cancel();
+    _sub = channel.messages.listen(
+      (msg) {
+        _lastActivity = DateTime.now();
+        if (msg['t'] == 'ping') {
+          secure.sendJson(<String, dynamic>{'t': 'pong'});
+          return;
+        }
+        if (msg['t'] == 'pong') return;
+        if (msg['t'] == 'frame') {
+          final jpg = msg['jpg'] as String?;
+          if (jpg != null) {
+            setState(() {
+              _image = base64Decode(jpg);
+              _frameW = (msg['w'] as num?)?.toInt() ?? _frameW;
+              _frameH = (msg['h'] as num?)?.toInt() ?? _frameH;
+              _lastFrameAt = DateTime.now();
+              _frameTimes.add(DateTime.now());
+            });
+          }
+        } else if (msg['t'] == 'bye') {
+          setState(() => _peerGone = true);
+        }
+      },
+      onDone: () {
+        // Socket closed underneath us: the watchdog will reconnect.
+        _lastActivity = DateTime.fromMillisecondsSinceEpoch(0);
+      },
+    );
+  }
+
+  void _watchdog() {
+    if (_peerGone || _disconnected || _reconnecting) return;
+    if (DateTime.now().difference(_lastActivity).inSeconds > 10) {
+      _reconnect();
+    }
+  }
+
+  /// Reconnect with the SAME session key (resume window on the host is
+  /// 30 s). The pairing code is never reused.
+  Future<void> _reconnect() async {
+    if (_reconnecting) return;
+    setState(() => _reconnecting = true);
+    final old = secure;
+    await _sub?.cancel();
+    await old.frames.destroy();
+    final deadline = DateTime.now().add(const Duration(seconds: 30));
+    while (mounted && !_disconnected && DateTime.now().isBefore(deadline)) {
+      FrameChannel? channel;
+      try {
+        final socket = await Socket.connect(widget.hostAddress, sessionPort,
+            timeout: const Duration(seconds: 4));
+        channel = FrameChannel(socket);
+        final name = await AppSettings.effectiveDeviceName(
+            await NativeBridge.deviceName());
+        channel.sendJson(<String, dynamic>{
+          't': 'resume',
+          'fp': widget.fingerprint,
+          'name': name,
+        });
+        final reply =
+            await channel.messages.first.timeout(const Duration(seconds: 5));
+        final msg = jsonDecode(utf8.decode(reply)) as Map<String, dynamic>;
+        if (msg['t'] == 'accept') {
+          final channel2 = SecureChannel(channel, widget.crypto);
+          _lastActivity = DateTime.now();
+          _attach(channel2);
+          if (mounted) setState(() => _reconnecting = false);
+          return;
+        }
+        await channel.destroy();
+      } catch (_) {
+        await channel?.destroy();
+      }
+      await Future<void>.delayed(const Duration(seconds: 3));
+    }
+    if (mounted) {
+      setState(() {
+        _reconnecting = false;
+        _peerGone = true;
+      });
+    }
   }
 
   @override
   void dispose() {
     NativeBridge.setKeepScreenOn(false);
     _ticker?.cancel();
+    _heartbeat?.cancel();
     _sub?.cancel();
     if (!_disconnected) {
       _disconnected = true;
-      widget.secure.sendJson(<String, dynamic>{'t': 'bye'});
-      widget.secure.frames.destroy();
+      secure.sendJson(<String, dynamic>{'t': 'bye'});
+      secure.frames.destroy();
     }
     super.dispose();
   }
@@ -888,11 +1062,11 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
     if (_disconnected) return;
     _disconnected = true;
     try {
-      await widget.secure.sendJson(<String, dynamic>{'t': 'bye'});
+      await secure.sendJson(<String, dynamic>{'t': 'bye'});
     } catch (_) {
       // ignore
     }
-    await widget.secure.frames.destroy();
+    await secure.frames.destroy();
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -900,6 +1074,32 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
       _image != null &&
       _lastFrameAt != null &&
       DateTime.now().difference(_lastFrameAt!).inSeconds >= 5;
+
+  double get _fps {
+    final now = DateTime.now();
+    _frameTimes.removeWhere((t) => now.difference(t).inSeconds > 4);
+    return _frameTimes.length / 4.0;
+  }
+
+  String get _statusCategory {
+    if (_peerGone) return 'gone';
+    if (_reconnecting) return 'reconnecting';
+    if (_frameStale) return 'stale';
+    return 'connected';
+  }
+
+  String get _statusText {
+    switch (_statusCategory) {
+      case 'gone':
+        return '对方已断开。';
+      case 'reconnecting':
+        return '连接中断，正在重连…';
+      case 'stale':
+        return '画面几秒没更新：可能屏幕没变化，也可能已断开。';
+      default:
+        return '已加密连接 · 指纹 ${widget.fingerprint} · 点=点击，拖=滑动';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -923,14 +1123,25 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
                 const Icon(Icons.lock, size: 18),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text(
-                    _peerGone
-                        ? '对方已断开。'
-                        : _frameStale
-                            ? '画面几秒没更新：可能屏幕没变化，也可能已断开。'
-                            : '已加密连接 · 指纹 ${widget.fingerprint} · 点=点击，拖=滑动',
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    child: Align(
+                      key: ValueKey<String>(_statusCategory),
+                      alignment: Alignment.centerLeft,
+                      child: Text(_statusText),
+                    ),
                   ),
                 ),
+                if (_image != null && !_peerGone)
+                  TweenAnimationBuilder<double>(
+                    tween: Tween<double>(end: _fps),
+                    duration: const Duration(milliseconds: 600),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, value, _) => Text(
+                      '约 ${value.toStringAsFixed(1)} 帧/秒',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -958,7 +1169,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
                         return GestureDetector(
                           onTapUp: (details) async {
                             final local = details.localPosition;
-                            await widget.secure.sendJson(<String, dynamic>{
+                            await secure.sendJson(<String, dynamic>{
                               't': 'tap',
                               'x': (local.dx / dispW).clamp(0.0, 1.0),
                               'y': (local.dy / dispH).clamp(0.0, 1.0),
@@ -975,7 +1186,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
                             final ms = DateTime.now()
                                 .difference(_panStartAt ?? DateTime.now())
                                 .inMilliseconds;
-                            await widget.secure.sendJson(<String, dynamic>{
+                            await secure.sendJson(<String, dynamic>{
                               't': 'swipe',
                               'x1': (start.dx / dispW).clamp(0.0, 1.0),
                               'y1': (start.dy / dispH).clamp(0.0, 1.0),

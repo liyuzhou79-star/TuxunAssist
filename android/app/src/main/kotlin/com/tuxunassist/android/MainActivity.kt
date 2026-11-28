@@ -169,6 +169,9 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    private var nsdHostRetryUsed = false
+    private var nsdDiscoveryRetryUsed = false
+
     private fun startNsdHost(customName: String?) {
         stopNsdHost()
         val shown = if (customName.isNullOrBlank()) deviceName() else customName
@@ -178,8 +181,16 @@ class MainActivity : FlutterActivity() {
             port = SESSION_PORT
         }
         val listener = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(i: NsdServiceInfo?) {}
-            override fun onRegistrationFailed(i: NsdServiceInfo?, code: Int) {}
+            override fun onServiceRegistered(i: NsdServiceInfo?) {
+                nsdHostRetryUsed = false
+            }
+            override fun onRegistrationFailed(i: NsdServiceInfo?, code: Int) {
+                if (!nsdHostRetryUsed) {
+                    nsdHostRetryUsed = true
+                    android.os.Handler(android.os.Looper.getMainLooper())
+                        .postDelayed({ startNsdHost(customName) }, 2000)
+                }
+            }
             override fun onServiceUnregistered(i: NsdServiceInfo?) {}
             override fun onUnregistrationFailed(i: NsdServiceInfo?, code: Int) {}
         }
@@ -201,9 +212,17 @@ class MainActivity : FlutterActivity() {
     private fun startDiscovery() {
         stopDiscovery()
         val listener = object : NsdManager.DiscoveryListener {
-            override fun onDiscoveryStarted(serviceType: String?) {}
+            override fun onDiscoveryStarted(serviceType: String?) {
+                nsdDiscoveryRetryUsed = false
+            }
             override fun onDiscoveryStopped(serviceType: String?) {}
-            override fun onStartDiscoveryFailed(serviceType: String?, code: Int) {}
+            override fun onStartDiscoveryFailed(serviceType: String?, code: Int) {
+                if (!nsdDiscoveryRetryUsed) {
+                    nsdDiscoveryRetryUsed = true
+                    android.os.Handler(android.os.Looper.getMainLooper())
+                        .postDelayed({ startDiscovery() }, 2000)
+                }
+            }
             override fun onStopDiscoveryFailed(serviceType: String?, code: Int) {}
 
             override fun onServiceFound(serviceInfo: NsdServiceInfo?) {

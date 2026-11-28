@@ -8,7 +8,7 @@ import 'security_core.dart';
 import 'session_pages.dart';
 import 'settings_page.dart';
 
-const String kAppVersion = '0.2.1';
+const String kAppVersion = '0.3.0';
 
 void main() {
   runApp(const TuxunAssistApp());
