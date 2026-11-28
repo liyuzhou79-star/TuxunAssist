@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import 'app_settings.dart';
 import 'lan_session.dart';
 import 'native_bridge.dart';
 import 'security_core.dart';
@@ -14,9 +15,9 @@ import 'security_core.dart';
 String _rejectText(String why) {
   switch (why) {
     case 'code':
-      return '配对码不对或已失效，请向对方重新确认。';
+      return '配对码不对或已失效。';
     case 'locked':
-      return '对方的配对码已因错误次数过多被锁定，请对方重新生成。';
+      return '对方配对码已锁定，请对方重新生成。';
     case 'expired':
       return '配对码已过期，请对方重新生成。';
     case 'used':
@@ -61,7 +62,8 @@ class _HostPageState extends State<HostPage> {
   Future<void> _setup() async {
     _ip = await NativeBridge.localIp();
     _a11y = await NativeBridge.accessibilityEnabled();
-    await NativeBridge.startNsdHost();
+    final customName = await AppSettings.deviceName();
+    await NativeBridge.startNsdHost(customName.isEmpty ? null : customName);
     try {
       _server = await ServerSocket.bind(InternetAddress.anyIPv4, sessionPort);
       _server!.listen(_onSocket);
@@ -70,7 +72,7 @@ class _HostPageState extends State<HostPage> {
     }
     _regenerate();
     if (mounted) {
-      setState(() => _status = '把配对码或二维码给协助您的人，等待对方连接。');
+      setState(() => _status = '把码给对方，等对方连接。');
     }
   }
 
@@ -203,16 +205,31 @@ class _HostPageState extends State<HostPage> {
                   ),
                   const SizedBox(height: 12),
                   Center(
-                    child: Text(
-                      expired ? '已过期' : (_pairing?.code ?? '------'),
-                      style: Theme.of(context).textTheme.displayMedium,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 300),
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: CurvedAnimation(
+                            parent: animation, curve: Curves.easeOutCubic),
+                        child: ScaleTransition(
+                          scale: Tween<double>(begin: 0.96, end: 1.0).animate(
+                              CurvedAnimation(
+                                  parent: animation,
+                                  curve: Curves.easeOutCubic)),
+                          child: child,
+                        ),
+                      ),
+                      child: Text(
+                        expired ? '已过期' : (_pairing?.code ?? '------'),
+                        key: ValueKey<String>(
+                            expired ? 'expired' : (_pairing?.code ?? '')),
+                        style: Theme.of(context).textTheme.displayMedium,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 8),
                   Center(
-                    child: Text(expired
-                        ? '配对码已失效，请重新生成。'
-                        : '有效期还剩 $left 秒，只能使用一次。'),
+                    child:
+                        Text(expired ? '配对码已失效，请重新生成。' : '还剩 $left 秒，只能用一次。'),
                   ),
                   const SizedBox(height: 12),
                   Center(
@@ -232,7 +249,7 @@ class _HostPageState extends State<HostPage> {
                   ),
                   const SizedBox(height: 4),
                   Center(
-                    child: Text('对方也可以扫这个二维码连接（地址 ${_ip ?? '获取中'}）'),
+                    child: Text('或扫码连接（${_ip ?? '获取中'}）'),
                   ),
                   const SizedBox(height: 8),
                   Text('安全核心：${SecurityCore.instance.backendName}'),
@@ -240,48 +257,70 @@ class _HostPageState extends State<HostPage> {
               ),
             ),
           ),
-          if (_pending != null) ...[
-            const SizedBox(height: 16),
-            Card(
-              color: Theme.of(context).colorScheme.secondaryContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.person_add_alt),
-                        const SizedBox(width: 8),
-                        Text('协助请求',
-                            style: Theme.of(context).textTheme.titleMedium),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text('「${_pending!.deviceName}」想协助您。同意后对方能看到您的屏幕并操作，直到您断开为止。'),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: () => _decide(true),
-                            child: const Text('同意'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => _decide(false),
-                            child: const Text('拒绝'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 300),
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: CurvedAnimation(
+                  parent: animation, curve: Curves.easeOutCubic),
+              child: SlideTransition(
+                position: Tween<Offset>(
+                        begin: const Offset(0, -0.04), end: Offset.zero)
+                    .animate(CurvedAnimation(
+                        parent: animation, curve: Curves.easeOutCubic)),
+                child: child,
               ),
             ),
-          ],
+            child: _pending == null
+                ? const SizedBox.shrink(key: ValueKey<String>('no-request'))
+                : Column(
+                    key: const ValueKey<String>('request'),
+                    children: [
+                      const SizedBox(height: 16),
+                      Card(
+                        color: Theme.of(context).colorScheme.secondaryContainer,
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(Icons.person_add_alt),
+                                  const SizedBox(width: 8),
+                                  Text('协助请求',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                  '「${_pending!.deviceName}」想协助您，同意后能看您的屏幕并操作。'),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: FilledButton(
+                                      onPressed: () => _decide(true),
+                                      child: const Text('同意'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: () => _decide(false),
+                                      child: const Text('拒绝'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
           const SizedBox(height: 16),
           Card(
             child: Padding(
@@ -291,9 +330,7 @@ class _HostPageState extends State<HostPage> {
                 children: [
                   Text(_status),
                   const SizedBox(height: 8),
-                  Text(_a11y
-                      ? '无障碍已开启，对方可以帮您点击和滑动。'
-                      : '无障碍未开启：对方只能看屏幕，不能操作。需要操作请先开启。'),
+                  Text(_a11y ? '无障碍已开启，对方可操作。' : '无障碍未开启，对方只能看。'),
                   if (!_a11y)
                     Align(
                       alignment: Alignment.centerLeft,
@@ -367,9 +404,9 @@ class _JoinPageState extends State<JoinPage> {
       final data = jsonDecode(raw) as Map<String, dynamic>;
       _ipInput.text = (data['ip'] as String?) ?? '';
       _codeInput.text = (data['code'] as String?) ?? '';
-      setState(() => _message = '已从二维码填入地址和配对码。');
+      setState(() => _message = '已填入地址和配对码。');
     } catch (_) {
-      setState(() => _message = '这个二维码不是 TuxunAssist 的配对二维码。');
+      setState(() => _message = '不是 TuxunAssist 的配对二维码。');
     }
   }
 
@@ -390,15 +427,16 @@ class _JoinPageState extends State<JoinPage> {
           timeout: const Duration(seconds: 10));
       channel = FrameChannel(socket);
       final crypto = await SessionCrypto.create();
-      final name = await NativeBridge.deviceName();
+      final name = await AppSettings.effectiveDeviceName(
+          await NativeBridge.deviceName());
       channel.sendJson(<String, dynamic>{
         't': 'hello',
         'name': name,
         'pub': b64(crypto.publicKey),
         'code': code,
       });
-      final reply = await channel.messages.first
-          .timeout(const Duration(seconds: 120));
+      final reply =
+          await channel.messages.first.timeout(const Duration(seconds: 120));
       final msg = jsonDecode(utf8.decode(reply)) as Map<String, dynamic>;
       if (msg['t'] == 'reject') {
         setState(() {
@@ -458,7 +496,7 @@ class _JoinPageState extends State<JoinPage> {
                   ),
                   const SizedBox(height: 8),
                   if (_devices.isEmpty)
-                    const Text('正在搜索同一局域网内打开了“请求协助”的设备…也可以直接在下面填写地址。')
+                    const Text('正在搜索附近设备，也可在下面填地址。')
                   else
                     for (final d in _devices.values)
                       ListTile(
@@ -469,7 +507,7 @@ class _JoinPageState extends State<JoinPage> {
                         onTap: () {
                           setState(() {
                             _ipInput.text = (d['host'] as String?) ?? '';
-                            _message = '已选设备，再输入对方给的 6 位配对码即可连接。';
+                            _message = '已选设备，输入配对码即可。';
                           });
                         },
                       ),
@@ -515,9 +553,32 @@ class _JoinPageState extends State<JoinPage> {
                   Row(
                     children: [
                       Expanded(
-                        child: FilledButton(
-                          onPressed: _connecting ? null : _connect,
-                          child: Text(_connecting ? '连接中…' : '连接'),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 200),
+                          child: _connecting
+                              ? const FilledButton(
+                                  key: ValueKey<String>('connecting'),
+                                  onPressed: null,
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.5,
+                                        ),
+                                      ),
+                                      SizedBox(width: 10),
+                                      Text('连接中…'),
+                                    ],
+                                  ),
+                                )
+                              : FilledButton(
+                                  key: const ValueKey<String>('connect'),
+                                  onPressed: _connect,
+                                  child: const Text('连接'),
+                                ),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -710,7 +771,7 @@ class _HostSessionPageState extends State<HostSessionPage> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  const Text('屏幕上方通知栏也会一直显示共享状态；通知里的“停止共享”也能立刻停掉画面。'),
+                  const Text('通知栏有“停止共享”，随时可断开。'),
                   const SizedBox(height: 12),
                   FilledButton.icon(
                     onPressed: () => _end(),
@@ -728,11 +789,11 @@ class _HostSessionPageState extends State<HostSessionPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('会话密钥指纹：${widget.fingerprint}（应与对方屏幕上的一致）'),
+                  Text('密钥指纹：${widget.fingerprint}（与对方一致才对）'),
                   const SizedBox(height: 8),
                   Text(_sharing
-                      ? '画面共享中，已发送 $_sentFrames 帧（约每秒数帧）。'
-                      : '点下面的按钮开始共享画面，系统会弹窗请您同意。'),
+                      ? '共享中，已发送 $_sentFrames 帧。'
+                      : '点按钮开始共享，系统会弹窗确认。'),
                   const SizedBox(height: 12),
                   if (!_sharing)
                     FilledButton(
@@ -857,8 +918,8 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
                     _peerGone
                         ? '对方已断开。'
                         : _frameStale
-                            ? '画面已经几秒没有更新了：可能是对方屏幕没有变化，也可能是对方停止了共享或网络断开。'
-                            : '已加密连接（${widget.usingRust ? 'Rust' : 'Dart'} 核心），密钥指纹 ${widget.fingerprint}。点画面=点击，拖动=滑动。',
+                            ? '画面几秒没更新：可能屏幕没变化，也可能已断开。'
+                            : '已加密连接 · 指纹 ${widget.fingerprint} · 点=点击，拖=滑动',
                   ),
                 ),
               ],
@@ -869,7 +930,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
               child: _image == null
                   ? const Padding(
                       padding: EdgeInsets.all(24),
-                      child: Text('正在等待对方开始共享屏幕…对方点“开始共享屏幕”并同意系统弹窗后，画面会出现在这里。'),
+                      child: Text('等对方开始共享，画面会出现在这里。'),
                     )
                   : LayoutBuilder(
                       builder: (context, constraints) {

@@ -135,7 +135,7 @@ class MainActivity : FlutterActivity() {
                         )
                     }
                     "startNsdHost" -> {
-                        startNsdHost()
+                        startNsdHost(call.argument<String>("name"))
                         result.success(true)
                     }
                     "stopNsdHost" -> {
@@ -155,10 +155,11 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    private fun startNsdHost() {
+    private fun startNsdHost(customName: String?) {
         stopNsdHost()
+        val shown = if (customName.isNullOrBlank()) deviceName() else customName
         val info = NsdServiceInfo().apply {
-            serviceName = "TuxunAssist-${deviceName()}"
+            serviceName = "TuxunAssist-$shown"
             serviceType = SERVICE_TYPE
             port = SESSION_PORT
         }

@@ -6,8 +6,7 @@ import 'package:flutter/services.dart';
 /// AccessibilityService state/gestures. Every method degrades to a safe
 /// default when the platform side is missing (e.g. in widget tests).
 class NativeBridge {
-  static const MethodChannel _channel =
-      MethodChannel('com.tuxunassist/bridge');
+  static const MethodChannel _channel = MethodChannel('com.tuxunassist/bridge');
 
   static Future<bool> requestCapture() async {
     try {
@@ -43,8 +42,7 @@ class NativeBridge {
 
   static Future<bool> accessibilityEnabled() async {
     try {
-      return await _channel.invokeMethod<bool>('accessibilityEnabled') ??
-          false;
+      return await _channel.invokeMethod<bool>('accessibilityEnabled') ?? false;
     } on PlatformException {
       return false;
     } on MissingPluginException {
@@ -100,14 +98,14 @@ class NativeBridge {
   static Future<bool> dispatchSwipe(
       double x1, double y1, double x2, double y2, int durationMs) async {
     try {
-      return await _channel.invokeMethod<bool>('dispatchSwipe',
-              <String, dynamic>{
-                'x1': x1,
-                'y1': y1,
-                'x2': x2,
-                'y2': y2,
-                'durationMs': durationMs
-              }) ??
+      return await _channel.invokeMethod<bool>(
+              'dispatchSwipe', <String, dynamic>{
+            'x1': x1,
+            'y1': y1,
+            'x2': x2,
+            'y2': y2,
+            'durationMs': durationMs
+          }) ??
           false;
     } on PlatformException {
       return false;
@@ -138,8 +136,7 @@ class NativeBridge {
 
   static Future<Map<String, int>> screenSize() async {
     try {
-      final res =
-          await _channel.invokeMapMethod<String, dynamic>('screenSize');
+      final res = await _channel.invokeMapMethod<String, dynamic>('screenSize');
       return <String, int>{
         'width': (res?['width'] as num?)?.toInt() ?? 0,
         'height': (res?['height'] as num?)?.toInt() ?? 0,
@@ -151,9 +148,10 @@ class NativeBridge {
     }
   }
 
-  static Future<void> startNsdHost() async {
+  static Future<void> startNsdHost([String? serviceName]) async {
     try {
-      await _channel.invokeMethod<void>('startNsdHost');
+      await _channel.invokeMethod<void>(
+          'startNsdHost', <String, dynamic>{'name': serviceName});
     } on PlatformException {
       // ignore
     } on MissingPluginException {

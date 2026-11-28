@@ -5,9 +5,82 @@ import 'package:flutter/material.dart';
 import 'native_bridge.dart';
 import 'security_core.dart';
 import 'session_pages.dart';
+import 'settings_page.dart';
+
+const String kAppVersion = '0.2.0';
 
 void main() {
   runApp(const TuxunAssistApp());
+}
+
+/// App theme: official Material 3 with a soft violet seed, tonal surfaces
+/// and large-radius shapes (calm Material You feel).
+ThemeData buildAppTheme() {
+  final scheme = ColorScheme.fromSeed(
+    seedColor: const Color(0xFF6750A4),
+    brightness: Brightness.light,
+  );
+  return ThemeData(
+    colorScheme: scheme,
+    useMaterial3: true,
+    scaffoldBackgroundColor: scheme.surface,
+    appBarTheme: AppBarTheme(
+      backgroundColor: scheme.surface,
+      foregroundColor: scheme.onSurface,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+    ),
+    cardTheme: CardTheme(
+      elevation: 0,
+      color: scheme.surfaceContainerLow,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+      ),
+    ),
+    dialogTheme: DialogTheme(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+      ),
+    ),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: <TargetPlatform, PageTransitionsBuilder>{
+        TargetPlatform.android: ZoomPageTransitionsBuilder(),
+      },
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: scheme.surfaceContainerHighest.withOpacity(0.45),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: scheme.primary, width: 2),
+      ),
+    ),
+  );
 }
 
 /// Simple in-app state shared by the spike pages.
@@ -24,10 +97,7 @@ class TuxunAssistApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'TuxunAssist',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
-        useMaterial3: true,
-      ),
+      theme: buildAppTheme(),
       home: const HomePage(),
     );
   }
@@ -38,47 +108,41 @@ class HomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('TuxunAssist')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  const Icon(Icons.screen_share, size: 40),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('同屏协助',
-                            style: Theme.of(context).textTheme.titleLarge),
-                        const SizedBox(height: 4),
-                        const Text('同一局域网内，双方都同意后，才能共享屏幕并协助操作。'),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+      appBar: AppBar(
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.asset('assets/app_icon.png', width: 30, height: 30),
             ),
-          ),
-          const SizedBox(height: 16),
-          _BigActionCard(
+            const SizedBox(width: 10),
+            const Text('TuxunAssist'),
+          ],
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          _HeroCard(
             icon: Icons.support_agent,
             title: '协助别人',
-            subtitle: '找到同一局域网内的设备，输入对方的配对码或扫码，查看对方屏幕并协助操作。',
+            subtitle: '看对方屏幕，帮对方操作。',
+            background: scheme.primaryContainer,
+            foreground: scheme.onPrimaryContainer,
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const JoinPage()),
             ),
           ),
-          const SizedBox(height: 12),
-          _BigActionCard(
+          const SizedBox(height: 14),
+          _HeroCard(
             icon: Icons.help_outline,
             title: '请求协助',
-            subtitle: '生成配对码或二维码给可信的人，对方点“同意”后才能看你的屏幕并帮你操作。',
+            subtitle: '让对方看你的屏幕，帮你操作。',
+            background: scheme.secondaryContainer,
+            foreground: scheme.onSecondaryContainer,
             onTap: () async {
               if (!AppState.warningAcknowledged) {
                 final ok = await Navigator.of(context).push<bool>(
@@ -94,38 +158,46 @@ class HomePage extends StatelessWidget {
               );
             },
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
           Card(
             child: Column(
               children: [
                 ListTile(
                   leading: const Icon(Icons.verified_user),
                   title: const Text('权限检查'),
-                  subtitle: const Text('查看投屏和无障碍权限状态，并做验证测试。'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                         builder: (_) => const PermissionsPage()),
                   ),
                 ),
-                const Divider(height: 1),
+                const Divider(height: 1, indent: 16, endIndent: 16),
                 ListTile(
                   leading: const Icon(Icons.pin),
                   title: const Text('本机配对演示'),
-                  subtitle: const Text('在这一台手机上演示配对码生成、验证和防猜锁定。'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => const PairingPage()),
+                    MaterialPageRoute<void>(
+                        builder: (_) => const PairingPage()),
                   ),
                 ),
-                const Divider(height: 1),
+                const Divider(height: 1, indent: 16, endIndent: 16),
                 ListTile(
                   leading: const Icon(Icons.info_outline),
                   title: const Text('关于'),
-                  subtitle: const Text('版本、防滥用说明和开源许可。'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(builder: (_) => const AboutPage()),
+                  ),
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                ListTile(
+                  leading: const Icon(Icons.settings),
+                  title: const Text('设置'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) => const SettingsPage()),
                   ),
                 ),
               ],
@@ -137,43 +209,84 @@ class HomePage extends StatelessWidget {
   }
 }
 
-class _BigActionCard extends StatelessWidget {
-  const _BigActionCard({
+class _HeroCard extends StatefulWidget {
+  const _HeroCard({
     required this.icon,
     required this.title,
     required this.subtitle,
+    required this.background,
+    required this.foreground,
     required this.onTap,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
+  final Color background;
+  final Color foreground;
   final VoidCallback onTap;
 
   @override
+  State<_HeroCard> createState() => _HeroCardState();
+}
+
+class _HeroCardState extends State<_HeroCard> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed != value) setState(() => _pressed = value);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Card(
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Row(
-            children: [
-              Icon(icon, size: 44),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title,
-                        style: Theme.of(context).textTheme.headlineSmall),
-                    const SizedBox(height: 4),
-                    Text(subtitle),
-                  ],
-                ),
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () => _setPressed(false),
+      child: AnimatedScale(
+        scale: _pressed ? 0.98 : 1.0,
+        duration: const Duration(milliseconds: 100),
+        curve: Curves.easeOutCubic,
+        child: Card(
+          color: widget.background,
+          child: InkWell(
+            onTap: widget.onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 27,
+                    backgroundColor: widget.foreground.withOpacity(0.12),
+                    child:
+                        Icon(widget.icon, size: 30, color: widget.foreground),
+                  ),
+                  const SizedBox(width: 18),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.title,
+                          style: Theme.of(context)
+                              .textTheme
+                              .headlineSmall
+                              ?.copyWith(color: widget.foreground),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          widget.subtitle,
+                          style: TextStyle(
+                              color: widget.foreground.withOpacity(0.85)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: widget.foreground),
+                ],
               ),
-              const Icon(Icons.arrow_forward_ios),
-            ],
+            ),
           ),
         ),
       ),
@@ -248,9 +361,7 @@ class _FraudWarningPageState extends State<FraudWarningPage> {
           ),
           const SizedBox(height: 16),
           FilledButton(
-            onPressed: _checked
-                ? () => Navigator.of(context).pop(true)
-                : null,
+            onPressed: _checked ? () => Navigator.of(context).pop(true) : null,
             child: const Text('继续'),
           ),
           TextButton(
@@ -308,10 +419,10 @@ class _PairingPageState extends State<PairingPage> {
     final result = limiter.verify(_input.text.trim());
     setState(() {
       _verifyMessage = switch (result) {
-        'ok' => '配对码正确（本机演示验证通过）。',
+        'ok' => '配对码正确。',
         'wrong' => '配对码不对，还可尝试 ${5 - limiter.attempts} 次。',
         'locked' => '错误次数太多，这个配对码已锁定，请重新生成。',
-        'used' => '这个配对码已经用过了，请重新生成。',
+        'used' => '这个码已用过，请重新生成。',
         _ => result,
       };
     });
@@ -343,16 +454,30 @@ class _PairingPageState extends State<PairingPage> {
                   ),
                   const SizedBox(height: 12),
                   Center(
-                    child: Text(
-                      expired ? '已过期' : (pairing?.code ?? '------'),
-                      style: Theme.of(context).textTheme.displayMedium,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 300),
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: CurvedAnimation(
+                            parent: animation, curve: Curves.easeOutCubic),
+                        child: ScaleTransition(
+                          scale: Tween<double>(begin: 0.96, end: 1.0).animate(
+                              CurvedAnimation(
+                                  parent: animation,
+                                  curve: Curves.easeOutCubic)),
+                          child: child,
+                        ),
+                      ),
+                      child: Text(
+                        expired ? '已过期' : (pairing?.code ?? '------'),
+                        key: ValueKey<String>(
+                            expired ? 'expired' : (pairing?.code ?? '')),
+                        style: Theme.of(context).textTheme.displayMedium,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 8),
                   Center(
-                    child: Text(expired
-                        ? '配对码已失效，请重新生成。'
-                        : '有效期还剩 $left 秒，只能使用一次。'),
+                    child: Text(expired ? '已失效，请重新生成。' : '还剩 $left 秒，只能用一次。'),
                   ),
                   const SizedBox(height: 12),
                   Center(
@@ -365,7 +490,7 @@ class _PairingPageState extends State<PairingPage> {
                   const Divider(height: 24),
                   Text('安全核心：${SecurityCore.instance.backendName}'),
                   const SizedBox(height: 4),
-                  Text('会话密钥指纹（验证用）：$_fingerprint'),
+                  Text('密钥指纹：$_fingerprint'),
                 ],
               ),
             ),
@@ -405,7 +530,7 @@ class _PairingPageState extends State<PairingPage> {
                     Text(_verifyMessage),
                   ],
                   const SizedBox(height: 8),
-                  const Text('本机演示：在同一台手机上输入上面生成的配对码即可演示验证和防猜锁定；真正的跨手机协助请从首页进入。'),
+                  const Text('本机演示：输入上面的码试一次。'),
                 ],
               ),
             ),
@@ -475,8 +600,8 @@ class _PermissionsPageState extends State<PermissionsPage> {
                   ),
                   const SizedBox(height: 8),
                   Text(_captureRunning
-                      ? '状态：正在采集，已采集 $_frames 帧。'
-                      : '状态：未开始。每次开始时系统都会弹窗请您同意。'),
+                      ? '采集中，已采集 $_frames 帧。'
+                      : '未开始，开始时系统会弹窗确认。'),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
@@ -485,8 +610,7 @@ class _PermissionsPageState extends State<PermissionsPage> {
                         onPressed: () async {
                           final ok = await NativeBridge.requestCapture();
                           setState(() {
-                            _message =
-                                ok ? '已同意投屏，采集服务已启动。' : '未同意投屏或启动失败。';
+                            _message = ok ? '采集已启动。' : '未同意或启动失败。';
                           });
                           await _refresh();
                         },
@@ -521,9 +645,7 @@ class _PermissionsPageState extends State<PermissionsPage> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  Text(_a11yEnabled
-                      ? '状态：已开启，可以发送协助操作。'
-                      : '状态：未开启。开启后协助方才能点击和滑动您的屏幕。'),
+                  Text(_a11yEnabled ? '已开启。' : '未开启，对方只能看不能操作。'),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
@@ -539,9 +661,7 @@ class _PermissionsPageState extends State<PermissionsPage> {
                             ? () async {
                                 final ok = await NativeBridge.testTap();
                                 setState(() {
-                                  _message = ok
-                                      ? '测试点击已发送（屏幕中央）。'
-                                      : '测试点击发送失败。';
+                                  _message = ok ? '测试点击已发送。' : '测试点击发送失败。';
                                 });
                               }
                             : null,
@@ -587,10 +707,9 @@ class AboutPage extends StatelessWidget {
                   Text('TuxunAssist',
                       style: Theme.of(context).textTheme.headlineSmall),
                   const SizedBox(height: 4),
-                  const Text('版本 0.1.1'),
+                  const Text('版本 $kAppVersion'),
                   const SizedBox(height: 8),
-                  const Text(
-                      '同一局域网内的同屏协助工具：双方明确同意后，一方可以查看另一方的屏幕并协助操作。画面以每秒数帧的节奏在局域网内加密传输，不经过任何服务器。'),
+                  const Text('局域网同屏协助：双方同意后才能看屏幕、帮操作。画面加密直传，不经过服务器。'),
                 ],
               ),
             ),
@@ -604,9 +723,9 @@ class AboutPage extends StatelessWidget {
                 children: [
                   Text('防滥用设计', style: TextStyle(fontSize: 16)),
                   SizedBox(height: 8),
-                  Text('• 只有请求协助的一方能生成配对码，5 分钟过期且只能用一次，输错 5 次锁定。'),
+                  Text('• 配对码 5 分钟过期、只能用一次、输错 5 次锁定。'),
                   SizedBox(height: 6),
-                  Text('• 每次共享都要在系统弹窗里点同意，不能在后台偷偷开始。'),
+                  Text('• 每次共享都要系统弹窗同意，不能后台偷开。'),
                   SizedBox(height: 6),
                   Text('• 共享时有常驻通知，被协助的一方随时可以断开。'),
                   SizedBox(height: 6),
@@ -622,7 +741,7 @@ class AboutPage extends StatelessWidget {
             child: ListTile(
               leading: Icon(Icons.code),
               title: Text('开源许可'),
-              subtitle: Text('GPLv3，免费开源。'),
+              subtitle: Text('GPLv3'),
             ),
           ),
         ],

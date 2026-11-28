@@ -50,14 +50,12 @@ class SecurityCore {
   SecurityCore._() {
     try {
       _lib = DynamicLibrary.open('libtuxunassist_core.so');
-      _genCode = _lib!
-          .lookupFunction<
-              Int64 Function(Int64, Pointer<Uint8>, IntPtr),
-              int Function(int, Pointer<Uint8>, int)>('tux_generate_code');
-      _fingerprint = _lib!
-          .lookupFunction<
-              Int32 Function(Pointer<Uint8>, IntPtr),
-              int Function(Pointer<Uint8>, int)>('tux_test_fingerprint');
+      _genCode = _lib!.lookupFunction<
+          Int64 Function(Int64, Pointer<Uint8>, IntPtr),
+          int Function(int, Pointer<Uint8>, int)>('tux_generate_code');
+      _fingerprint = _lib!.lookupFunction<
+          Int32 Function(Pointer<Uint8>, IntPtr),
+          int Function(Pointer<Uint8>, int)>('tux_test_fingerprint');
       backendName = 'Rust';
     } catch (_) {
       _lib = null;
@@ -153,8 +151,8 @@ class SessionCrypto {
     }
     // Dart fallback keypair.
     final rnd = Random.secure();
-    c._secret = Uint8List.fromList(
-        List<int>.generate(32, (_) => rnd.nextInt(256)));
+    c._secret =
+        Uint8List.fromList(List<int>.generate(32, (_) => rnd.nextInt(256)));
     final alg = X25519();
     final pair = await alg.newKeyPairFromSeed(c._secret);
     final pub = await pair.extractPublicKey();
@@ -201,8 +199,7 @@ class SessionCrypto {
     final alg = X25519();
     final shared = await alg.sharedSecretKey(
       keyPair: _fallbackKeyPair as SimpleKeyPair,
-      remotePublicKey:
-          SimplePublicKey(peerPublic, type: KeyPairType.x25519),
+      remotePublicKey: SimplePublicKey(peerPublic, type: KeyPairType.x25519),
     );
     final sharedBytes = await shared.extractBytes();
     _key = Uint8List.fromList(sha256.convert(sharedBytes).bytes);
@@ -219,15 +216,17 @@ class SessionCrypto {
       final rust = _RustCrypto.instance;
       final cap = plaintext.length + 64;
       final k = calloc<Uint8>(32)..asTypedList(32).setAll(0, key);
-      final n = calloc<Uint8>(_nonceLen)..asTypedList(_nonceLen).setAll(0, nonce);
+      final n = calloc<Uint8>(_nonceLen)
+        ..asTypedList(_nonceLen).setAll(0, nonce);
       final p = calloc<Uint8>(plaintext.isEmpty ? 1 : plaintext.length);
-      if (plaintext.isNotEmpty) p.asTypedList(plaintext.length).setAll(0, plaintext);
+      if (plaintext.isNotEmpty) {
+        p.asTypedList(plaintext.length).setAll(0, plaintext);
+      }
       final o = calloc<Uint8>(cap);
       try {
         final written = rust.encrypt!(k, n, p, plaintext.length, o, cap);
         if (written < 0) throw StateError('Rust 加密失败');
-        return Uint8List.fromList(
-            [...nonce, ...o.asTypedList(written)]);
+        return Uint8List.fromList([...nonce, ...o.asTypedList(written)]);
       } finally {
         calloc.free(k);
         calloc.free(n);
@@ -254,7 +253,8 @@ class SessionCrypto {
       final rust = _RustCrypto.instance;
       final cap = ct.length + 16;
       final k = calloc<Uint8>(32)..asTypedList(32).setAll(0, key);
-      final n = calloc<Uint8>(_nonceLen)..asTypedList(_nonceLen).setAll(0, nonce);
+      final n = calloc<Uint8>(_nonceLen)
+        ..asTypedList(_nonceLen).setAll(0, nonce);
       final p = calloc<Uint8>(ct.length)..asTypedList(ct.length).setAll(0, ct);
       final o = calloc<Uint8>(cap);
       try {
@@ -295,13 +295,13 @@ class _RustCrypto {
           int Function(Pointer<Uint8>, Pointer<Uint8>,
               Pointer<Uint8>)>('tux_derive_key');
       encrypt = lib.lookupFunction<
-          Int32 Function(Pointer<Uint8>, Pointer<Uint8>, Pointer<Uint8>,
-              IntPtr, Pointer<Uint8>, IntPtr),
+          Int32 Function(Pointer<Uint8>, Pointer<Uint8>, Pointer<Uint8>, IntPtr,
+              Pointer<Uint8>, IntPtr),
           int Function(Pointer<Uint8>, Pointer<Uint8>, Pointer<Uint8>, int,
               Pointer<Uint8>, int)>('tux_encrypt');
       decrypt = lib.lookupFunction<
-          Int32 Function(Pointer<Uint8>, Pointer<Uint8>, Pointer<Uint8>,
-              IntPtr, Pointer<Uint8>, IntPtr),
+          Int32 Function(Pointer<Uint8>, Pointer<Uint8>, Pointer<Uint8>, IntPtr,
+              Pointer<Uint8>, IntPtr),
           int Function(Pointer<Uint8>, Pointer<Uint8>, Pointer<Uint8>, int,
               Pointer<Uint8>, int)>('tux_decrypt');
     } catch (_) {
