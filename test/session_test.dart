@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tuxunassist/lan_session.dart';
+import 'package:tuxunassist/sensitive_apps.dart';
 import 'package:tuxunassist/security_core.dart';
 
 void main() {
@@ -45,6 +46,21 @@ void main() {
       expect(g.accept('AB12', 10), isTrue);
       expect(g.accept('AB12', 11), isTrue);
       expect(g.accept('AB12', 12), isFalse);
+    });
+  });
+
+  group('SensitiveApps', () {
+    test('flags banking and payment packages', () {
+      expect(SensitiveApps.isSensitive('com.eg.android.AlipayGphone'), isTrue);
+      expect(SensitiveApps.isSensitive('com.icbc'), isTrue);
+      expect(SensitiveApps.isSensitive('com.unionpay'), isTrue);
+    });
+
+    test('does not flag ordinary apps or null', () {
+      expect(SensitiveApps.isSensitive('com.tencent.mm'), isFalse);
+      expect(SensitiveApps.isSensitive('com.android.settings'), isFalse);
+      expect(SensitiveApps.isSensitive(null), isFalse);
+      expect(SensitiveApps.isSensitive(''), isFalse);
     });
   });
 

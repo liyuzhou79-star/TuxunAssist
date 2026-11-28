@@ -138,6 +138,48 @@ class NativeBridge {
     }
   }
 
+  static Future<bool> _boolMethod(String method) async {
+    try {
+      return await _channel.invokeMethod<bool>(method) ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  static Future<void> _voidMethod(String method) async {
+    try {
+      await _channel.invokeMethod<void>(method);
+    } on PlatformException {
+      // ignore
+    } on MissingPluginException {
+      // ignore
+    }
+  }
+
+  /// Special permissions (Permissions page group). The app only detects
+  /// and deep-links; the user flips every switch in system settings.
+  static Future<bool> overlayGranted() => _boolMethod('overlayGranted');
+  static Future<void> openOverlaySettings() =>
+      _voidMethod('openOverlaySettings');
+  static Future<bool> batteryOptIgnored() => _boolMethod('batteryOptIgnored');
+  static Future<void> openBatterySettings() =>
+      _voidMethod('openBatterySettings');
+  static Future<bool> usageAccessGranted() => _boolMethod('usageAccessGranted');
+  static Future<void> openUsageSettings() => _voidMethod('openUsageSettings');
+
+  /// Foreground package name (needs usage access), or null.
+  static Future<String?> foregroundPackage() async {
+    try {
+      return await _channel.invokeMethod<String>('foregroundPackage');
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   static Future<String> deviceName() async {
     try {
       return await _channel.invokeMethod<String>('deviceName') ?? 'Android';

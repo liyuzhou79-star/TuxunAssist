@@ -8,7 +8,7 @@ import 'security_core.dart';
 import 'session_pages.dart';
 import 'settings_page.dart';
 
-const String kAppVersion = '0.3.0';
+const String kAppVersion = '0.3.1';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -550,27 +550,83 @@ class PermissionsPage extends StatefulWidget {
   State<PermissionsPage> createState() => _PermissionsPageState();
 }
 
-class _PermissionsPageState extends State<PermissionsPage> {
+class _PermissionsPageState extends State<PermissionsPage>
+    with WidgetsBindingObserver {
   bool _captureRunning = false;
   int _frames = 0;
   bool _a11yEnabled = false;
+  bool _overlay = false;
+  bool _battery = false;
+  bool _usage = false;
   String _message = '';
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Coming back from a system settings page: re-read every status.
+    if (state == AppLifecycleState.resumed) _refresh();
   }
 
   Future<void> _refresh() async {
     final status = await NativeBridge.captureStatus();
     final a11y = await NativeBridge.accessibilityEnabled();
+    final overlay = await NativeBridge.overlayGranted();
+    final battery = await NativeBridge.batteryOptIgnored();
+    final usage = await NativeBridge.usageAccessGranted();
     if (!mounted) return;
     setState(() {
       _captureRunning = status['running'] == true;
       _frames = (status['frames'] as num?)?.toInt() ?? 0;
       _a11yEnabled = a11y;
+      _overlay = overlay;
+      _battery = battery;
+      _usage = usage;
     });
+  }
+
+  Widget _specialRow({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool granted,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            child: Text(
+              granted ? '已开启' : '未开启',
+              key: ValueKey<bool>(granted),
+              style: TextStyle(
+                color: granted
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).colorScheme.error,
+              ),
+            ),
+          ),
+          const Icon(Icons.chevron_right),
+        ],
+      ),
+      onTap: onTap,
+    );
   }
 
   @override
@@ -674,6 +730,55 @@ class _PermissionsPageState extends State<PermissionsPage> {
                   ),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.admin_panel_settings_outlined),
+                      const SizedBox(width: 8),
+                      Text('特殊权限',
+                          style: Theme.of(context).textTheme.titleMedium),
+                    ],
+                  ),
+                ),
+                _specialRow(
+                  icon: Icons.layers_outlined,
+                  title: '悬浮窗',
+                  subtitle: '会话时显示悬浮停止条。',
+                  granted: _overlay,
+                  onTap: () async {
+                    await NativeBridge.openOverlaySettings();
+                  },
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                _specialRow(
+                  icon: Icons.battery_saver_outlined,
+                  title: '忽略电池优化',
+                  subtitle: '减少会话被系统中断。',
+                  granted: _battery,
+                  onTap: () async {
+                    await NativeBridge.openBatterySettings();
+                  },
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                _specialRow(
+                  icon: Icons.visibility_outlined,
+                  title: '使用情况访问',
+                  subtitle: '敏感应用自动暂停共享。',
+                  granted: _usage,
+                  onTap: () async {
+                    await NativeBridge.openUsageSettings();
+                  },
+                ),
+                const SizedBox(height: 8),
+              ],
             ),
           ),
           if (_message.isNotEmpty) ...[

@@ -15,6 +15,13 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.app.PendingIntent
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.TextView
 import android.os.Build
 import android.os.IBinder
 import android.util.Base64
@@ -72,6 +79,7 @@ class CaptureService : Service() {
     private var projection: MediaProjection? = null
     private var reader: ImageReader? = null
     private var display: VirtualDisplay? = null
+    private var overlayView: View? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -157,10 +165,59 @@ class CaptureService : Service() {
             null
         )
         running = true
+        showStopOverlay()
         return START_STICKY
     }
 
+    /** Floating stop bar (anti-abuse): while sharing, a small always-on-top
+     *  bar lets the assisted user kill the session from any app. Only shown
+     *  when the overlay permission was granted by the user in system
+     *  settings; otherwise the in-app banner + notification remain. */
+    private fun showStopOverlay() {
+        if (!Settings.canDrawOverlays(this)) return
+        try {
+            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+            val label = TextView(this).apply {
+                text = "正在共享 · 点此断开"
+                setTextColor(Color.WHITE)
+                textSize = 14f
+                setPadding(36, 18, 36, 18)
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(179, 38, 30))
+                    cornerRadius = 48f
+                }
+                setOnClickListener { stopSelf() }
+            }
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = 72
+            }
+            wm.addView(label, params)
+            overlayView = label
+        } catch (e: Exception) {
+            // Overlay is an enhancement only; never break capture for it.
+            overlayView = null
+        }
+    }
+
+    private fun hideStopOverlay() {
+        val view = overlayView ?: return
+        try {
+            (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(view)
+        } catch (e: Exception) {
+            // already gone
+        }
+        overlayView = null
+    }
+
     override fun onDestroy() {
+        hideStopOverlay()
         running = false
         latestJpeg = null
         display?.release()

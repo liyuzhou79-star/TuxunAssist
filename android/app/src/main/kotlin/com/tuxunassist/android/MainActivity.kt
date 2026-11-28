@@ -32,6 +32,50 @@ class MainActivity : FlutterActivity() {
         const val SESSION_PORT = 47810
     }
 
+    private fun usageAccessGranted(): Boolean {
+        return try {
+            val appOps = getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                appOps.unsafeCheckOpNoThrow(
+                    android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    android.os.Process.myUid(), packageName
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                appOps.checkOpNoThrow(
+                    android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    android.os.Process.myUid(), packageName
+                )
+            }
+            mode == android.app.AppOpsManager.MODE_ALLOWED
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Most recent foreground package via UsageStats events, or null. */
+    private fun foregroundPackage(): String? {
+        if (!usageAccessGranted()) return null
+        return try {
+            val usm = getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+            val now = System.currentTimeMillis()
+            val events = usm.queryEvents(now - 60_000, now)
+            val event = android.app.usage.UsageEvents.Event()
+            var last: String? = null
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                if (event.eventType == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED ||
+                    event.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND
+                ) {
+                    last = event.packageName
+                }
+            }
+            last
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun deviceName(): String {
         val name = try {
             Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)
@@ -64,7 +108,6 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         nsdManager = getSystemService(Context.NSD_SERVICE) as NsdManager
-        requestNearbyPermissions()
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, nsdChannelName)
             .setStreamHandler(object : EventChannel.StreamHandler {
@@ -142,6 +185,38 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(true)
                     }
+                    "overlayGranted" -> result.success(
+                        android.provider.Settings.canDrawOverlays(this)
+                    )
+                    "openOverlaySettings" -> {
+                        startActivity(
+                            Intent(
+                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                android.net.Uri.parse("package:$packageName")
+                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                        result.success(true)
+                    }
+                    "batteryOptIgnored" -> {
+                        val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                        result.success(pm.isIgnoringBatteryOptimizations(packageName))
+                    }
+                    "openBatterySettings" -> {
+                        startActivity(
+                            Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                        result.success(true)
+                    }
+                    "usageAccessGranted" -> result.success(usageAccessGranted())
+                    "openUsageSettings" -> {
+                        startActivity(
+                            Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                        result.success(true)
+                    }
+                    "foregroundPackage" -> result.success(foregroundPackage())
                     "deviceName" -> result.success(deviceName())
                     "localIp" -> result.success(localIp())
                     "screenSize" -> {

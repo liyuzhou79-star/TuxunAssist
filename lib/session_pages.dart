@@ -8,6 +8,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'app_settings.dart';
+import 'sensitive_apps.dart';
 import 'lan_session.dart';
 import 'native_bridge.dart';
 import 'security_core.dart';
@@ -788,7 +789,9 @@ class _HostSessionPageState extends State<HostSessionPage> {
   StreamSubscription<Map<String, dynamic>>? _sub;
   Timer? _pump;
   Timer? _heartbeat;
+  Timer? _sensitiveTimer;
   DateTime _lastActivity = DateTime.now();
+  bool _sensitivePaused = false;
   bool _sharing = false;
   int _sentFrames = 0;
   int _lastFrameCount = -1;
@@ -800,6 +803,17 @@ class _HostSessionPageState extends State<HostSessionPage> {
     super.initState();
     AppSettings.keepScreenOn().then((on) {
       if (on) NativeBridge.setKeepScreenOn(true);
+    });
+    NativeBridge.usageAccessGranted().then((ok) {
+      if (!ok || !mounted) return;
+      _sensitiveTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
+        final pkg = await NativeBridge.foregroundPackage();
+        final sensitive = SensitiveApps.isSensitive(pkg);
+        if (sensitive == _sensitivePaused || !mounted) return;
+        setState(() => _sensitivePaused = sensitive);
+        await widget.secure
+            .sendJson(<String, dynamic>{'t': 'sensitive', 'on': sensitive});
+      });
     });
     _heartbeat = Timer.periodic(const Duration(seconds: 3), (_) async {
       try {
@@ -850,6 +864,13 @@ class _HostSessionPageState extends State<HostSessionPage> {
     setState(() => _sharing = ok);
     if (!ok) return;
     _pump = Timer.periodic(const Duration(milliseconds: 250), (_) async {
+      final status = await NativeBridge.captureStatus();
+      if (status['running'] != true) {
+        // Capture was stopped from the floating bar or the notification.
+        _end('ended');
+        return;
+      }
+      if (_sensitivePaused) return;
       final frame = await NativeBridge.captureFrame();
       final count = (frame['frames'] as num?)?.toInt() ?? 0;
       final jpg = frame['jpeg'] as String?;
@@ -894,6 +915,7 @@ class _HostSessionPageState extends State<HostSessionPage> {
     NativeBridge.setKeepScreenOn(false);
     _pump?.cancel();
     _heartbeat?.cancel();
+    _sensitiveTimer?.cancel();
     _sub?.cancel();
     if (!_ended) {
       // Page closed via the system back button: still stop everything.
@@ -952,24 +974,30 @@ class _HostSessionPageState extends State<HostSessionPage> {
                   const SizedBox(height: 8),
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 300),
-                    child: _sharing
-                        ? Align(
-                            key: const ValueKey<String>('sharing'),
+                    child: _sensitivePaused
+                        ? const Align(
+                            key: ValueKey<String>('paused'),
                             alignment: Alignment.centerLeft,
-                            child: Text('共享中，已发送 $_sentFrames 帧。'),
+                            child: Text('敏感应用已暂停共享'),
                           )
-                        : Column(
-                            key: const ValueKey<String>('idle'),
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('点按钮开始共享，系统会弹窗确认。'),
-                              const SizedBox(height: 12),
-                              FilledButton(
-                                onPressed: _startSharing,
-                                child: const Text('开始共享屏幕'),
+                        : _sharing
+                            ? Align(
+                                key: const ValueKey<String>('sharing'),
+                                alignment: Alignment.centerLeft,
+                                child: Text('共享中，已发送 $_sentFrames 帧。'),
+                              )
+                            : Column(
+                                key: const ValueKey<String>('idle'),
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('点按钮开始共享，系统会弹窗确认。'),
+                                  const SizedBox(height: 12),
+                                  FilledButton(
+                                    onPressed: _startSharing,
+                                    child: const Text('开始共享屏幕'),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
                   ),
                 ],
               ),
@@ -1014,6 +1042,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
   bool _peerGone = false;
   bool _disconnected = false;
   bool _reconnecting = false;
+  bool _sensitivePaused = false;
   DateTime? _lastFrameAt;
   DateTime _lastActivity = DateTime.now();
   final List<DateTime> _frameTimes = <DateTime>[];
@@ -1055,6 +1084,10 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
           return;
         }
         if (msg['t'] == 'pong') return;
+        if (msg['t'] == 'sensitive') {
+          setState(() => _sensitivePaused = msg['on'] == true);
+          return;
+        }
         if (msg['t'] == 'frame') {
           final jpg = msg['jpg'] as String?;
           if (jpg != null) {
@@ -1170,6 +1203,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
   String get _statusCategory {
     if (_peerGone) return 'gone';
     if (_reconnecting) return 'reconnecting';
+    if (_sensitivePaused) return 'sensitive';
     if (_frameStale) return 'stale';
     return 'connected';
   }
@@ -1180,6 +1214,8 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
         return '对方已断开。';
       case 'reconnecting':
         return '连接中断，正在重连…';
+      case 'sensitive':
+        return '敏感应用已暂停共享';
       case 'stale':
         return '画面几秒没更新：可能屏幕没变化，也可能已断开。';
       default:

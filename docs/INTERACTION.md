@@ -124,7 +124,7 @@
 - **动画**：全局转场；状态文字变化用 AnimatedSwitcher 淡入（200ms，v0.3.1 落地）；
   消息卡出现用 AnimatedSize（300ms）。
 
-### 特殊权限配套功能（v0.3.1，先设计后实现）
+### 特殊权限配套功能（v0.3.1，已落地）
 - **悬浮停止条**：被协助方会话期间（且已有悬浮窗权限时）显示一个小悬浮条
   （顶部居中、errorContainer 色、文字「正在共享 · 点此断开」），点一下 = 立刻断开并停止采集；
   无权限时不显示，退回页内横条 + 通知。随会话开始出现（淡入 200ms）、结束消失。
@@ -217,6 +217,13 @@
   AnimatedSwitcher + 帧率读数 TweenAnimationBuilder 平滑。ResumeGuard 新增 3 个单元测试。
 - v0.3.1（计划）：特殊权限分组 + 悬浮停止条 + 敏感应用暂停，对照权限页设计卡。
 - v0.4.0（计划）：Shizuku 设计整节。
+
+- v0.3.1：特殊权限组落地——权限页三行（悬浮窗/忽略电池优化/使用情况访问）状态检测 +
+  系统设置跳转 + 返回自动刷新，状态文字 AnimatedSwitcher 200ms；CaptureService 在
+  采集开始时挂红色悬浮停止条（点按 stopSelf，会话页帧泵发现采集已停自动收尾）；
+  主机每 2 秒查前台应用，命中 SensitiveApps 清单即停发帧并通知两端显示
+  「敏感应用已暂停共享」；Manifest 声明 USE_FULL_SCREEN_INTENT 与 PACKAGE_USAGE_STATS。
+  SensitiveApps 新增 2 个单元测试。
 
 - v0.3.0 追加（发现修复）：广播/发现两端持有 WifiManager 组播锁；注册/发现失败
   2s/5s/10s 退避重试 3 次，服务名冲突读回系统改名；补 NEARBY_WIFI_DEVICES 与
