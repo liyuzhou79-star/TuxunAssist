@@ -114,6 +114,30 @@ class NativeBridge {
     }
   }
 
+  /// Set the streamed frame width (Settings: 480 / 540 / 720).
+  static Future<void> setStreamWidth(int width) async {
+    try {
+      await _channel.invokeMethod<void>(
+          'setStreamWidth', <String, dynamic>{'width': width});
+    } on PlatformException {
+      // ignore
+    } on MissingPluginException {
+      // ignore
+    }
+  }
+
+  /// Keep the activity window awake (Settings toggle, session pages).
+  static Future<void> setKeepScreenOn(bool on) async {
+    try {
+      await _channel
+          .invokeMethod<void>('setKeepScreenOn', <String, dynamic>{'on': on});
+    } on PlatformException {
+      // ignore
+    } on MissingPluginException {
+      // ignore
+    }
+  }
+
   static Future<String> deviceName() async {
     try {
       return await _channel.invokeMethod<String>('deviceName') ?? 'Android';

@@ -126,6 +126,20 @@ class MainActivity : FlutterActivity() {
                         val svc = AssistAccessibilityService.instance
                         result.success(svc?.dispatchSwipe(x1, y1, x2, y2, dur) ?: false)
                     }
+                    "setStreamWidth" -> {
+                        val w = (call.argument<Number>("width"))?.toInt() ?: 540
+                        CaptureService.targetWidth = w
+                        result.success(true)
+                    }
+                    "setKeepScreenOn" -> {
+                        val on = call.argument<Boolean>("on") ?: false
+                        if (on) {
+                            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        } else {
+                            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                        result.success(true)
+                    }
                     "deviceName" -> result.success(deviceName())
                     "localIp" -> result.success(localIp())
                     "screenSize" -> {

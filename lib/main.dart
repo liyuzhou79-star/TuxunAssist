@@ -2,12 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'app_settings.dart';
 import 'native_bridge.dart';
 import 'security_core.dart';
 import 'session_pages.dart';
 import 'settings_page.dart';
 
-const String kAppVersion = '0.2.0';
+const String kAppVersion = '0.2.1';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -608,6 +609,8 @@ class _PermissionsPageState extends State<PermissionsPage> {
                     children: [
                       FilledButton(
                         onPressed: () async {
+                          await NativeBridge.setStreamWidth(
+                              await AppSettings.streamWidth());
                           final ok = await NativeBridge.requestCapture();
                           setState(() {
                             _message = ok ? '采集已启动。' : '未同意或启动失败。';

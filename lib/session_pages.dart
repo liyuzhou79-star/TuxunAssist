@@ -665,6 +665,9 @@ class _HostSessionPageState extends State<HostSessionPage> {
   @override
   void initState() {
     super.initState();
+    AppSettings.keepScreenOn().then((on) {
+      if (on) NativeBridge.setKeepScreenOn(true);
+    });
     _sub = widget.secure.messages.listen((msg) async {
       if (msg['t'] == 'bye') {
         _end(popPage: true);
@@ -692,6 +695,7 @@ class _HostSessionPageState extends State<HostSessionPage> {
   }
 
   Future<void> _startSharing() async {
+    await NativeBridge.setStreamWidth(await AppSettings.streamWidth());
     final ok = await NativeBridge.requestCapture();
     if (!mounted) return;
     setState(() => _sharing = ok);
@@ -734,6 +738,7 @@ class _HostSessionPageState extends State<HostSessionPage> {
 
   @override
   void dispose() {
+    NativeBridge.setKeepScreenOn(false);
     _pump?.cancel();
     _sub?.cancel();
     if (!_ended) {
@@ -843,6 +848,9 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
   @override
   void initState() {
     super.initState();
+    AppSettings.keepScreenOn().then((on) {
+      if (on) NativeBridge.setKeepScreenOn(true);
+    });
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
@@ -865,6 +873,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
 
   @override
   void dispose() {
+    NativeBridge.setKeepScreenOn(false);
     _ticker?.cancel();
     _sub?.cancel();
     if (!_disconnected) {

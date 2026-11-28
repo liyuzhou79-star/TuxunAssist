@@ -37,6 +37,11 @@ class CaptureService : Service() {
         @Volatile
         var frameCount = 0
 
+        /** Output width (px) for streamed JPEG frames; set from Settings
+         *  (480 / 540 / 720) via the bridge before capture starts. */
+        @Volatile
+        var targetWidth = 540
+
         /** Latest captured frame as JPEG bytes (downscaled), or null. */
         @Volatile
         var latestJpeg: ByteArray? = null
@@ -121,9 +126,10 @@ class CaptureService : Service() {
                         )
                         full.copyPixelsFromBuffer(buffer)
                         val cropped = Bitmap.createBitmap(full, 0, 0, width, height)
-                        val scale = 540f / width
+                        val outW = targetWidth.coerceIn(320, width)
+                        val scale = outW.toFloat() / width
                         val scaled = Bitmap.createScaledBitmap(
-                            cropped, 540, (height * scale).toInt().coerceAtLeast(1), true
+                            cropped, outW, (height * scale).toInt().coerceAtLeast(1), true
                         )
                         val baos = ByteArrayOutputStream()
                         scaled.compress(Bitmap.CompressFormat.JPEG, 55, baos)

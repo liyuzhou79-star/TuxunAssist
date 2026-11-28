@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_settings.dart';
+import 'main.dart';
 import 'native_bridge.dart';
 
 /// Settings page. Only settings that change real behaviour live here.
@@ -15,6 +16,8 @@ class _SettingsPageState extends State<SettingsPage> {
   final TextEditingController _nameInput = TextEditingController();
   String _systemName = '';
   bool _loaded = false;
+  int _streamWidth = 540;
+  bool _keepOn = false;
 
   @override
   void initState() {
@@ -25,10 +28,14 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _load() async {
     final custom = await AppSettings.deviceName();
     final system = await NativeBridge.deviceName();
+    final width = await AppSettings.streamWidth();
+    final keepOn = await AppSettings.keepScreenOn();
     if (!mounted) return;
     setState(() {
       _nameInput.text = custom;
       _systemName = system;
+      _streamWidth = width;
+      _keepOn = keepOn;
       _loaded = true;
     });
   }
@@ -86,6 +93,69 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.high_quality_outlined),
+                      const SizedBox(width: 8),
+                      Text('画面清晰度',
+                          style: Theme.of(context).textTheme.titleMedium),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  const Text('画面越清晰，流量越大。下次共享时生效。'),
+                  const SizedBox(height: 12),
+                  SegmentedButton<int>(
+                    segments: const <ButtonSegment<int>>[
+                      ButtonSegment<int>(value: 480, label: Text('流畅')),
+                      ButtonSegment<int>(value: 540, label: Text('标准')),
+                      ButtonSegment<int>(value: 720, label: Text('清晰')),
+                    ],
+                    selected: <int>{_streamWidth},
+                    onSelectionChanged: (selection) async {
+                      final value = selection.first;
+                      setState(() => _streamWidth = value);
+                      await AppSettings.setStreamWidth(value);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Column(
+              children: [
+                SwitchListTile(
+                  secondary: const Icon(Icons.lightbulb_outline),
+                  title: const Text('会话时保持屏幕常亮'),
+                  subtitle: const Text('会话时屏幕不自动熄灭。'),
+                  value: _keepOn,
+                  onChanged: (value) async {
+                    setState(() => _keepOn = value);
+                    await AppSettings.setKeepScreenOn(value);
+                  },
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                ListTile(
+                  leading: const Icon(Icons.bolt_outlined),
+                  title: const Text('Shizuku 增强'),
+                  subtitle: const Text('未启用'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) => const PermissionsPage()),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
