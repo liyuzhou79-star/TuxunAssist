@@ -172,6 +172,20 @@ class NativeBridge {
     }
   }
 
+  /// NSD link status for the host/discovery status lines and the
+  /// on-device self-check (see INTERACTION.md discovery fix card).
+  static Future<Map<String, dynamic>> nsdStatus() async {
+    try {
+      final r = await _channel.invokeMethod<Map<dynamic, dynamic>>('nsdStatus');
+      if (r == null) return <String, dynamic>{};
+      return r.map((k, v) => MapEntry(k.toString(), v));
+    } on PlatformException {
+      return <String, dynamic>{};
+    } on MissingPluginException {
+      return <String, dynamic>{};
+    }
+  }
+
   static Future<void> startNsdHost([String? serviceName]) async {
     try {
       await _channel.invokeMethod<void>(

@@ -50,6 +50,8 @@ class _HostPageState extends State<HostPage> {
   SessionCrypto? _resumeCrypto;
   ResumeGuard? _resumeGuard;
   Timer? _ticker;
+  Timer? _nsdTimer;
+  Map<String, dynamic> _nsd = <String, dynamic>{};
   bool _a11y = false;
 
   @override
@@ -59,6 +61,23 @@ class _HostPageState extends State<HostPage> {
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
+    _nsdTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
+      final s = await NativeBridge.nsdStatus();
+      if (mounted) setState(() => _nsd = s);
+    });
+  }
+
+  String get _broadcastText {
+    switch (_nsd['hostState']) {
+      case 'registered':
+        return '广播中 · 本机 IP ${_ip ?? '…'}';
+      case 'registering':
+        return '正在开启广播…';
+      case 'failed':
+        return '广播失败（错误 ${_nsd['hostError']}），正在重试…';
+      default:
+        return '广播未开启';
+    }
   }
 
   Future<void> _setup() async {
@@ -212,6 +231,7 @@ class _HostPageState extends State<HostPage> {
   @override
   void dispose() {
     _ticker?.cancel();
+    _nsdTimer?.cancel();
     _decision?.complete(false);
     _server?.close();
     NativeBridge.stopNsdHost();
@@ -372,6 +392,15 @@ class _HostPageState extends State<HostPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(_status),
+                  const SizedBox(height: 4),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    child: Text(
+                      _broadcastText,
+                      key: ValueKey<String>(_broadcastText),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   Text(_a11y ? '无障碍已开启，对方可操作。' : '无障碍未开启，对方只能看。'),
                   if (!_a11y)
@@ -410,13 +439,31 @@ class _JoinPageState extends State<JoinPage> {
   final Map<String, Map<String, dynamic>> _devices =
       <String, Map<String, dynamic>>{};
   StreamSubscription<Map<String, dynamic>>? _nsdSub;
+  Timer? _nsdTimer;
+  Map<String, dynamic> _nsd = <String, dynamic>{};
   String _message = '';
   bool _connecting = false;
+
+  String get _discoveryText {
+    if (_nsd['discoveryState'] == 'failed') {
+      return '搜索失败（错误 ${_nsd['discoveryError']}），正在重试…';
+    }
+    return '正在搜索 · 已发现 ${_devices.length} 台';
+  }
+
+  bool get _selfHosting =>
+      _nsd['hostState'] == 'registered' ||
+      _nsd['hostState'] == 'registering' ||
+      _nsd['hostState'] == 'failed';
 
   @override
   void initState() {
     super.initState();
     NativeBridge.startDiscovery();
+    _nsdTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
+      final s = await NativeBridge.nsdStatus();
+      if (mounted) setState(() => _nsd = s);
+    });
     _nsdSub = NativeBridge.nsdEvents.listen((event) {
       if (!mounted) return;
       setState(() {
@@ -431,6 +478,7 @@ class _JoinPageState extends State<JoinPage> {
 
   @override
   void dispose() {
+    _nsdTimer?.cancel();
     _nsdSub?.cancel();
     NativeBridge.stopDiscovery();
     _ipInput.dispose();
@@ -539,6 +587,15 @@ class _JoinPageState extends State<JoinPage> {
                           style: Theme.of(context).textTheme.titleMedium),
                     ],
                   ),
+                  const SizedBox(height: 4),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    child: Text(
+                      _discoveryText,
+                      key: ValueKey<String>(_discoveryText),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   if (_devices.isEmpty)
                     const Text('正在搜索附近设备，也可在下面填地址。')
@@ -560,6 +617,35 @@ class _JoinPageState extends State<JoinPage> {
               ),
             ),
           ),
+          if (_selfHosting) ...[
+            const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.fact_check_outlined),
+                        const SizedBox(width: 8),
+                        Text('本机自检',
+                            style: Theme.of(context).textTheme.titleMedium),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                        '广播：${_nsd['hostState'] == 'registered' ? '已注册（${_nsd['hostName'] ?? ''}）' : _nsd['hostState'] == 'failed' ? '失败，正在重试' : '开启中'}'),
+                    Text(
+                        '发现：${_nsd['discoveryState'] == 'failed' ? '失败，正在重试' : '搜索中'}'),
+                    const SizedBox(height: 4),
+                    Text('同一台手机一般搜不到自己，是系统限制；两台手机才能互搜。',
+                        style: Theme.of(context).textTheme.bodySmall),
+                  ],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           Card(
             child: Padding(

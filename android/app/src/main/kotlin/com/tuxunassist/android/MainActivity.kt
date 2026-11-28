@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.net.nsd.NsdManager
+import android.net.wifi.WifiManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.provider.Settings
@@ -63,6 +64,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         nsdManager = getSystemService(Context.NSD_SERVICE) as NsdManager
+        requestNearbyPermissions()
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, nsdChannelName)
             .setStreamHandler(object : EventChannel.StreamHandler {
@@ -148,6 +150,7 @@ class MainActivity : FlutterActivity() {
                             mapOf("width" to m.widthPixels, "height" to m.heightPixels)
                         )
                     }
+                    "nsdStatus" -> result.success(nsdStatusMap())
                     "startNsdHost" -> {
                         startNsdHost(call.argument<String>("name"))
                         result.success(true)
@@ -169,11 +172,101 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    private var nsdHostRetryUsed = false
-    private var nsdDiscoveryRetryUsed = false
+    // ---- NSD (mDNS) hosting + discovery ---------------------------------
+    // Many OEM ROMs silently drop mDNS traffic unless the app holds a
+    // WifiManager.MulticastLock, so both hosting and discovery acquire it.
+    private var multicastLock: WifiManager.MulticastLock? = null
+    private var nsdHosting = false
+    private var nsdDiscovering = false
+    private val nsdHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var hostRetry: Runnable? = null
+    private var discoveryRetry: Runnable? = null
+    private var hostAttempts = 0
+    private var discoveryAttempts = 0
+    private var hostState = "idle"
+    private var hostActualName: String? = null
+    private var hostError = 0
+    private var discoveryState = "idle"
+    private var discoveryError = 0
+    private val foundNames = mutableSetOf<String>()
+
+    private fun requestNearbyPermissions() {
+        try {
+            val needed = when {
+                Build.VERSION.SDK_INT >= 33 ->
+                    arrayOf(android.Manifest.permission.NEARBY_WIFI_DEVICES)
+                Build.VERSION.SDK_INT >= 23 ->
+                    arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                else -> return
+            }
+            if (checkSelfPermission(needed[0]) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                requestPermissions(needed, 4711)
+            }
+        } catch (e: Exception) {
+            // Permission is best-effort; the multicast lock is the main fix.
+        }
+    }
+
+    private fun acquireMulticastLock() {
+        if (multicastLock?.isHeld == true) return
+        try {
+            val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            @Suppress("DEPRECATION")
+            multicastLock = wifi.createMulticastLock("tuxunassist-mdns").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (e: Exception) {
+            // best effort
+        }
+    }
+
+    private fun releaseMulticastLockIfIdle() {
+        if (nsdHosting || nsdDiscovering) return
+        try {
+            if (multicastLock?.isHeld == true) multicastLock?.release()
+        } catch (e: Exception) {
+            // ignore
+        }
+        multicastLock = null
+    }
+
+    private fun nsdStatusMap(): Map<String, Any?> = mapOf(
+        "hostState" to hostState,
+        "hostName" to hostActualName,
+        "hostError" to hostError,
+        "discoveryState" to discoveryState,
+        "discoveryError" to discoveryError,
+        "foundCount" to foundNames.size
+    )
+
+    private fun scheduleRetry(kind: String) {
+        val attempts = if (kind == "host") hostAttempts else discoveryAttempts
+        if (attempts >= 3) return
+        val delay = longArrayOf(2000, 5000, 10000)[attempts]
+        val runnable = Runnable {
+            if (kind == "host") startNsdHost(lastHostCustomName) else startDiscovery()
+        }
+        if (kind == "host") {
+            hostAttempts++
+            hostRetry = runnable
+        } else {
+            discoveryAttempts++
+            discoveryRetry = runnable
+        }
+        nsdHandler.postDelayed(runnable, delay)
+    }
+
+    private var lastHostCustomName: String? = null
 
     private fun startNsdHost(customName: String?) {
-        stopNsdHost()
+        lastHostCustomName = customName
+        unregisterQuietly()
+        acquireMulticastLock()
+        nsdHosting = true
+        hostState = "registering"
         val shown = if (customName.isNullOrBlank()) deviceName() else customName
         val info = NsdServiceInfo().apply {
             serviceName = "TuxunAssist-$shown"
@@ -182,14 +275,15 @@ class MainActivity : FlutterActivity() {
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(i: NsdServiceInfo?) {
-                nsdHostRetryUsed = false
+                hostAttempts = 0
+                hostState = "registered"
+                // The system may rename on conflict; read back the real name.
+                hostActualName = i?.serviceName
             }
             override fun onRegistrationFailed(i: NsdServiceInfo?, code: Int) {
-                if (!nsdHostRetryUsed) {
-                    nsdHostRetryUsed = true
-                    android.os.Handler(android.os.Looper.getMainLooper())
-                        .postDelayed({ startNsdHost(customName) }, 2000)
-                }
+                hostState = "failed"
+                hostError = code
+                scheduleRetry("host")
             }
             override fun onServiceUnregistered(i: NsdServiceInfo?) {}
             override fun onUnregistrationFailed(i: NsdServiceInfo?, code: Int) {}
@@ -198,7 +292,7 @@ class MainActivity : FlutterActivity() {
         nsdManager?.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
     }
 
-    private fun stopNsdHost() {
+    private fun unregisterQuietly() {
         registrationListener?.let {
             try {
                 nsdManager?.unregisterService(it)
@@ -209,19 +303,32 @@ class MainActivity : FlutterActivity() {
         registrationListener = null
     }
 
+    private fun stopNsdHost() {
+        hostRetry?.let { nsdHandler.removeCallbacks(it) }
+        hostRetry = null
+        hostAttempts = 0
+        unregisterQuietly()
+        nsdHosting = false
+        hostState = "idle"
+        hostActualName = null
+        releaseMulticastLockIfIdle()
+    }
+
     private fun startDiscovery() {
-        stopDiscovery()
+        stopDiscoveryInternal()
+        acquireMulticastLock()
+        nsdDiscovering = true
+        discoveryState = "searching"
         val listener = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(serviceType: String?) {
-                nsdDiscoveryRetryUsed = false
+                discoveryAttempts = 0
+                discoveryState = "searching"
             }
             override fun onDiscoveryStopped(serviceType: String?) {}
             override fun onStartDiscoveryFailed(serviceType: String?, code: Int) {
-                if (!nsdDiscoveryRetryUsed) {
-                    nsdDiscoveryRetryUsed = true
-                    android.os.Handler(android.os.Looper.getMainLooper())
-                        .postDelayed({ startDiscovery() }, 2000)
-                }
+                discoveryState = "failed"
+                discoveryError = code
+                scheduleRetry("discovery")
             }
             override fun onStopDiscoveryFailed(serviceType: String?, code: Int) {}
 
@@ -236,6 +343,7 @@ class MainActivity : FlutterActivity() {
                         override fun onServiceResolved(i: NsdServiceInfo?) {
                             if (i == null) return
                             val host = i.host?.hostAddress ?: return
+                            foundNames.add(i.serviceName ?: host)
                             runOnUiThread {
                                 nsdSink?.success(
                                     mapOf(
@@ -253,6 +361,7 @@ class MainActivity : FlutterActivity() {
 
             override fun onServiceLost(serviceInfo: NsdServiceInfo?) {
                 if (serviceInfo == null) return
+                foundNames.remove(serviceInfo.serviceName ?: "")
                 runOnUiThread {
                     nsdSink?.success(
                         mapOf(
@@ -267,7 +376,7 @@ class MainActivity : FlutterActivity() {
         nsdManager?.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
     }
 
-    private fun stopDiscovery() {
+    private fun stopDiscoveryInternal() {
         discoveryListener?.let {
             try {
                 nsdManager?.stopServiceDiscovery(it)
@@ -276,6 +385,17 @@ class MainActivity : FlutterActivity() {
             }
         }
         discoveryListener = null
+    }
+
+    private fun stopDiscovery() {
+        discoveryRetry?.let { nsdHandler.removeCallbacks(it) }
+        discoveryRetry = null
+        discoveryAttempts = 0
+        stopDiscoveryInternal()
+        nsdDiscovering = false
+        discoveryState = "idle"
+        foundNames.clear()
+        releaseMulticastLockIfIdle()
     }
 
     override fun onDestroy() {
