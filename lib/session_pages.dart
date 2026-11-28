@@ -1,13 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import 'package:flutter/services.dart';
+
 import 'app_settings.dart';
+import 'motion.dart';
 import 'sensitive_apps.dart';
 import 'lan_session.dart';
 import 'native_bridge.dart';
@@ -270,15 +272,15 @@ class _HostPageState extends State<HostPage> {
                   const SizedBox(height: 12),
                   Center(
                     child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 300),
+                      duration: motionDuration(context, 300),
                       transitionBuilder: (child, animation) => FadeTransition(
                         opacity: CurvedAnimation(
-                            parent: animation, curve: Curves.easeOutCubic),
+                            parent: animation, curve: kEmphasizedDecelerate),
                         child: ScaleTransition(
                           scale: Tween<double>(begin: 0.96, end: 1.0).animate(
                               CurvedAnimation(
                                   parent: animation,
-                                  curve: Curves.easeOutCubic)),
+                                  curve: kEmphasizedDecelerate)),
                           child: child,
                         ),
                       ),
@@ -322,15 +324,15 @@ class _HostPageState extends State<HostPage> {
             ),
           ),
           AnimatedSwitcher(
-            duration: const Duration(milliseconds: 300),
+            duration: motionDuration(context, 300),
             transitionBuilder: (child, animation) => FadeTransition(
               opacity: CurvedAnimation(
-                  parent: animation, curve: Curves.easeOutCubic),
+                  parent: animation, curve: kEmphasizedDecelerate),
               child: SlideTransition(
                 position: Tween<Offset>(
                         begin: const Offset(0, -0.04), end: Offset.zero)
                     .animate(CurvedAnimation(
-                        parent: animation, curve: Curves.easeOutCubic)),
+                        parent: animation, curve: kEmphasizedDecelerate)),
                 child: child,
               ),
             ),
@@ -394,8 +396,9 @@ class _HostPageState extends State<HostPage> {
                 children: [
                   Text(_status),
                   const SizedBox(height: 4),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
+                  fadeSwitch(
+                    context: context,
+                    ms: 200,
                     child: Text(
                       _broadcastText,
                       key: ValueKey<String>(_broadcastText),
@@ -503,6 +506,7 @@ class _JoinPageState extends State<JoinPage> {
   }
 
   Future<void> _connect() async {
+    HapticFeedback.lightImpact();
     final host = _ipInput.text.trim();
     final code = _codeInput.text.trim();
     if (host.isEmpty || code.length != 6) {
@@ -589,8 +593,9 @@ class _JoinPageState extends State<JoinPage> {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
+                  fadeSwitch(
+                    context: context,
+                    ms: 200,
                     child: Text(
                       _discoveryText,
                       key: ValueKey<String>(_discoveryText),
@@ -685,8 +690,9 @@ class _JoinPageState extends State<JoinPage> {
                   Row(
                     children: [
                       Expanded(
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 200),
+                        child: fadeSwitch(
+                          context: context,
+                          ms: 200,
                           child: _connecting
                               ? const FilledButton(
                                   key: ValueKey<String>('connecting'),
@@ -858,6 +864,7 @@ class _HostSessionPageState extends State<HostSessionPage> {
   }
 
   Future<void> _startSharing() async {
+    HapticFeedback.lightImpact();
     await NativeBridge.setStreamWidth(await AppSettings.streamWidth());
     final ok = await NativeBridge.requestCapture();
     if (!mounted) return;
@@ -972,8 +979,9 @@ class _HostSessionPageState extends State<HostSessionPage> {
                 children: [
                   Text('密钥指纹：${widget.fingerprint}（与对方一致才对）'),
                   const SizedBox(height: 8),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 300),
+                  fadeSwitch(
+                    context: context,
+                    ms: 300,
                     child: _sensitivePaused
                         ? const Align(
                             key: ValueKey<String>('paused'),
@@ -1245,8 +1253,9 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
                 const Icon(Icons.lock, size: 18),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
+                  child: fadeSwitch(
+                    context: context,
+                    ms: 200,
                     child: Align(
                       key: ValueKey<String>(_statusCategory),
                       alignment: Alignment.centerLeft,
@@ -1258,7 +1267,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
                   TweenAnimationBuilder<double>(
                     tween: Tween<double>(end: _fps),
                     duration: const Duration(milliseconds: 600),
-                    curve: Curves.easeOutCubic,
+                    curve: kEmphasizedDecelerate,
                     builder: (context, value, _) => Text(
                       '约 ${value.toStringAsFixed(1)} 帧/秒',
                       style: Theme.of(context).textTheme.bodySmall,

@@ -1,14 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app_settings.dart';
 import 'native_bridge.dart';
 import 'security_core.dart';
 import 'session_pages.dart';
+import 'motion.dart';
 import 'settings_page.dart';
 
-const String kAppVersion = '0.3.1';
+const String kAppVersion = '0.3.0';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -127,81 +129,91 @@ class HomePage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          _HeroCard(
-            icon: Icons.support_agent,
-            title: '协助别人',
-            subtitle: '看对方屏幕，帮对方操作。',
-            background: scheme.primaryContainer,
-            foreground: scheme.onPrimaryContainer,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const JoinPage()),
+          Entrance(
+            delayMs: 0,
+            child: _HeroCard(
+              icon: Icons.support_agent,
+              title: '协助别人',
+              subtitle: '看对方屏幕，帮对方操作。',
+              background: scheme.primaryContainer,
+              foreground: scheme.onPrimaryContainer,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const JoinPage()),
+              ),
             ),
           ),
           const SizedBox(height: 14),
-          _HeroCard(
-            icon: Icons.help_outline,
-            title: '请求协助',
-            subtitle: '让对方看你的屏幕，帮你操作。',
-            background: scheme.secondaryContainer,
-            foreground: scheme.onSecondaryContainer,
-            onTap: () async {
-              if (!AppState.warningAcknowledged) {
-                final ok = await Navigator.of(context).push<bool>(
-                  MaterialPageRoute<bool>(
-                      builder: (_) => const FraudWarningPage()),
+          Entrance(
+            delayMs: 60,
+            child: _HeroCard(
+              icon: Icons.help_outline,
+              title: '请求协助',
+              subtitle: '让对方看你的屏幕，帮你操作。',
+              background: scheme.secondaryContainer,
+              foreground: scheme.onSecondaryContainer,
+              onTap: () async {
+                if (!AppState.warningAcknowledged) {
+                  final ok = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute<bool>(
+                        builder: (_) => const FraudWarningPage()),
+                  );
+                  if (ok != true || !context.mounted) return;
+                  AppState.warningAcknowledged = true;
+                }
+                if (!context.mounted) return;
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const HostPage()),
                 );
-                if (ok != true || !context.mounted) return;
-                AppState.warningAcknowledged = true;
-              }
-              if (!context.mounted) return;
-              await Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const HostPage()),
-              );
-            },
+              },
+            ),
           ),
           const SizedBox(height: 20),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.verified_user),
-                  title: const Text('权限检查'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                        builder: (_) => const PermissionsPage()),
+          Entrance(
+            delayMs: 120,
+            child: Card(
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.verified_user),
+                    title: const Text('权限检查'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                          builder: (_) => const PermissionsPage()),
+                    ),
                   ),
-                ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                ListTile(
-                  leading: const Icon(Icons.pin),
-                  title: const Text('本机配对演示'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                        builder: (_) => const PairingPage()),
+                  const Divider(height: 1, indent: 16, endIndent: 16),
+                  ListTile(
+                    leading: const Icon(Icons.pin),
+                    title: const Text('本机配对演示'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                          builder: (_) => const PairingPage()),
+                    ),
                   ),
-                ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                ListTile(
-                  leading: const Icon(Icons.info_outline),
-                  title: const Text('关于'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => const AboutPage()),
+                  const Divider(height: 1, indent: 16, endIndent: 16),
+                  ListTile(
+                    leading: const Icon(Icons.info_outline),
+                    title: const Text('关于'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                          builder: (_) => const AboutPage()),
+                    ),
                   ),
-                ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                ListTile(
-                  leading: const Icon(Icons.settings),
-                  title: const Text('设置'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                        builder: (_) => const SettingsPage()),
+                  const Divider(height: 1, indent: 16, endIndent: 16),
+                  ListTile(
+                    leading: const Icon(Icons.settings),
+                    title: const Text('设置'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                          builder: (_) => const SettingsPage()),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -247,12 +259,15 @@ class _HeroCardState extends State<_HeroCard> {
       onTapCancel: () => _setPressed(false),
       child: AnimatedScale(
         scale: _pressed ? 0.98 : 1.0,
-        duration: const Duration(milliseconds: 100),
-        curve: Curves.easeOutCubic,
+        duration: motionDuration(context, 160),
+        curve: _pressed ? kEmphasizedDecelerate : kPressRelease,
         child: Card(
           color: widget.background,
           child: InkWell(
-            onTap: widget.onTap,
+            onTap: () {
+              HapticFeedback.lightImpact();
+              widget.onTap();
+            },
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
               child: Row(
@@ -459,12 +474,12 @@ class _PairingPageState extends State<PairingPage> {
                       duration: const Duration(milliseconds: 300),
                       transitionBuilder: (child, animation) => FadeTransition(
                         opacity: CurvedAnimation(
-                            parent: animation, curve: Curves.easeOutCubic),
+                            parent: animation, curve: kEmphasizedDecelerate),
                         child: ScaleTransition(
                           scale: Tween<double>(begin: 0.96, end: 1.0).animate(
                               CurvedAnimation(
                                   parent: animation,
-                                  curve: Curves.easeOutCubic)),
+                                  curve: kEmphasizedDecelerate)),
                           child: child,
                         ),
                       ),
@@ -610,8 +625,9 @@ class _PermissionsPageState extends State<PermissionsPage>
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
+          fadeSwitch(
+            context: context,
+            ms: 200,
             child: Text(
               granted ? '已开启' : '未开启',
               key: ValueKey<bool>(granted),

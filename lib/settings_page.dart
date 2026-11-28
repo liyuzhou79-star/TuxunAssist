@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app_settings.dart';
 import 'main.dart';
@@ -121,6 +122,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     ],
                     selected: <int>{_streamWidth},
                     onSelectionChanged: (selection) async {
+                      HapticFeedback.selectionClick();
                       final value = selection.first;
                       setState(() => _streamWidth = value);
                       await AppSettings.setStreamWidth(value);
@@ -140,6 +142,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   subtitle: const Text('会话时屏幕不自动熄灭。'),
                   value: _keepOn,
                   onChanged: (value) async {
+                    HapticFeedback.selectionClick();
                     setState(() => _keepOn = value);
                     await AppSettings.setKeepScreenOn(value);
                   },

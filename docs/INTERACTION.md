@@ -21,12 +21,23 @@
 
 ### 动效体系（官方 M3 取值，不自创野路子）
 - 页面转场：`PageTransitionsTheme` 指定 Android 用 `ZoomPageTransitionsBuilder`
-  （Flutter 官方 M3 转场），全局统一，不逐页自定义。
-- 时长：短 100–200ms（按压、淡入），中 300ms（内容切换、状态过渡），长 450ms（大区块进出）。
-- 曲线：`Curves.easeOutCubic` 为主；强调曲线用 `Curves.fastOutSlowIn`（M3 emphasized 近似）。
-- 按压反馈：可点卡片 = InkWell 水波纹 + 轻微缩放至 0.98（`AnimatedScale`，100ms），
-  列表行 = ListTile 原生水波纹。
-- 内容切换：`AnimatedSwitcher`（300ms，淡入淡出 + 轻微缩放 0.98→1）。
+  （Flutter 官方 M3 转场），全局统一，不逐页自定义；进入与返回对称。
+- 曲线（v0.3.2 去生硬修订）：统一用 M3 emphasized 令牌值——入场
+  emphasized-decelerate `Cubic(0.2, 0, 0, 1)`、退场 emphasized-accelerate
+  `Cubic(0.3, 0, 0.8, 0.15)`（lib/motion.dart 常量），不用匀速/标准曲线；
+  按压松手用带轻微 overshoot 的回弹曲线 `Cubic(0.34, 1.3, 0.64, 1)`。
+- 时长分层：微反馈 100–200ms（按压、状态文字），状态切换 300ms，
+  大容器/页面入场 400–500ms；不许全页一个时长。
+- 首页入场（v0.3.2）：两张主卡 + 下方分组卡错峰入场（依次延迟约 60ms），
+  淡入 + 上移 12dp，450ms emphasized-decelerate（Entrance 组件）。
+- 按压反馈：可点卡片 = InkWell 水波纹 + 缩放至 0.98（按下 easeOutCubic 160ms、
+  松手回弹曲线恢复）；列表行 = ListTile 原生水波纹。
+- 触感（v0.3.2）：主卡与主要按钮点击 `HapticFeedback.lightImpact`，
+  开关/分段选择 `HapticFeedback.selectionClick`。
+- 减动效（v0.3.2）：系统开启减动效（MediaQuery.disableAnimations）时，
+  入场动画直接呈现、切换时长归零，全局尊重。
+- 内容切换：`AnimatedSwitcher` 走 fadeSwitch 助手（emphasized 双向曲线，
+  退场时长为入场的 2/3），不再硬切。
 - 数字变化：计数类数字直接更新（每秒级 tick 不做动画，避免闪烁）；
   帧率类读数用 `TweenAnimationBuilder` 平滑过渡（v0.3.0 落地）。
 - 开关：官方 `Switch`（M3）自带过渡动画，不自定义。
@@ -229,3 +240,9 @@
   2s/5s/10s 退避重试 3 次，服务名冲突读回系统改名；补 NEARBY_WIFI_DEVICES 与
   旧机型定位权限申请；请求协助页广播状态行、协助别人页发现状态行 + 本机自检卡
   （均为 2 秒轮询 nsdStatus + AnimatedSwitcher 200ms）。
+
+- v0.3.2：动效打磨——全局曲线换 M3 emphasized 令牌（入场 decelerate / 退场 accelerate，
+  lib/motion.dart 常量），时长分层（微反馈 100–200 / 状态 300 / 入场 450），首页三区块
+  错峰入场（Entrance，60ms 间隔，淡入 + 上移），主卡按压 160ms + 松手回弹曲线，
+  主卡 / 连接 / 开始共享加 lightImpact、设置开关与分段选择加 selectionClick，
+  各状态行与连接按钮统一 fadeSwitch 交叉淡变，系统减动效时入场直显、切换归零。
