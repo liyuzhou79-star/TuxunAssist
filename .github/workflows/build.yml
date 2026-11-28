@@ -3,7 +3,11 @@ name: Build
 on:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   rust-test:
@@ -59,9 +63,23 @@ jobs:
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$APK" || \
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK"
           unzip -l "$APK" | grep -E "libtuxunassist_core|libflutter" || true
+      - name: Stage release APK name
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          cp build/app/outputs/flutter-apk/app-debug.apk "TuxunAssist-${VER}-test.apk"
+          ls -la "TuxunAssist-${VER}-test.apk"
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: TuxunAssist ${{ github.ref_name }}
+          body_path: release-notes/${{ github.ref_name }}.md
+          files: TuxunAssist-*-test.apk
+          fail_on_unmatched_files: true
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: tuxunassist-v0.0.1-spike-apk
+          name: tuxunassist-${{ github.ref_name }}-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
