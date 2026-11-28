@@ -54,6 +54,14 @@ android {
         }
     }
 
+    // Keep native libraries compressed in the APK. With minSdk 24 AGP
+    // otherwise stores .so files uncompressed, which added ~90 MB.
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     sourceSets {
         main {
             jniLibs.srcDirs = ["src/main/jniLibs"]
