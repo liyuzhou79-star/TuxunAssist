@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 /// Thin bridge to the Kotlin side: MediaProjection capture service and
@@ -68,5 +70,134 @@ class NativeBridge {
     } on MissingPluginException {
       return false;
     }
+  }
+
+  /// Latest captured frame: {jpeg: base64 String?, width, height, frames}.
+  static Future<Map<String, dynamic>> captureFrame() async {
+    try {
+      final res =
+          await _channel.invokeMapMethod<String, dynamic>('captureFrame');
+      return res ?? <String, dynamic>{};
+    } on PlatformException {
+      return <String, dynamic>{};
+    } on MissingPluginException {
+      return <String, dynamic>{};
+    }
+  }
+
+  static Future<bool> dispatchTap(double x, double y) async {
+    try {
+      return await _channel.invokeMethod<bool>(
+              'dispatchTap', <String, dynamic>{'x': x, 'y': y}) ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  static Future<bool> dispatchSwipe(
+      double x1, double y1, double x2, double y2, int durationMs) async {
+    try {
+      return await _channel.invokeMethod<bool>('dispatchSwipe',
+              <String, dynamic>{
+                'x1': x1,
+                'y1': y1,
+                'x2': x2,
+                'y2': y2,
+                'durationMs': durationMs
+              }) ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  static Future<String> deviceName() async {
+    try {
+      return await _channel.invokeMethod<String>('deviceName') ?? 'Android';
+    } on PlatformException {
+      return 'Android';
+    } on MissingPluginException {
+      return 'Android';
+    }
+  }
+
+  static Future<String?> localIp() async {
+    try {
+      return await _channel.invokeMethod<String>('localIp');
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  static Future<Map<String, int>> screenSize() async {
+    try {
+      final res =
+          await _channel.invokeMapMethod<String, dynamic>('screenSize');
+      return <String, int>{
+        'width': (res?['width'] as num?)?.toInt() ?? 0,
+        'height': (res?['height'] as num?)?.toInt() ?? 0,
+      };
+    } on PlatformException {
+      return <String, int>{'width': 0, 'height': 0};
+    } on MissingPluginException {
+      return <String, int>{'width': 0, 'height': 0};
+    }
+  }
+
+  static Future<void> startNsdHost() async {
+    try {
+      await _channel.invokeMethod<void>('startNsdHost');
+    } on PlatformException {
+      // ignore
+    } on MissingPluginException {
+      // ignore
+    }
+  }
+
+  static Future<void> stopNsdHost() async {
+    try {
+      await _channel.invokeMethod<void>('stopNsdHost');
+    } on PlatformException {
+      // ignore
+    } on MissingPluginException {
+      // ignore
+    }
+  }
+
+  static Future<void> startDiscovery() async {
+    try {
+      await _channel.invokeMethod<void>('startDiscovery');
+    } on PlatformException {
+      // ignore
+    } on MissingPluginException {
+      // ignore
+    }
+  }
+
+  static Future<void> stopDiscovery() async {
+    try {
+      await _channel.invokeMethod<void>('stopDiscovery');
+    } on PlatformException {
+      // ignore
+    } on MissingPluginException {
+      // ignore
+    }
+  }
+
+  static const EventChannel _nsdChannel = EventChannel('com.tuxunassist/nsd');
+
+  /// Discovery events from the Kotlin NSD bridge:
+  /// {type: found, name, host, port} / {type: lost, name}.
+  static Stream<Map<String, dynamic>> get nsdEvents {
+    return _nsdChannel
+        .receiveBroadcastStream()
+        .map((e) => Map<String, dynamic>.from(e as Map));
   }
 }

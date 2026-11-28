@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'native_bridge.dart';
 import 'security_core.dart';
+import 'session_pages.dart';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -68,16 +69,16 @@ class HomePage extends StatelessWidget {
           _BigActionCard(
             icon: Icons.support_agent,
             title: '协助别人',
-            subtitle: '输入对方给你的 6 位配对码，查看对方屏幕并协助操作。',
+            subtitle: '找到同一局域网内的设备，输入对方的配对码或扫码，查看对方屏幕并协助操作。',
             onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const PairingPage()),
+              MaterialPageRoute<void>(builder: (_) => const JoinPage()),
             ),
           ),
           const SizedBox(height: 12),
           _BigActionCard(
             icon: Icons.help_outline,
             title: '请求协助',
-            subtitle: '生成配对码给可信的人，让对方看你的屏幕并帮你操作。',
+            subtitle: '生成配对码或二维码给可信的人，对方点“同意”后才能看你的屏幕并帮你操作。',
             onTap: () async {
               if (!AppState.warningAcknowledged) {
                 final ok = await Navigator.of(context).push<bool>(
@@ -89,7 +90,7 @@ class HomePage extends StatelessWidget {
               }
               if (!context.mounted) return;
               await Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const PairingPage()),
+                MaterialPageRoute<void>(builder: (_) => const HostPage()),
               );
             },
           ),
@@ -105,6 +106,16 @@ class HomePage extends StatelessWidget {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                         builder: (_) => const PermissionsPage()),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.pin),
+                  title: const Text('本机配对演示'),
+                  subtitle: const Text('在这一台手机上演示配对码生成、验证和防猜锁定。'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const PairingPage()),
                   ),
                 ),
                 const Divider(height: 1),
@@ -297,7 +308,7 @@ class _PairingPageState extends State<PairingPage> {
     final result = limiter.verify(_input.text.trim());
     setState(() {
       _verifyMessage = switch (result) {
-        'ok' => '配对码正确（演示验证通过）。真实会话将在后续版本中建立。',
+        'ok' => '配对码正确（本机演示验证通过）。',
         'wrong' => '配对码不对，还可尝试 ${5 - limiter.attempts} 次。',
         'locked' => '错误次数太多，这个配对码已锁定，请重新生成。',
         'used' => '这个配对码已经用过了，请重新生成。',
@@ -394,7 +405,7 @@ class _PairingPageState extends State<PairingPage> {
                     Text(_verifyMessage),
                   ],
                   const SizedBox(height: 8),
-                  const Text('验证版说明：在同一台手机上输入上面生成的配对码即可演示验证和防猜锁定；跨手机会话在后续版本接入。'),
+                  const Text('本机演示：在同一台手机上输入上面生成的配对码即可演示验证和防猜锁定；真正的跨手机协助请从首页进入。'),
                 ],
               ),
             ),
@@ -576,10 +587,10 @@ class AboutPage extends StatelessWidget {
                   Text('TuxunAssist',
                       style: Theme.of(context).textTheme.headlineSmall),
                   const SizedBox(height: 4),
-                  const Text('版本 0.0.1（验证版）'),
+                  const Text('版本 0.1.0'),
                   const SizedBox(height: 8),
                   const Text(
-                      '同一局域网内的同屏协助工具：双方明确同意后，一方可以查看另一方的屏幕并协助操作。'),
+                      '同一局域网内的同屏协助工具：双方明确同意后，一方可以查看另一方的屏幕并协助操作。画面以每秒数帧的节奏在局域网内加密传输，不经过任何服务器。'),
                 ],
               ),
             ),

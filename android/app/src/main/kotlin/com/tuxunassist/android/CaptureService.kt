@@ -13,9 +13,13 @@ import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.app.PendingIntent
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.IBinder
+import android.util.Base64
 import androidx.core.app.NotificationCompat
+import java.io.ByteArrayOutputStream
 
 /**
  * Foreground capture service for the spike: proves MediaProjection capture
@@ -32,6 +36,32 @@ class CaptureService : Service() {
 
         @Volatile
         var frameCount = 0
+
+        /** Latest captured frame as JPEG bytes (downscaled), or null. */
+        @Volatile
+        var latestJpeg: ByteArray? = null
+
+        @Volatile
+        var latestWidth = 0
+
+        @Volatile
+        var latestHeight = 0
+
+        const val ACTION_STOP = "com.tuxunassist.STOP_CAPTURE"
+
+        /** Roughly every 15th source frame is converted to JPEG (~2-4 fps
+         *  at typical refresh), which keeps LAN traffic modest. */
+        private const val FRAME_EVERY = 15
+
+        /** Info map of the latest JPEG frame, for the Dart session layer. */
+        fun latestFrameInfo(): Map<String, Any?> {
+            return mapOf(
+                "jpeg" to (latestJpeg?.let { Base64.encodeToString(it, Base64.NO_WRAP) }),
+                "width" to latestWidth,
+                "height" to latestHeight,
+                "frames" to frameCount
+            )
+        }
     }
 
     private var projection: MediaProjection? = null
@@ -41,6 +71,10 @@ class CaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
@@ -74,6 +108,35 @@ class CaptureService : Service() {
             val image = r.acquireLatestImage()
             if (image != null) {
                 frameCount++
+                if (frameCount % FRAME_EVERY == 0) {
+                    try {
+                        val plane = image.planes[0]
+                        val buffer = plane.buffer
+                        val pixelStride = plane.pixelStride
+                        val rowStride = plane.rowStride
+                        val rowPadding = rowStride - pixelStride * width
+                        val full = Bitmap.createBitmap(
+                            width + rowPadding / pixelStride, height,
+                            Bitmap.Config.ARGB_8888
+                        )
+                        full.copyPixelsFromBuffer(buffer)
+                        val cropped = Bitmap.createBitmap(full, 0, 0, width, height)
+                        val scale = 540f / width
+                        val scaled = Bitmap.createScaledBitmap(
+                            cropped, 540, (height * scale).toInt().coerceAtLeast(1), true
+                        )
+                        val baos = ByteArrayOutputStream()
+                        scaled.compress(Bitmap.CompressFormat.JPEG, 55, baos)
+                        latestJpeg = baos.toByteArray()
+                        latestWidth = scaled.width
+                        latestHeight = scaled.height
+                        if (scaled !== cropped) scaled.recycle()
+                        if (cropped !== full) cropped.recycle()
+                        full.recycle()
+                    } catch (e: Exception) {
+                        // A failed frame conversion must never kill capture.
+                    }
+                }
                 image.close()
             }
         }, null)
@@ -93,11 +156,14 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         running = false
+        latestJpeg = null
         display?.release()
         reader?.close()
         projection?.stop()
         super.onDestroy()
     }
+
+
 
     private fun buildNotification(): Notification {
         val channelId = "capture"
@@ -107,11 +173,19 @@ class CaptureService : Service() {
                 NotificationChannel(channelId, "屏幕共享", NotificationManager.IMPORTANCE_LOW)
             )
         }
+        val stopIntent = Intent(this, CaptureService::class.java).apply {
+            action = ACTION_STOP
+        }
+        val stopPending = PendingIntent.getService(
+            this, 2, stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(this, channelId)
             .setContentTitle("TuxunAssist 正在共享屏幕")
-            .setContentText("验证版：正在采集屏幕画面并计数，可随时停止")
+            .setContentText("对方正在查看您的屏幕，点“停止共享”可立刻断开")
             .setSmallIcon(android.R.drawable.presence_video_online)
             .setOngoing(true)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "停止共享", stopPending)
             .build()
     }
 }

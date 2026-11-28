@@ -1,0 +1,913 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+import 'lan_session.dart';
+import 'native_bridge.dart';
+import 'security_core.dart';
+
+String _rejectText(String why) {
+  switch (why) {
+    case 'code':
+      return '配对码不对或已失效，请向对方重新确认。';
+    case 'locked':
+      return '对方的配对码已因错误次数过多被锁定，请对方重新生成。';
+    case 'expired':
+      return '配对码已过期，请对方重新生成。';
+    case 'used':
+      return '这个配对码已经用过了，请对方重新生成。';
+    case 'user':
+      return '对方没有同意这次协助。';
+    default:
+      return '连接被拒绝（$why）。';
+  }
+}
+
+/// Assisted side: shows the pairing code + QR, waits for a join request,
+/// and lets the user accept or reject it by device name.
+class HostPage extends StatefulWidget {
+  const HostPage({super.key});
+
+  @override
+  State<HostPage> createState() => _HostPageState();
+}
+
+class _HostPageState extends State<HostPage> {
+  PairingCode? _pairing;
+  HostPairing? _hostPairing;
+  SessionCrypto? _crypto;
+  ServerSocket? _server;
+  String? _ip;
+  String _status = '正在准备…';
+  JoinRequest? _pending;
+  Completer<bool>? _decision;
+  Timer? _ticker;
+  bool _a11y = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _setup();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  Future<void> _setup() async {
+    _ip = await NativeBridge.localIp();
+    _a11y = await NativeBridge.accessibilityEnabled();
+    await NativeBridge.startNsdHost();
+    try {
+      _server = await ServerSocket.bind(InternetAddress.anyIPv4, sessionPort);
+      _server!.listen(_onSocket);
+    } catch (e) {
+      if (mounted) setState(() => _status = '无法启动监听：$e');
+    }
+    _regenerate();
+    if (mounted) {
+      setState(() => _status = '把配对码或二维码给协助您的人，等待对方连接。');
+    }
+  }
+
+  void _regenerate() {
+    final pairing = SecurityCore.instance.generatePairing();
+    _pairing = pairing;
+    _hostPairing = HostPairing(pairing.code, pairing.expiresAtUnix);
+    SessionCrypto.create().then((c) {
+      if (mounted) setState(() => _crypto = c);
+    });
+  }
+
+  Future<void> _onSocket(Socket socket) async {
+    final channel = FrameChannel(socket);
+    channel.messages.listen((payload) async {
+      Map<String, dynamic> msg;
+      try {
+        msg = jsonDecode(utf8.decode(payload)) as Map<String, dynamic>;
+      } catch (_) {
+        return;
+      }
+      if (msg['t'] != 'hello') return;
+      final hp = _hostPairing;
+      final crypto = _crypto;
+      if (hp == null || crypto == null) {
+        channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'code'});
+        return;
+      }
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      final result = hp.verify((msg['code'] as String? ?? ''), now);
+      if (result != 'ok') {
+        channel.sendJson(<String, dynamic>{
+          't': 'reject',
+          'why': result == 'wrong' ? 'code' : result,
+        });
+        return;
+      }
+      Uint8List peerPublic;
+      try {
+        peerPublic = unb64(msg['pub'] as String);
+      } catch (_) {
+        channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'code'});
+        return;
+      }
+      final request = JoinRequest(
+        deviceName: (msg['name'] as String?) ?? '未知设备',
+        peerPublic: peerPublic,
+        channel: channel,
+        crypto: crypto,
+      );
+      if (!mounted) return;
+      setState(() {
+        _pending = request;
+        _status = '收到协助请求，请确认是否同意。';
+      });
+      final completer = Completer<bool>();
+      _decision = completer;
+      final accepted = await completer.future;
+      if (!mounted) return;
+      setState(() => _pending = null);
+      if (!accepted) {
+        channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'user'});
+        return;
+      }
+      await crypto.derive(peerPublic);
+      channel.sendJson(<String, dynamic>{
+        't': 'accept',
+        'pub': b64(crypto.publicKey),
+      });
+      final secure = SecureChannel(channel, crypto);
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => HostSessionPage(
+            secure: secure,
+            controllerName: request.deviceName,
+            fingerprint: crypto.fingerprint,
+          ),
+        ),
+      );
+      // Code was single-use: issue a fresh one for any next session.
+      _regenerate();
+      if (mounted) {
+        setState(() => _status = '上一次协助已结束。需要再次协助时，把新配对码给对方。');
+      }
+    });
+  }
+
+  void _decide(bool ok) {
+    _decision?.complete(ok);
+    _decision = null;
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    _decision?.complete(false);
+    _server?.close();
+    NativeBridge.stopNsdHost();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left = _hostPairing?.secondsLeft ?? 0;
+    final expired = left <= 0;
+    final qrData = jsonEncode(<String, dynamic>{
+      'ip': _ip ?? '',
+      'port': sessionPort,
+      'code': _pairing?.code ?? '',
+    });
+    return Scaffold(
+      appBar: AppBar(title: const Text('请求协助')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.pin),
+                      const SizedBox(width: 8),
+                      Text('我的配对码',
+                          style: Theme.of(context).textTheme.titleMedium),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Center(
+                    child: Text(
+                      expired ? '已过期' : (_pairing?.code ?? '------'),
+                      style: Theme.of(context).textTheme.displayMedium,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Center(
+                    child: Text(expired
+                        ? '配对码已失效，请重新生成。'
+                        : '有效期还剩 $left 秒，只能使用一次。'),
+                  ),
+                  const SizedBox(height: 12),
+                  Center(
+                    child: OutlinedButton.icon(
+                      onPressed: () => setState(_regenerate),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('重新生成'),
+                    ),
+                  ),
+                  const Divider(height: 24),
+                  Center(
+                    child: QrImageView(
+                      data: qrData,
+                      version: QrVersions.auto,
+                      size: 180,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Center(
+                    child: Text('对方也可以扫这个二维码连接（地址 ${_ip ?? '获取中'}）'),
+                  ),
+                  const SizedBox(height: 8),
+                  Text('安全核心：${SecurityCore.instance.backendName}'),
+                ],
+              ),
+            ),
+          ),
+          if (_pending != null) ...[
+            const SizedBox(height: 16),
+            Card(
+              color: Theme.of(context).colorScheme.secondaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.person_add_alt),
+                        const SizedBox(width: 8),
+                        Text('协助请求',
+                            style: Theme.of(context).textTheme.titleMedium),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text('「${_pending!.deviceName}」想协助您。同意后对方能看到您的屏幕并操作，直到您断开为止。'),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () => _decide(true),
+                            child: const Text('同意'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => _decide(false),
+                            child: const Text('拒绝'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_status),
+                  const SizedBox(height: 8),
+                  Text(_a11y
+                      ? '无障碍已开启，对方可以帮您点击和滑动。'
+                      : '无障碍未开启：对方只能看屏幕，不能操作。需要操作请先开启。'),
+                  if (!_a11y)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: () async {
+                          await NativeBridge.openAccessibilitySettings();
+                          _a11y = await NativeBridge.accessibilityEnabled();
+                          if (mounted) setState(() {});
+                        },
+                        child: const Text('去开启无障碍'),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Controller side: discover nearby devices, enter/scan the code, connect.
+class JoinPage extends StatefulWidget {
+  const JoinPage({super.key});
+
+  @override
+  State<JoinPage> createState() => _JoinPageState();
+}
+
+class _JoinPageState extends State<JoinPage> {
+  final TextEditingController _ipInput = TextEditingController();
+  final TextEditingController _codeInput = TextEditingController();
+  final Map<String, Map<String, dynamic>> _devices =
+      <String, Map<String, dynamic>>{};
+  StreamSubscription<Map<String, dynamic>>? _nsdSub;
+  String _message = '';
+  bool _connecting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    NativeBridge.startDiscovery();
+    _nsdSub = NativeBridge.nsdEvents.listen((event) {
+      if (!mounted) return;
+      setState(() {
+        if (event['type'] == 'found') {
+          _devices['${event['name']}|${event['host']}'] = event;
+        } else if (event['type'] == 'lost') {
+          _devices.removeWhere((_, v) => v['name'] == event['name']);
+        }
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _nsdSub?.cancel();
+    NativeBridge.stopDiscovery();
+    _ipInput.dispose();
+    _codeInput.dispose();
+    super.dispose();
+  }
+
+  Future<void> _scan() async {
+    final raw = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(builder: (_) => const ScannerPage()),
+    );
+    if (raw == null || !mounted) return;
+    try {
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      _ipInput.text = (data['ip'] as String?) ?? '';
+      _codeInput.text = (data['code'] as String?) ?? '';
+      setState(() => _message = '已从二维码填入地址和配对码。');
+    } catch (_) {
+      setState(() => _message = '这个二维码不是 TuxunAssist 的配对二维码。');
+    }
+  }
+
+  Future<void> _connect() async {
+    final host = _ipInput.text.trim();
+    final code = _codeInput.text.trim();
+    if (host.isEmpty || code.length != 6) {
+      setState(() => _message = '请填写对方的地址和 6 位配对码。');
+      return;
+    }
+    setState(() {
+      _connecting = true;
+      _message = '正在连接，等待对方点“同意”…';
+    });
+    FrameChannel? channel;
+    try {
+      final socket = await Socket.connect(host, sessionPort,
+          timeout: const Duration(seconds: 10));
+      channel = FrameChannel(socket);
+      final crypto = await SessionCrypto.create();
+      final name = await NativeBridge.deviceName();
+      channel.sendJson(<String, dynamic>{
+        't': 'hello',
+        'name': name,
+        'pub': b64(crypto.publicKey),
+        'code': code,
+      });
+      final reply = await channel.messages.first
+          .timeout(const Duration(seconds: 120));
+      final msg = jsonDecode(utf8.decode(reply)) as Map<String, dynamic>;
+      if (msg['t'] == 'reject') {
+        setState(() {
+          _connecting = false;
+          _message = _rejectText((msg['why'] as String?) ?? '');
+        });
+        await channel.destroy();
+        return;
+      }
+      if (msg['t'] != 'accept') {
+        throw Exception(' unexpected reply');
+      }
+      await crypto.derive(unb64(msg['pub'] as String));
+      final secure = SecureChannel(channel, crypto);
+      if (!mounted) return;
+      setState(() => _connecting = false);
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ControllerSessionPage(
+            secure: secure,
+            fingerprint: crypto.fingerprint,
+            usingRust: crypto.usingRust,
+          ),
+        ),
+      );
+    } catch (e) {
+      await channel?.destroy();
+      if (mounted) {
+        setState(() {
+          _connecting = false;
+          _message = '连接失败：请确认两台手机在同一个局域网，对方正停留在“请求协助”页面。';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('协助别人')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.wifi_find),
+                      const SizedBox(width: 8),
+                      Text('附近的设备',
+                          style: Theme.of(context).textTheme.titleMedium),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (_devices.isEmpty)
+                    const Text('正在搜索同一局域网内打开了“请求协助”的设备…也可以直接在下面填写地址。')
+                  else
+                    for (final d in _devices.values)
+                      ListTile(
+                        leading: const Icon(Icons.phone_android),
+                        title: Text((d['name'] as String?) ?? 'TuxunAssist'),
+                        subtitle: Text('${d['host']}'),
+                        trailing: const Icon(Icons.arrow_forward_ios),
+                        onTap: () {
+                          setState(() {
+                            _ipInput.text = (d['host'] as String?) ?? '';
+                            _message = '已选设备，再输入对方给的 6 位配对码即可连接。';
+                          });
+                        },
+                      ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.keyboard),
+                      const SizedBox(width: 8),
+                      Text('输入连接信息',
+                          style: Theme.of(context).textTheme.titleMedium),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _ipInput,
+                    keyboardType: TextInputType.url,
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      labelText: '对方地址（如 192.168.1.23）',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _codeInput,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      labelText: '6 位配对码',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: _connecting ? null : _connect,
+                          child: Text(_connecting ? '连接中…' : '连接'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      OutlinedButton.icon(
+                        onPressed: _scan,
+                        icon: const Icon(Icons.qr_code_scanner),
+                        label: const Text('扫码'),
+                      ),
+                    ],
+                  ),
+                  if (_message.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(_message),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Full-screen QR scanner returning the raw QR text.
+class ScannerPage extends StatefulWidget {
+  const ScannerPage({super.key});
+
+  @override
+  State<ScannerPage> createState() => _ScannerPageState();
+}
+
+class _ScannerPageState extends State<ScannerPage> {
+  bool _done = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('扫描配对二维码')),
+      body: MobileScanner(
+        onDetect: (capture) {
+          if (_done) return;
+          for (final barcode in capture.barcodes) {
+            final raw = barcode.rawValue;
+            if (raw != null && raw.isNotEmpty) {
+              _done = true;
+              Navigator.of(context).pop(raw);
+              return;
+            }
+          }
+        },
+      ),
+    );
+  }
+}
+
+/// Assisted side during a live session: banner, frame pump, gesture
+/// execution, one-tap disconnect.
+class HostSessionPage extends StatefulWidget {
+  const HostSessionPage({
+    super.key,
+    required this.secure,
+    required this.controllerName,
+    required this.fingerprint,
+  });
+
+  final SecureChannel secure;
+  final String controllerName;
+  final String fingerprint;
+
+  @override
+  State<HostSessionPage> createState() => _HostSessionPageState();
+}
+
+class _HostSessionPageState extends State<HostSessionPage> {
+  StreamSubscription<Map<String, dynamic>>? _sub;
+  Timer? _pump;
+  bool _sharing = false;
+  int _sentFrames = 0;
+  int _lastFrameCount = -1;
+  bool _ended = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = widget.secure.messages.listen((msg) async {
+      if (msg['t'] == 'bye') {
+        _end(popPage: true);
+        return;
+      }
+      final size = await NativeBridge.screenSize();
+      final w = (size['width'] ?? 0).toDouble();
+      final h = (size['height'] ?? 0).toDouble();
+      if (w <= 0 || h <= 0) return;
+      if (msg['t'] == 'tap') {
+        await NativeBridge.dispatchTap(
+          ((msg['x'] as num?)?.toDouble() ?? 0) * w,
+          ((msg['y'] as num?)?.toDouble() ?? 0) * h,
+        );
+      } else if (msg['t'] == 'swipe') {
+        await NativeBridge.dispatchSwipe(
+          ((msg['x1'] as num?)?.toDouble() ?? 0) * w,
+          ((msg['y1'] as num?)?.toDouble() ?? 0) * h,
+          ((msg['x2'] as num?)?.toDouble() ?? 0) * w,
+          ((msg['y2'] as num?)?.toDouble() ?? 0) * h,
+          ((msg['ms'] as num?)?.toInt() ?? 300),
+        );
+      }
+    });
+  }
+
+  Future<void> _startSharing() async {
+    final ok = await NativeBridge.requestCapture();
+    if (!mounted) return;
+    setState(() => _sharing = ok);
+    if (!ok) return;
+    _pump = Timer.periodic(const Duration(milliseconds: 250), (_) async {
+      final frame = await NativeBridge.captureFrame();
+      final count = (frame['frames'] as num?)?.toInt() ?? 0;
+      final jpg = frame['jpeg'] as String?;
+      if (jpg == null || count == _lastFrameCount) return;
+      _lastFrameCount = count;
+      await widget.secure.sendJson(<String, dynamic>{
+        't': 'frame',
+        'seq': count,
+        'w': frame['width'],
+        'h': frame['height'],
+        'jpg': jpg,
+      });
+      if (mounted) setState(() => _sentFrames += 1);
+    });
+  }
+
+  Future<void> _end({bool popPage = false}) async {
+    if (_ended) return;
+    _ended = true;
+    _pump?.cancel();
+    try {
+      await widget.secure.sendJson(<String, dynamic>{'t': 'bye'});
+    } catch (_) {
+      // channel may already be gone
+    }
+    await NativeBridge.stopCapture();
+    await widget.secure.frames.destroy();
+    if (mounted && (popPage || true)) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pump?.cancel();
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('正在协助中')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            color: Theme.of(context).colorScheme.errorContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.visibility),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text('「${widget.controllerName}」正在查看您的屏幕',
+                            style: Theme.of(context).textTheme.titleMedium),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Text('屏幕上方通知栏也会一直显示共享状态；通知里的“停止共享”也能立刻停掉画面。'),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: () => _end(),
+                    icon: const Icon(Icons.stop_circle),
+                    label: const Text('断开连接'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('会话密钥指纹：${widget.fingerprint}（应与对方屏幕上的一致）'),
+                  const SizedBox(height: 8),
+                  Text(_sharing
+                      ? '画面共享中，已发送 $_sentFrames 帧（约每秒数帧）。'
+                      : '点下面的按钮开始共享画面，系统会弹窗请您同意。'),
+                  const SizedBox(height: 12),
+                  if (!_sharing)
+                    FilledButton(
+                      onPressed: _startSharing,
+                      child: const Text('开始共享屏幕'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Controller side during a live session: live view, tap/swipe forwarding,
+/// disconnect.
+class ControllerSessionPage extends StatefulWidget {
+  const ControllerSessionPage({
+    super.key,
+    required this.secure,
+    required this.fingerprint,
+    required this.usingRust,
+  });
+
+  final SecureChannel secure;
+  final String fingerprint;
+  final bool usingRust;
+
+  @override
+  State<ControllerSessionPage> createState() => _ControllerSessionPageState();
+}
+
+class _ControllerSessionPageState extends State<ControllerSessionPage> {
+  StreamSubscription<Map<String, dynamic>>? _sub;
+  Uint8List? _image;
+  int _frameW = 0;
+  int _frameH = 0;
+  Offset? _panStart;
+  DateTime? _panStartAt;
+  bool _peerGone = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = widget.secure.messages.listen((msg) {
+      if (msg['t'] == 'frame') {
+        final jpg = msg['jpg'] as String?;
+        if (jpg != null) {
+          setState(() {
+            _image = base64Decode(jpg);
+            _frameW = (msg['w'] as num?)?.toInt() ?? _frameW;
+            _frameH = (msg['h'] as num?)?.toInt() ?? _frameH;
+          });
+        }
+      } else if (msg['t'] == 'bye') {
+        setState(() => _peerGone = true);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _disconnect() async {
+    try {
+      await widget.secure.sendJson(<String, dynamic>{'t': 'bye'});
+    } catch (_) {
+      // ignore
+    }
+    await widget.secure.frames.destroy();
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('正在协助'),
+        actions: [
+          IconButton(
+            onPressed: _disconnect,
+            icon: const Icon(Icons.call_end),
+            tooltip: '断开',
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Row(
+              children: [
+                const Icon(Icons.lock, size: 18),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    _peerGone
+                        ? '对方已断开。'
+                        : '已加密连接（${widget.usingRust ? 'Rust' : 'Dart'} 核心），密钥指纹 ${widget.fingerprint}。点画面=点击，拖动=滑动。',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Center(
+              child: _image == null
+                  ? const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text('正在等待对方开始共享屏幕…对方点“开始共享屏幕”并同意系统弹窗后，画面会出现在这里。'),
+                    )
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        // Displayed rect of the frame under BoxFit.contain,
+                        // so gesture coordinates map to the picture itself,
+                        // not to any letterbox margin.
+                        final aspect = (_frameW > 0 && _frameH > 0)
+                            ? _frameW / _frameH
+                            : 9 / 16;
+                        var dispW = constraints.maxWidth;
+                        var dispH = dispW / aspect;
+                        if (dispH > constraints.maxHeight) {
+                          dispH = constraints.maxHeight;
+                          dispW = dispH * aspect;
+                        }
+                        return GestureDetector(
+                          onTapUp: (details) async {
+                            final local = details.localPosition;
+                            await widget.secure.sendJson(<String, dynamic>{
+                              't': 'tap',
+                              'x': (local.dx / dispW).clamp(0.0, 1.0),
+                              'y': (local.dy / dispH).clamp(0.0, 1.0),
+                            });
+                          },
+                          onPanStart: (details) {
+                            _panStart = details.localPosition;
+                            _panStartAt = DateTime.now();
+                          },
+                          onPanEnd: (details) async {
+                            final start = _panStart;
+                            if (start == null) return;
+                            final end = details.localPosition;
+                            final ms = DateTime.now()
+                                .difference(_panStartAt ?? DateTime.now())
+                                .inMilliseconds;
+                            await widget.secure.sendJson(<String, dynamic>{
+                              't': 'swipe',
+                              'x1': (start.dx / dispW).clamp(0.0, 1.0),
+                              'y1': (start.dy / dispH).clamp(0.0, 1.0),
+                              'x2': (end.dx / dispW).clamp(0.0, 1.0),
+                              'y2': (end.dy / dispH).clamp(0.0, 1.0),
+                              'ms': ms.clamp(50, 2000),
+                            });
+                          },
+                          child: SizedBox(
+                            width: dispW,
+                            height: dispH,
+                            child: Image.memory(
+                              _image!,
+                              fit: BoxFit.fill,
+                              gaplessPlayback: true,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _disconnect,
+                icon: const Icon(Icons.stop_circle),
+                label: const Text('断开连接'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

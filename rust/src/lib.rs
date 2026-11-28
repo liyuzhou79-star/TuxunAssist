@@ -212,6 +212,110 @@ pub extern "C" fn tux_test_fingerprint(out: *mut u8, out_cap: usize) -> i32 {
     write_bytes(out, out_cap, hex.as_bytes())
 }
 
+/// Generate an X25519 keypair. Writes the 32-byte secret to `out_secret`
+/// and the 32-byte public key to `out_public`. Returns 0 on success.
+#[no_mangle]
+pub extern "C" fn tux_generate_keypair(out_secret: *mut u8, out_public: *mut u8) -> i32 {
+    if out_secret.is_null() || out_public.is_null() {
+        return -1;
+    }
+    let secret = generate_secret();
+    let public = public_from_secret(&secret);
+    unsafe {
+        std::ptr::copy_nonoverlapping(secret.as_ptr(), out_secret, 32);
+        std::ptr::copy_nonoverlapping(public.as_ptr(), out_public, 32);
+    }
+    0
+}
+
+/// Derive the 32-byte session key from my secret and the peer public key.
+/// Returns 0 on success.
+#[no_mangle]
+pub extern "C" fn tux_derive_key(
+    secret: *const u8,
+    peer_public: *const u8,
+    out_key: *mut u8,
+) -> i32 {
+    if secret.is_null() || peer_public.is_null() || out_key.is_null() {
+        return -1;
+    }
+    let mut s = [0u8; 32];
+    let mut p = [0u8; 32];
+    unsafe {
+        std::ptr::copy_nonoverlapping(secret, s.as_mut_ptr(), 32);
+        std::ptr::copy_nonoverlapping(peer_public, p.as_mut_ptr(), 32);
+    }
+    let key = derive_session_key(&s, &p);
+    unsafe {
+        std::ptr::copy_nonoverlapping(key.as_ptr(), out_key, 32);
+    }
+    0
+}
+
+/// Encrypt with the session key (ChaCha20-Poly1305). Writes ciphertext
+/// (plaintext length + 16-byte tag) to `out`; returns bytes written or -1.
+#[no_mangle]
+pub extern "C" fn tux_encrypt(
+    key: *const u8,
+    nonce: *const u8,
+    plaintext: *const u8,
+    plaintext_len: usize,
+    out: *mut u8,
+    out_cap: usize,
+) -> i32 {
+    if key.is_null() || nonce.is_null() || out.is_null() || (plaintext_len > 0 && plaintext.is_null())
+    {
+        return -1;
+    }
+    let mut k = [0u8; 32];
+    let mut n = [0u8; 12];
+    let pt = if plaintext_len == 0 {
+        Vec::new()
+    } else {
+        unsafe { std::slice::from_raw_parts(plaintext, plaintext_len).to_vec() }
+    };
+    unsafe {
+        std::ptr::copy_nonoverlapping(key, k.as_mut_ptr(), 32);
+        std::ptr::copy_nonoverlapping(nonce, n.as_mut_ptr(), 12);
+    }
+    match encrypt_message(&k, &n, &pt) {
+        Some(ct) => write_bytes(out, out_cap, &ct),
+        None => -1,
+    }
+}
+
+/// Decrypt with the session key. Returns plaintext bytes written or -1
+/// (including on authentication failure).
+#[no_mangle]
+pub extern "C" fn tux_decrypt(
+    key: *const u8,
+    nonce: *const u8,
+    ciphertext: *const u8,
+    ciphertext_len: usize,
+    out: *mut u8,
+    out_cap: usize,
+) -> i32 {
+    if key.is_null() || nonce.is_null() || out.is_null() || (ciphertext_len > 0 && ciphertext.is_null())
+    {
+        return -1;
+    }
+    let mut k = [0u8; 32];
+    let mut n = [0u8; 12];
+    let ct = if ciphertext_len == 0 {
+        Vec::new()
+    } else {
+        unsafe { std::slice::from_raw_parts(ciphertext, ciphertext_len).to_vec() }
+    };
+    unsafe {
+        std::ptr::copy_nonoverlapping(key, k.as_mut_ptr(), 32);
+        std::ptr::copy_nonoverlapping(nonce, n.as_mut_ptr(), 12);
+    }
+    match decrypt_message(&k, &n, &ct) {
+        Some(pt) => write_bytes(out, out_cap, &pt),
+        None => -1,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

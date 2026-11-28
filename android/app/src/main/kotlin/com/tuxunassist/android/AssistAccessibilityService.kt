@@ -35,11 +35,38 @@ class AssistAccessibilityService : AccessibilityService() {
     /** One test tap at the centre of the screen. Returns dispatch result. */
     fun dispatchTestTap(): Boolean {
         val metrics = resources.displayMetrics
-        val path = Path().apply {
-            moveTo(metrics.widthPixels / 2f, metrics.heightPixels / 2f)
-        }
+        return dispatchTap(
+            metrics.widthPixels / 2f, metrics.heightPixels / 2f
+        )
+    }
+
+    /** Tap at absolute pixel coordinates. */
+    fun dispatchTap(x: Float, y: Float): Boolean {
+        val path = Path().apply { moveTo(x, y) }
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, 80))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
+
+    /** Straight swipe between two absolute pixel points. */
+    fun dispatchSwipe(
+        x1: Float,
+        y1: Float,
+        x2: Float,
+        y2: Float,
+        durationMs: Long
+    ): Boolean {
+        val path = Path().apply {
+            moveTo(x1, y1)
+            lineTo(x2, y2)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(
+                GestureDescription.StrokeDescription(
+                    path, 0, durationMs.coerceIn(50, 2000)
+                )
+            )
             .build()
         return dispatchGesture(gesture, null, null)
     }
