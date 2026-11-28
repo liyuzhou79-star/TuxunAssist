@@ -108,6 +108,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         nsdManager = getSystemService(Context.NSD_SERVICE) as NsdManager
+        requestNearbyPermissions()
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, nsdChannelName)
             .setStreamHandler(object : EventChannel.StreamHandler {
