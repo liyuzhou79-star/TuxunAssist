@@ -36,7 +36,7 @@ class ShizukuInputService : IShizukuInput.Stub() {
             val injectMethod = manager.javaClass.getMethod(
                 "injectInputEvent",
                 MotionEvent::class.java,
-                Int::class.javaPrimitiveType
+                Integer.TYPE
             )
             injectMethod.invoke(manager, event, 0) as? Boolean ?: false
         } catch (e: Exception) {

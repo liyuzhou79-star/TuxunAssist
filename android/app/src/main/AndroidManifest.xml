@@ -81,5 +81,8 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- Package visibility so the app can detect whether Shizuku
+             is installed (status reporting only). -->
+        <package android:name="moe.shizuku.privileged.api" />
     </queries>
 </manifest>
