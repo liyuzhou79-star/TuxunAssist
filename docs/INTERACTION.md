@@ -201,7 +201,7 @@
   （只发最新帧），保证延迟不累积。
 - **NSD 恢复**：注册/发现失败回调里延迟 2 秒重试一次；页面 dispose 时清理。
 
-## Shizuku 增强设计（v0.4.0，先设计后实现）
+## Shizuku 增强设计（v0.4.0，已落地）
 
 - **定位**：可选增强，默认关；权限检查页 Shizuku 卡显示三态：未安装/未运行/未授权/已授权，
   「请求授权」按钮走 Shizuku 官方授权流程。设置页只显示状态并跳转，不放开关冒充已启用。
@@ -246,3 +246,10 @@
   错峰入场（Entrance，60ms 间隔，淡入 + 上移），主卡按压 160ms + 松手回弹曲线，
   主卡 / 连接 / 开始共享加 lightImpact、设置开关与分段选择加 selectionClick，
   各状态行与连接按钮统一 fadeSwitch 交叉淡变，系统减动效时入场直显、切换归零。
+
+- v0.4.0：Shizuku 增强落地——Kotlin 桥检测未安装/未运行/未授权/已授权四态，
+  授权后经 Shizuku UserService（AIDL，IInputManager.injectInputEvent 反射调用 +
+  HiddenApiBypass）注入点按/滑动，dispatchTap/dispatchSwipe 先走 Shizuku、
+  失败自动退回无障碍；权限页新增 Shizuku 卡（未授权时有请求授权按钮），
+  设置页 Shizuku 行显示真实状态。采集仍走 MediaProjection 不变。
+  顺带补回 requestNearbyPermissions 的调用点（v0.3.0 合并时漏掉）。

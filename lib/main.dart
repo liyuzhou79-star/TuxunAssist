@@ -573,6 +573,7 @@ class _PermissionsPageState extends State<PermissionsPage>
   bool _overlay = false;
   bool _battery = false;
   bool _usage = false;
+  String _shizuku = 'unavailable';
   String _message = '';
 
   @override
@@ -600,6 +601,7 @@ class _PermissionsPageState extends State<PermissionsPage>
     final overlay = await NativeBridge.overlayGranted();
     final battery = await NativeBridge.batteryOptIgnored();
     final usage = await NativeBridge.usageAccessGranted();
+    final shizuku = await NativeBridge.shizukuStatus();
     if (!mounted) return;
     setState(() {
       _captureRunning = status['running'] == true;
@@ -608,6 +610,7 @@ class _PermissionsPageState extends State<PermissionsPage>
       _overlay = overlay;
       _battery = battery;
       _usage = usage;
+      _shizuku = shizuku;
     });
   }
 
@@ -792,6 +795,42 @@ class _PermissionsPageState extends State<PermissionsPage>
                   onTap: () async {
                     await NativeBridge.openUsageSettings();
                   },
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.bolt_outlined),
+                      const SizedBox(width: 8),
+                      Text('Shizuku 增强',
+                          style: Theme.of(context).textTheme.titleMedium),
+                    ],
+                  ),
+                ),
+                ListTile(
+                  title: const Text('注入方式'),
+                  subtitle: Text(
+                      '当前状态：${shizukuStatusLabel(_shizuku)}。授权后点按和滑动走系统级注入，更跟手；没授权时用无障碍，一样能用。'),
+                  trailing: _shizuku == 'notAuthorized'
+                      ? FilledButton.tonal(
+                          onPressed: () async {
+                            await NativeBridge.requestShizukuPermission();
+                            await Future<void>.delayed(
+                                const Duration(seconds: 1));
+                            await _refresh();
+                          },
+                          child: const Text('请求授权'),
+                        )
+                      : null,
                 ),
                 const SizedBox(height: 8),
               ],

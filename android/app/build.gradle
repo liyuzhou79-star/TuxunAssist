@@ -52,6 +52,10 @@ android {
         }
     }
 
+    buildFeatures {
+        aidl true
+    }
+
     sourceSets {
         main {
             jniLibs.srcDirs = ["src/main/jniLibs"]
@@ -65,4 +69,9 @@ flutter {
 
 dependencies {
     implementation "androidx.core:core-ktx:1.12.0"
+    // Shizuku optional enhancement (default off; accessibility remains
+    // the built-in fallback and the app works fully without Shizuku).
+    implementation "dev.rikka.shizuku:api:13.1.5"
+    implementation "dev.rikka.shizuku:provider:13.1.5"
+    implementation "org.lsposed.hiddenapibypass:hiddenapibypass:4.3"
 }

@@ -14,6 +14,8 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
+  String _shizuku = 'unavailable';
+
   final TextEditingController _nameInput = TextEditingController();
   String _systemName = '';
   bool _loaded = false;
@@ -24,6 +26,9 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     _load();
+    NativeBridge.shizukuStatus().then((s) {
+      if (mounted) setState(() => _shizuku = s);
+    });
   }
 
   Future<void> _load() async {
@@ -151,7 +156,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ListTile(
                   leading: const Icon(Icons.bolt_outlined),
                   title: const Text('Shizuku 增强'),
-                  subtitle: const Text('未启用'),
+                  subtitle: Text(shizukuStatusLabel(_shizuku)),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(

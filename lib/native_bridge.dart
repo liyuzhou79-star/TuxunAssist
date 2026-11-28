@@ -180,6 +180,29 @@ class NativeBridge {
     }
   }
 
+  /// Shizuku enhancement status code: notInstalled / notRunning /
+  /// notAuthorized / authorized / unavailable.
+  static Future<String> shizukuStatus() async {
+    try {
+      return await _channel.invokeMethod<String>('shizukuStatus') ??
+          'unavailable';
+    } on PlatformException {
+      return 'unavailable';
+    } on MissingPluginException {
+      return 'unavailable';
+    }
+  }
+
+  static Future<void> requestShizukuPermission() async {
+    try {
+      await _channel.invokeMethod<void>('requestShizukuPermission');
+    } on PlatformException {
+      // ignore
+    } on MissingPluginException {
+      // ignore
+    }
+  }
+
   static Future<String> deviceName() async {
     try {
       return await _channel.invokeMethod<String>('deviceName') ?? 'Android';
@@ -277,5 +300,21 @@ class NativeBridge {
     return _nsdChannel
         .receiveBroadcastStream()
         .map((e) => Map<String, dynamic>.from(e as Map));
+  }
+}
+
+/// Short Chinese label for a Shizuku status code.
+String shizukuStatusLabel(String code) {
+  switch (code) {
+    case 'authorized':
+      return '已授权';
+    case 'notAuthorized':
+      return '未授权';
+    case 'notRunning':
+      return '未运行';
+    case 'notInstalled':
+      return '未安装';
+    default:
+      return '不可用';
   }
 }

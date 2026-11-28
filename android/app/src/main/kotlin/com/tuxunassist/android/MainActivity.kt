@@ -6,6 +6,10 @@ import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.net.nsd.NsdManager
 import android.net.wifi.WifiManager
+import android.content.ComponentName
+import android.content.ServiceConnection
+import android.os.IBinder
+import rikka.shizuku.Shizuku
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.provider.Settings
@@ -109,6 +113,15 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         nsdManager = getSystemService(Context.NSD_SERVICE) as NsdManager
         requestNearbyPermissions()
+        try {
+            Shizuku.addRequestPermissionResultListener { _, grantResult ->
+                if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    ensureShizukuInputBound()
+                }
+            }
+        } catch (e: Exception) {
+            // Shizuku absent: enhancement stays off, app works as before.
+        }
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, nsdChannelName)
             .setStreamHandler(object : EventChannel.StreamHandler {
@@ -157,11 +170,29 @@ class MainActivity : FlutterActivity() {
                         val svc = AssistAccessibilityService.instance
                         result.success(svc?.dispatchTestTap() ?: false)
                     }
+                    "shizukuStatus" -> result.success(shizukuStatusCode())
+                    "requestShizukuPermission" -> {
+                        try {
+                            if (Shizuku.pingBinder() &&
+                                Shizuku.checkSelfPermission() !=
+                                android.content.pm.PackageManager.PERMISSION_GRANTED
+                            ) {
+                                Shizuku.requestPermission(4712)
+                            }
+                        } catch (e: Exception) {
+                            // ignore: status call will report the state
+                        }
+                        result.success(true)
+                    }
                     "dispatchTap" -> {
                         val x = (call.argument<Number>("x"))?.toFloat() ?: 0f
                         val y = (call.argument<Number>("y"))?.toFloat() ?: 0f
-                        val svc = AssistAccessibilityService.instance
-                        result.success(svc?.dispatchTap(x, y) ?: false)
+                        if (shizukuTap(x, y)) {
+                            result.success(true)
+                        } else {
+                            val svc = AssistAccessibilityService.instance
+                            result.success(svc?.dispatchTap(x, y) ?: false)
+                        }
                     }
                     "dispatchSwipe" -> {
                         val x1 = (call.argument<Number>("x1"))?.toFloat() ?: 0f
@@ -169,8 +200,12 @@ class MainActivity : FlutterActivity() {
                         val x2 = (call.argument<Number>("x2"))?.toFloat() ?: 0f
                         val y2 = (call.argument<Number>("y2"))?.toFloat() ?: 0f
                         val dur = (call.argument<Number>("durationMs"))?.toLong() ?: 300L
-                        val svc = AssistAccessibilityService.instance
-                        result.success(svc?.dispatchSwipe(x1, y1, x2, y2, dur) ?: false)
+                        if (shizukuSwipe(x1, y1, x2, y2, dur)) {
+                            result.success(true)
+                        } else {
+                            val svc = AssistAccessibilityService.instance
+                            result.success(svc?.dispatchSwipe(x1, y1, x2, y2, dur) ?: false)
+                        }
                     }
                     "setStreamWidth" -> {
                         val w = (call.argument<Number>("width"))?.toInt() ?: 540
@@ -246,6 +281,90 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    // ---- Shizuku optional enhancement ----------------------------------
+    // Default off. Only the device owner can authorize this app inside
+    // Shizuku; when authorized, taps/swipes are injected through a
+    // Shizuku user service (IInputManager as shell) and the
+    // accessibility path stays as the automatic fallback.
+    private var shizukuInput: IShizukuInput? = null
+    private val shizukuConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            shizukuInput = IShizukuInput.Stub.asInterface(service)
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            shizukuInput = null
+        }
+    }
+
+    private fun shizukuInstalled(): Boolean {
+        return try {
+            packageManager.getPackageInfo("moe.shizuku.privileged.api", 0)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun shizukuStatusCode(): String {
+        if (!shizukuInstalled()) return "notInstalled"
+        val alive = try {
+            Shizuku.pingBinder()
+        } catch (e: Exception) {
+            false
+        }
+        if (!alive) return "notRunning"
+        val granted = try {
+            Shizuku.checkSelfPermission() ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        } catch (e: Exception) {
+            false
+        }
+        if (!granted) return "notAuthorized"
+        ensureShizukuInputBound()
+        return "authorized"
+    }
+
+    private fun ensureShizukuInputBound() {
+        if (shizukuInput != null) return
+        try {
+            val args = Shizuku.UserServiceArgs(
+                ComponentName(this, ShizukuInputService::class.java)
+            )
+                .daemon(false)
+                .debuggable(false)
+                .processNameSuffix("input")
+                .version(1)
+            Shizuku.bindUserService(args, shizukuConnection)
+        } catch (e: Exception) {
+            // Binding is best-effort; accessibility fallback covers us.
+        }
+    }
+
+    private fun shizukuTap(x: Float, y: Float): Boolean {
+        val svc = shizukuInput ?: return false
+        return try {
+            svc.tap(x, y)
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun shizukuSwipe(
+        x1: Float,
+        y1: Float,
+        x2: Float,
+        y2: Float,
+        durationMs: Long
+    ): Boolean {
+        val svc = shizukuInput ?: return false
+        return try {
+            svc.swipe(x1, y1, x2, y2, durationMs)
+        } catch (e: Exception) {
+            false
+        }
     }
 
     // ---- NSD (mDNS) hosting + discovery ---------------------------------
