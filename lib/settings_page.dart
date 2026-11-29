@@ -109,6 +109,8 @@ class _SettingsPageState extends State<SettingsPage> {
       'Root：${rootStatusLabel(RootStatusService.instance.status)}',
       '注入档位：${effectiveTierLabel(RootStatusService.instance.status, ShizukuStatusService.instance.status)}',
       '广播状态：${nsd['hostState'] ?? '未知'}',
+      '发现状态：${nsd['discoveryState'] ?? '未知'}',
+      '发现错误码：${nsd['discoveryError'] ?? '无'}',
       '画面清晰度：${AppSettings.streamQualityLabel(widthNow)}',
       '会话时保持屏幕常亮：${keepOnNow ? '已开启' : '未开启'}',
       '启动时提醒连接 Shizuku：${promptNow ? '已开启' : '未开启'}',
