@@ -292,6 +292,18 @@ String formatSessionTime(int unixSeconds) {
 /// '约 2.8 帧/秒' for a session average frame rate.
 String formatFps(double fps) => '约 ${fps.toStringAsFixed(1)} 帧/秒';
 
+/// The newest record across both directions (v0.6.16), or null
+/// when there is none. Ties keep the guest-side record, matching
+/// the order the two directions are merged for display.
+SessionRecord? latestRecord(
+    List<SessionRecord> host, List<SessionRecord> guest) {
+  SessionRecord? best;
+  for (final r in <SessionRecord>[...guest, ...host]) {
+    if (best == null || r.startedUnix > best.startedUnix) best = r;
+  }
+  return best;
+}
+
 /// One-line summary for a history card (v0.6.14): record count
 /// plus total assisted time, e.g. '共 3 条 · 总时长 12 分 30 秒'.
 String historySummary(List<SessionRecord> records) {

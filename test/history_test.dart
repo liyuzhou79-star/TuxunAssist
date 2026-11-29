@@ -210,5 +210,37 @@ void main() {
         '共 2 条 · 总时长 12 分 30 秒',
       );
     });
+
+    test('latest record is null when both directions are empty', () {
+      expect(latestRecord(const [], const []), isNull);
+    });
+
+    test('latest record picks the newest across both directions', () {
+      const hostRec =
+          SessionRecord(peerName: '甲', startedUnix: 100, durationSeconds: 60);
+      const guestRec = SessionRecord(
+          peerName: '乙',
+          startedUnix: 200,
+          durationSeconds: 30,
+          role: 'guest');
+      expect(latestRecord(const [hostRec], const [guestRec]), guestRec);
+      expect(latestRecord(const [guestRec], const [hostRec]), guestRec);
+      expect(latestRecord(const [hostRec], const []), hostRec);
+      expect(latestRecord(const [], const [guestRec]), guestRec);
+    });
+
+    test('latest record scans whole lists and ties keep the guest side', () {
+      const older =
+          SessionRecord(peerName: '甲', startedUnix: 50, durationSeconds: 10);
+      const hostNew =
+          SessionRecord(peerName: '乙', startedUnix: 300, durationSeconds: 10);
+      const guestTie = SessionRecord(
+          peerName: '丙',
+          startedUnix: 300,
+          durationSeconds: 10,
+          role: 'guest');
+      expect(latestRecord(const [older, hostNew], const [older]), hostNew);
+      expect(latestRecord(const [hostNew], const [guestTie]), guestTie);
+    });
   });
 }

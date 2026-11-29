@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'app_settings.dart';
 import 'countdown_ring.dart';
+import 'history.dart';
 import 'native_bridge.dart';
 import 'security_core.dart';
 import 'session_pages.dart';
@@ -13,7 +14,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.15';
+const String kAppVersion = '0.6.16';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -119,6 +120,10 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _shizukuPromptChecked = false;
 
+  /// Newest session across both directions (v0.6.16); null hides
+  /// the home latest-session card entirely.
+  SessionRecord? _latest;
+
   @override
   void initState() {
     super.initState();
@@ -127,9 +132,45 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // first frame, offer to connect Shizuku if it is running.
     ShizukuStatusService.instance.refresh();
     RootStatusService.instance.refresh();
+    _reloadLatest();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _maybePromptShizuku();
     });
+  }
+
+  Future<void> _reloadLatest() async {
+    final all = await SessionHistory.load();
+    if (!mounted) return;
+    final next = latestRecord(
+      all.where((r) => !r.isGuest).toList(),
+      all.where((r) => r.isGuest).toList(),
+    );
+    if (next != _latest) setState(() => _latest = next);
+  }
+
+  /// The 请求协助 entry path (v0.6.16: shared by the hero card and
+  /// the latest-session card): fraud warning first when it has not
+  /// been acknowledged yet, then the host page.
+  Future<void> _openHost() async {
+    if (!AppState.warningAcknowledged) {
+      final ok = await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(builder: (_) => const FraudWarningPage()),
+      );
+      if (ok != true || !mounted) return;
+      AppState.warningAcknowledged = true;
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const HostPage()),
+    );
+    _reloadLatest();
+  }
+
+  Future<void> _openJoin() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const JoinPage()),
+    );
+    _reloadLatest();
   }
 
   @override
@@ -145,6 +186,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       ShizukuStatusService.instance.refresh();
       RootStatusService.instance.refresh();
+      _reloadLatest();
     }
   }
 
@@ -212,6 +254,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           Entrance(
+            key: const ValueKey('homeJoin'),
             delayMs: 0,
             child: _HeroCard(
               icon: Icons.support_agent,
@@ -219,13 +262,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               subtitle: '看对方屏幕，帮对方操作。',
               background: scheme.primaryContainer,
               foreground: scheme.onPrimaryContainer,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const JoinPage()),
-              ),
+              onTap: _openJoin,
             ),
           ),
           const SizedBox(height: 14),
           Entrance(
+            key: const ValueKey('homeHost'),
             delayMs: 60,
             child: _HeroCard(
               icon: Icons.help_outline,
@@ -233,25 +275,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               subtitle: '让对方看你的屏幕，帮你操作。',
               background: scheme.secondaryContainer,
               foreground: scheme.onSecondaryContainer,
-              onTap: () async {
-                if (!AppState.warningAcknowledged) {
-                  final ok = await Navigator.of(context).push<bool>(
-                    MaterialPageRoute<bool>(
-                        builder: (_) => const FraudWarningPage()),
-                  );
-                  if (ok != true || !context.mounted) return;
-                  AppState.warningAcknowledged = true;
-                }
-                if (!context.mounted) return;
-                await Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => const HostPage()),
-                );
-              },
+              onTap: _openHost,
             ),
           ),
+          if (_latest != null) ...[
+            const SizedBox(height: 14),
+            Entrance(
+              key: const ValueKey('homeLatest'),
+              delayMs: 120,
+              child: _LatestSessionCard(
+                record: _latest!,
+                onTap: () =>
+                    _latest!.isGuest ? _openJoin() : _openHost(),
+              ),
+            ),
+          ],
           const SizedBox(height: 20),
           Entrance(
-            delayMs: 120,
+            key: const ValueKey('homeGroup'),
+            delayMs: _latest != null ? 180 : 120,
             child: Card(
               child: Column(
                 children: [
@@ -299,6 +341,47 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Compact latest-session card on the home page (v0.6.16): one
+/// row showing the newest record across both directions; tapping
+/// goes to the page that owns that direction's history.
+class _LatestSessionCard extends StatelessWidget {
+  const _LatestSessionCard({required this.record, required this.onTap});
+
+  final SessionRecord record;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final r = record;
+    return Card(
+      child: fadeSwitch(
+        context: context,
+        ms: 200,
+        child: ListTile(
+          key: ValueKey('latest:${r.role}:${r.startedUnix}:${r.peerName}'),
+          leading: CircleAvatar(
+            backgroundColor:
+                r.isGuest ? scheme.primaryContainer : scheme.secondaryContainer,
+            foregroundColor: r.isGuest
+                ? scheme.onPrimaryContainer
+                : scheme.onSecondaryContainer,
+            child: Icon(r.isGuest ? Icons.support_agent : Icons.help_outline),
+          ),
+          title: Text(r.peerName),
+          subtitle: Text(
+            '${r.isGuest ? '协助别人' : '请求协助'} · '
+            '${formatSessionTime(r.startedUnix)} · '
+            '${formatDuration(r.durationSeconds)}',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onTap,
+        ),
       ),
     );
   }
