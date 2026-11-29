@@ -552,6 +552,8 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
         return '正在开启广播…';
       case 'failed':
         return '广播失败（错误 ${_nsd['hostError']}），正在重试…';
+      case 'failedFinal':
+        return '广播失败（错误 ${_nsd['hostError']}），已停止重试，可点「重新广播」再试。';
       default:
         return '广播未开启';
     }
@@ -1331,12 +1333,10 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
     );
   }
 
-  String get _discoveryText {
-    if (_nsd['discoveryState'] == 'failed') {
-      return '搜索失败（错误 ${_nsd['discoveryError']}），正在重试…';
-    }
-    return '正在搜索 · 已发现 ${_devices.length} 台';
-  }
+  String get _discoveryText => discoveryStatusText(
+      _nsd['discoveryState'] as String?,
+      _nsd['discoveryError'],
+      _devices.length);
 
   bool get _selfHosting =>
       _nsd['hostState'] == 'registered' ||
@@ -1623,8 +1623,9 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                             color:
                                 Theme.of(context).colorScheme.outline),
                         const SizedBox(width: 10),
-                        const Expanded(
-                            child: Text('正在搜索附近设备，也可在下面填地址。')),
+                        Expanded(
+                            child: Text(discoveryEmptyText(
+                                _nsd['discoveryState'] as String?))),
                       ],
                     )
                   else
@@ -1745,9 +1746,9 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                        '广播：${_nsd['hostState'] == 'registered' ? '已注册（${_nsd['hostName'] ?? ''}）' : _nsd['hostState'] == 'failed' ? '失败，正在重试' : '开启中'}'),
+                        '广播：${_nsd['hostState'] == 'registered' ? '已注册（${_nsd['hostName'] ?? ''}）' : _nsd['hostState'] == 'failed' ? '失败，正在重试' : _nsd['hostState'] == 'failedFinal' ? '失败，已停止重试' : '开启中'}'),
                     Text(
-                        '发现：${_nsd['discoveryState'] == 'failed' ? '失败，正在重试' : '搜索中'}'),
+                        '发现：${_nsd['discoveryState'] == 'failed' ? '失败，正在重试' : _nsd['discoveryState'] == 'failedFinal' ? '失败，已停止重试' : '搜索中'}'),
                     const SizedBox(height: 4),
                     Text('同一台手机一般搜不到自己，是系统限制；两台手机才能互搜。',
                         style: Theme.of(context).textTheme.bodySmall),

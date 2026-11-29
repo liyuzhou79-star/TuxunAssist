@@ -78,6 +78,34 @@ String reconnectStatusText(int? secondsLeft) {
   return '连接中断，正在重连…（还剩 $secondsLeft 秒）';
 }
 
+/// Join-page discovery status line (v0.6.29). The bridge
+/// retries a failed discovery a bounded number of times and
+/// then settles into 'failedFinal'; the line must stop
+/// claiming it is retrying once that happens, and point at
+/// the manual restart instead.
+String discoveryStatusText(String? state, Object? error, int foundCount) {
+  if (state == 'failed') {
+    return '搜索失败（错误 $error），正在重试…';
+  }
+  if (state == 'failedFinal') {
+    return '搜索失败（错误 $error），已停止重试，点「重新搜索」再试。';
+  }
+  return '正在搜索 · 已发现 $foundCount 台';
+}
+
+/// Join-page empty-device line (v0.6.29): mirrors the
+/// discovery state instead of always claiming a search is
+/// running.
+String discoveryEmptyText(String? state) {
+  if (state == 'failed') {
+    return '搜索失败，正在自动重试，也可在下面填地址。';
+  }
+  if (state == 'failedFinal') {
+    return '自动搜索已停止，也可在下面填地址。';
+  }
+  return '正在搜索附近设备，也可在下面填地址。';
+}
+
 /// Strip any path components from a peer-supplied file name.
 String sanitizeFileName(String name) {
   final base = name.replaceAll('\\', '/').split('/').last.trim();

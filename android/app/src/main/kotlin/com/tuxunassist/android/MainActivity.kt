@@ -919,7 +919,14 @@ class MainActivity : FlutterActivity() {
 
     private fun scheduleRetry(kind: String) {
         val attempts = if (kind == "host") hostAttempts else discoveryAttempts
-        if (attempts >= 3) return
+        if (attempts >= 3) {
+            // Retries exhausted: settle into a terminal state so
+            // the UI can stop claiming it is still retrying
+            // (v0.6.29). A manual restart (startNsdHost /
+            // startDiscovery) resets the counters and the state.
+            if (kind == "host") hostState = "failedFinal" else discoveryState = "failedFinal"
+            return
+        }
         val delay = longArrayOf(2000, 5000, 10000)[attempts]
         val runnable = Runnable {
             if (kind == "host") startNsdHost(lastHostCustomName) else startDiscovery()

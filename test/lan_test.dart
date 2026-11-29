@@ -57,6 +57,22 @@ void main() {
     expect(reconnectStatusText(-3), '连接中断，正在重连…');
   });
 
+  test('discoveryStatusText separates retrying from gave-up', () {
+    expect(discoveryStatusText('searching', 0, 0), '正在搜索 · 已发现 0 台');
+    expect(discoveryStatusText('searching', 0, 2), '正在搜索 · 已发现 2 台');
+    expect(discoveryStatusText(null, null, 0), '正在搜索 · 已发现 0 台');
+    expect(discoveryStatusText('failed', 3, 0), '搜索失败（错误 3），正在重试…');
+    expect(discoveryStatusText('failedFinal', 3, 0),
+        '搜索失败（错误 3），已停止重试，点「重新搜索」再试。');
+  });
+
+  test('discoveryEmptyText mirrors the discovery state', () {
+    expect(discoveryEmptyText('searching'), '正在搜索附近设备，也可在下面填地址。');
+    expect(discoveryEmptyText(null), '正在搜索附近设备，也可在下面填地址。');
+    expect(discoveryEmptyText('failed'), '搜索失败，正在自动重试，也可在下面填地址。');
+    expect(discoveryEmptyText('failedFinal'), '自动搜索已停止，也可在下面填地址。');
+  });
+
   test('send after destroy is a silent no-op, never throws', () async {
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((_) {});
