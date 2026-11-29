@@ -1392,11 +1392,22 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
   }
 
   /// Manual discovery restart (v0.5.3), mirroring the host side's
-  /// re-broadcast: stop, clear the list, start again.
+  /// re-broadcast: stop, clear the list, start again. Like the
+  /// host side (v0.4.7), the status flips to searching at once
+  /// (v0.6.30) instead of waiting for the next 2 s poll — most
+  /// visible right after the v0.6.29 terminal state. The polled
+  /// map is merged, not replaced: it also carries the host link
+  /// state the self-check card reads.
   Future<void> _restartDiscovery() async {
     await NativeBridge.stopDiscovery();
     if (mounted) setState(() => _devices.clear());
     await NativeBridge.startDiscovery();
+    if (mounted) {
+      setState(() => _nsd = <String, dynamic>{
+            ..._nsd,
+            'discoveryState': 'searching',
+          });
+    }
   }
 
   @override
