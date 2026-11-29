@@ -684,6 +684,21 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     });
   }
 
+  /// The value the accept's 'a11y' field carries (v0.6.59):
+  /// whether ANY input path works right now — accessibility,
+  /// or the Root / Shizuku tier (dispatch routes Root >
+  /// Shizuku > accessibility, so a tier lands input with
+  /// accessibility off). All three reads are passive and
+  /// fresh at accept time; the root read never executes su.
+  /// One implementation for the fresh and resume accepts.
+  Future<bool> _acceptInputCapable() async {
+    final a11y = await NativeBridge.accessibilityEnabled();
+    final root = await NativeBridge.rootStatus();
+    final shizuku = await NativeBridge.shizukuStatus();
+    return acceptInputCapable(
+        a11y: a11y, rootStatus: root, shizukuStatus: shizuku);
+  }
+
   Future<void> _onSocket(Socket socket) async {
     final channel = FrameChannel(socket);
     channel.messages.listen((payload) async {
@@ -704,7 +719,16 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
             channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'code'});
             return;
           }
-          channel.sendJson(<String, dynamic>{'t': 'accept', 'resume': true});
+          // Re-report the input-path state on every leg
+          // (v0.6.59): it may have been toggled during the
+          // break, and the controller's hint otherwise keeps
+          // the first leg's value for the whole session.
+          final resumeA11y = await _acceptInputCapable();
+          channel.sendJson(<String, dynamic>{
+            't': 'accept',
+            'resume': true,
+            'a11y': resumeA11y,
+          });
           final secure = SecureChannel(channel, resumeCrypto);
           if (!mounted) return;
           final peerName = (msg['name'] as String?) ?? '对方';
@@ -811,12 +835,14 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
         if (!mounted) return;
         setState(() => _pending = null);
         await crypto.derive(peerPublic);
-        // Tell the controller whether taps can work at all (v0.5.0):
-        // read fresh at accept time, rides along with the accept.
+        // Tell the controller whether input can land at all
+        // (v0.5.0; since v0.6.59 the value covers the Root /
+        // Shizuku tiers too, not accessibility alone): read
+        // fresh at accept time, rides along with the accept.
         // The host's own name rides along the same way (v0.6.51),
         // so scan/manual connects know who they reached, not
         // just picked connects.
-        final a11yNow = await NativeBridge.accessibilityEnabled();
+        final a11yNow = await _acceptInputCapable();
         final hostName = await AppSettings.effectiveDeviceName(
             await NativeBridge.deviceName());
         channel.sendJson(<String, dynamic>{
@@ -2785,9 +2811,13 @@ class ControllerSessionPage extends StatefulWidget {
   /// session record.
   final String hostName;
 
-  /// Whether the host had accessibility on at accept time (v0.5.0).
-  /// False shows a "view-only" hint; it never blocks input, because
-  /// the host may enable it mid-session.
+  /// Whether the host had a working input path at accept time
+  /// (v0.5.0; since v0.6.59 the accept value also covers the
+  /// Root / Shizuku tiers, not accessibility alone). False shows
+  /// a "view-only" hint; it never blocks input, because the host
+  /// may enable a path mid-session. This is only the SEED: resume
+  /// accepts re-report the value and the state keeps the latest
+  /// one (v0.6.59).
   final bool hostA11y;
 
   @override
@@ -2809,6 +2839,12 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
   bool _peerGone = false;
   bool _disconnected = false;
   bool _reconnecting = false;
+
+  /// Latest input-path state reported by the host: seeded from
+  /// the first accept (widget.hostA11y) and refreshed by every
+  /// resume accept that carries the field (v0.6.59). A resume
+  /// accept without the field (older host) leaves it untouched.
+  bool _hostA11y = true;
   DateTime? _reconnectDeadline;
   bool _sensitivePaused = false;
   bool _capturePaused = false;
@@ -2865,6 +2901,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
   @override
   void initState() {
     super.initState();
+    _hostA11y = widget.hostA11y;
     // The session page opening means the host accepted (v0.5.4):
     // one light tap confirms "we're in" without watching the screen.
     HapticFeedback.lightImpact();
@@ -2993,6 +3030,15 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
             await channel.messages.first.timeout(const Duration(seconds: 5));
         final msg = jsonDecode(utf8.decode(reply)) as Map<String, dynamic>;
         if (msg['t'] == 'accept') {
+          // Resume accepts from v0.6.59+ hosts re-report the
+          // input-path state (it may have been toggled during
+          // the break); older hosts omit the field and the
+          // current value stands — the same absence rule as
+          // the first accept in v0.5.0. Parse matches the join
+          // page: anything but explicit false counts as true.
+          if (msg.containsKey('a11y')) {
+            _hostA11y = msg['a11y'] != false;
+          }
           final channel2 = SecureChannel(channel, widget.crypto);
           _lastActivity = DateTime.now();
           _attach(channel2);
@@ -3201,7 +3247,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
               ],
             ),
           ),
-          if (!widget.hostA11y && !_peerGone)
+          if (!_hostA11y && !_peerGone)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
               child: Row(

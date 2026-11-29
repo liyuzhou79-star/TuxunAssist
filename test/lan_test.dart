@@ -103,6 +103,35 @@ void main() {
         isTrue);
   });
 
+  test('acceptInputCapable counts any working input path', () {
+    expect(
+        acceptInputCapable(
+            a11y: true, rootStatus: 'notRooted', shizukuStatus: 'notRunning'),
+        isTrue);
+    expect(
+        acceptInputCapable(
+            a11y: false,
+            rootStatus: 'authorized',
+            shizukuStatus: 'notRunning'),
+        isTrue);
+    expect(
+        acceptInputCapable(
+            a11y: false,
+            rootStatus: 'notAuthorized',
+            shizukuStatus: 'authorized'),
+        isTrue);
+    expect(
+        acceptInputCapable(
+            a11y: false,
+            rootStatus: 'notAuthorized',
+            shizukuStatus: 'notAuthorized'),
+        isFalse);
+    expect(
+        acceptInputCapable(
+            a11y: false, rootStatus: 'unavailable', shizukuStatus: 'unavailable'),
+        isFalse);
+  });
+
   test('hostRejectStatusText names a vanished requester, else waits', () {
     expect(hostRejectStatusText(peerGone: true), '对方已取消连接。');
     expect(hostRejectStatusText(peerGone: false), '把码给对方，等对方连接。');

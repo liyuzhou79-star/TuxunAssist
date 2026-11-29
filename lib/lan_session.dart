@@ -21,6 +21,12 @@ import 'security_core.dart';
 ///   host -> joiner : {"t":"accept","pub":<base64 public key>,
 ///                     "a11y":<bool>,"name":<host device name>} or
 ///                    {"t":"reject","why":"code"|"user"|"locked"|"expired"|"used"}
+///   The "a11y" field means "the host currently has a working
+///   input path" (v0.6.59): accessibility on, or the Root /
+///   Shizuku tier authorized — the tiers inject even with
+///   accessibility off, so reporting accessibility alone would
+///   falsely claim input cannot land. The name is kept for
+///   wire compatibility with older builds.
 /// After accept, both sides derive the session key via X25519 (Rust core)
 /// and every later payload is nonce||ciphertext of a UTF-8 JSON message:
 ///   {"t":"frame","seq":n,"w":w,"h":h,"jpg":<base64 jpeg>}  host -> joiner
@@ -40,7 +46,12 @@ import 'security_core.dart';
 /// After an accepted session drops, the joiner may reconnect within
 /// 30 s with {"t":"resume","fp":<session key fingerprint>} as the first
 /// frame; the host only accepts it when the fingerprint matches the
-/// just-ended session, then both sides keep using the same key.
+/// just-ended session, then both sides keep using the same key. The
+/// resume answer is {"t":"accept","resume":true,"a11y":<bool>} —
+/// the input-path state is re-read and re-reported on every leg
+/// (v0.6.59), because the host may have toggled it during the break;
+/// hosts older than v0.6.59 omit the field and the joiner keeps the
+/// value from the first accept.
 const int sessionPort = 47810;
 
 /// Max size of one in-session file transfer (v0.4.8). The frame cap in
@@ -178,6 +189,20 @@ bool hostBusyForNewRequest({
   required bool sessionActive,
 }) =>
     hasPending || sessionActive;
+
+/// Whether the host currently has ANY working input path,
+/// which is what the accept's 'a11y' field reports (v0.6.59):
+/// accessibility on, or the Root / Shizuku tier authorized —
+/// host dispatch routes Root > Shizuku > accessibility, so a
+/// tier lands taps and keys even with accessibility off.
+/// Reporting accessibility alone would make the controller
+/// claim input cannot work while it actually can.
+bool acceptInputCapable({
+  required bool a11y,
+  required String rootStatus,
+  required String shizukuStatus,
+}) =>
+    a11y || rootStatus == 'authorized' || shizukuStatus == 'authorized';
 
 /// Whether remote input (tap / swipe / key) must be dropped
 /// on the host right now (v0.6.54): while sharing is paused —
