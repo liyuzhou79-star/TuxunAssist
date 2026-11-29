@@ -1454,10 +1454,20 @@ class _JoinPageState extends State<JoinPage> {
                   TextField(
                     controller: _codeInput,
                     keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                    ],
                     maxLength: 6,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 20, letterSpacing: 6),
+                    textInputAction: TextInputAction.go,
+                    onSubmitted: (_) {
+                      if (!_connecting) _connect();
+                    },
                     decoration: const InputDecoration(
                       border: OutlineInputBorder(),
                       labelText: '6 位配对码',
+                      counterText: '',
                     ),
                   ),
                   const SizedBox(height: 8),
