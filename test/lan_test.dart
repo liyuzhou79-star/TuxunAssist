@@ -73,6 +73,13 @@ void main() {
     expect(discoveryEmptyText('failedFinal'), '自动搜索已停止，也可在下面填地址。');
   });
 
+  test('hostSessionEndText names a lost connection on both paths', () {
+    expect(hostSessionEndText('lost'), '对方连接中断，会话已结束。');
+    expect(hostSessionEndText('ended'), '上一次协助已结束。需要再次协助时，把新配对码给对方。');
+    expect(hostSessionEndText(null), '上一次协助已结束。需要再次协助时，把新配对码给对方。');
+    expect(hostSessionEndText(''), '上一次协助已结束。需要再次协助时，把新配对码给对方。');
+  });
+
   test('send after destroy is a silent no-op, never throws', () async {
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((_) {});

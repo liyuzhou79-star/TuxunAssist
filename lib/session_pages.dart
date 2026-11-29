@@ -641,7 +641,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           final secure = SecureChannel(channel, resumeCrypto);
           if (!mounted) return;
           final peerName = (msg['name'] as String?) ?? '对方';
-          await Navigator.of(context).push<String>(
+          final resumeResult = await Navigator.of(context).push<String>(
             MaterialPageRoute<String>(
               builder: (_) => HostSessionPage(
                 secure: secure,
@@ -652,7 +652,15 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           );
           await _reloadHistory();
           if (mounted) {
-            setState(() => _status = '上一次协助已结束。需要再次协助时，把新配对码给对方。');
+            // Same end-of-session copy as the fresh path
+            // (v0.6.33): a resumed session that drops again
+            // must say the connection broke, not read like a
+            // normal end. The resume guard is NOT re-armed
+            // and the code is NOT regenerated here — the
+            // window stays anchored at the first disconnect
+            // and the on-screen code was already refreshed
+            // when the original session ended (audit card).
+            setState(() => _status = hostSessionEndText(resumeResult));
           }
           return;
         }
@@ -734,9 +742,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
         // Code was single-use: issue a fresh one for any next session.
         _regenerate();
         if (mounted) {
-          setState(() => _status = sessionResult == 'lost'
-              ? '对方连接中断，会话已结束。'
-              : '上一次协助已结束。需要再次协助时，把新配对码给对方。');
+          setState(() => _status = hostSessionEndText(sessionResult));
         }
       } catch (_) {
         // One bad socket must never affect the listener or others.

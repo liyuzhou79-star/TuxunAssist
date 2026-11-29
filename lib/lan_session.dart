@@ -106,6 +106,20 @@ String discoveryEmptyText(String? state) {
   return '正在搜索附近设备，也可在下面填地址。';
 }
 
+/// Host-page status line after a session page pops
+/// (v0.6.33). Both entry paths (fresh pairing and resume)
+/// share this picker: a heartbeat-lost end says so, every
+/// other end (peer said bye, local stop, null result) gets
+/// the plain line that points at the fresh code on screen.
+/// Before v0.6.33 the resume path dropped the pop result
+/// and always showed the plain line, hiding a second drop.
+String hostSessionEndText(String? result) {
+  if (result == 'lost') {
+    return '对方连接中断，会话已结束。';
+  }
+  return '上一次协助已结束。需要再次协助时，把新配对码给对方。';
+}
+
 /// Strip any path components from a peer-supplied file name.
 String sanitizeFileName(String name) {
   final base = name.replaceAll('\\', '/').split('/').last.trim();
