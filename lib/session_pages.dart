@@ -17,6 +17,135 @@ import 'lan_session.dart';
 import 'native_bridge.dart';
 import 'security_core.dart';
 
+/// Cap for in-session text messages (v0.4.6), enforced on both sides.
+const int kTextMessageMax = 500;
+
+String _truncateText(String s) =>
+    s.length <= kTextMessageMax ? s : s.substring(0, kTextMessageMax);
+
+/// Input dialog for an outgoing in-session text message. Returns the
+/// trimmed text, or null when cancelled. The send button stays disabled
+/// while the field is empty.
+class _TextInputDialog extends StatefulWidget {
+  const _TextInputDialog();
+
+  @override
+  State<_TextInputDialog> createState() => _TextInputDialogState();
+}
+
+class _TextInputDialogState extends State<_TextInputDialog> {
+  final TextEditingController _input = TextEditingController();
+  bool _canSend = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _input.addListener(() {
+      final can = _input.text.trim().isNotEmpty;
+      if (can != _canSend) setState(() => _canSend = can);
+    });
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('发文字给对方'),
+      content: TextField(
+        controller: _input,
+        autofocus: true,
+        minLines: 2,
+        maxLines: 4,
+        maxLength: kTextMessageMax,
+        decoration: const InputDecoration(hintText: '输入要发的文字'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: _canSend
+              ? () => Navigator.of(context).pop(_input.text.trim())
+              : null,
+          child: const Text('发送'),
+        ),
+      ],
+    );
+  }
+}
+
+Future<String?> _promptOutgoingText(BuildContext context) {
+  return showM3Dialog<String>(
+    context: context,
+    builder: (_) => const _TextInputDialog(),
+  );
+}
+
+/// Card shown for a received in-session text message. Display only:
+/// nothing is copied, opened or executed unless the receiver taps 复制.
+class _ReceivedTextCard extends StatelessWidget {
+  const _ReceivedTextCard({
+    super.key,
+    required this.text,
+    required this.onClose,
+  });
+
+  final String text;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.chat_bubble_outline, size: 20),
+                const SizedBox(width: 8),
+                Text('对方发来文字',
+                    style: Theme.of(context).textTheme.titleSmall),
+                const Spacer(),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  tooltip: '关闭',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onClose,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            SelectableText(text),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: text));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('已复制。')),
+                  );
+                },
+                icon: const Icon(Icons.content_copy, size: 18),
+                label: const Text('复制'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 String _rejectText(String why) {
   switch (why) {
     case 'code':
@@ -1029,6 +1158,7 @@ class _HostSessionPageState extends State<HostSessionPage> {
   final DateTime _startedAt = DateTime.now();
   double? _peerFps;
   bool _recorded = false;
+  String? _receivedText;
 
   /// Write this session into the local history exactly once (v0.4.4:
   /// the session page holds the peer name, start time and the frame
@@ -1094,6 +1224,13 @@ class _HostSessionPageState extends State<HostSessionPage> {
             await NativeBridge.dispatchKey((msg['key'] as String?) ?? '');
         await widget.secure
             .sendJson(<String, dynamic>{'t': 'keyResult', 'ok': ok});
+        return;
+      }
+      if (msg['t'] == 'text') {
+        final t = (msg['text'] as String?) ?? '';
+        if (t.isNotEmpty && mounted) {
+          setState(() => _receivedText = _truncateText(t));
+        }
         return;
       }
       final size = await NativeBridge.screenSize();
@@ -1183,6 +1320,17 @@ class _HostSessionPageState extends State<HostSessionPage> {
     });
   }
 
+  Future<void> _sendText() async {
+    final text = await _promptOutgoingText(context);
+    if (text == null || !mounted) return;
+    try {
+      await widget.secure
+          .sendJson(<String, dynamic>{'t': 'text', 'text': text});
+    } catch (_) {
+      // A dead channel is handled by the heartbeat check.
+    }
+  }
+
   Future<void> _end([String result = 'ended']) async {
     if (_ended) return;
     _ended = true;
@@ -1246,14 +1394,42 @@ class _HostSessionPageState extends State<HostSessionPage> {
                   const SizedBox(height: 8),
                   const Text('通知栏有“停止共享”，随时可断开。'),
                   const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: () => _end('ended'),
-                    icon: const Icon(Icons.stop_circle),
-                    label: const Text('断开连接'),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: () => _end('ended'),
+                        icon: const Icon(Icons.stop_circle),
+                        label: const Text('断开连接'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _sendText,
+                        icon: const Icon(Icons.chat_bubble_outline),
+                        label: const Text('发文字'),
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
+          ),
+          AnimatedSize(
+            duration: motionDuration(context, 300),
+            curve: kEmphasizedDecelerate,
+            child: _receivedText == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: fadeSwitch(
+                      context: context,
+                      ms: 300,
+                      child: _ReceivedTextCard(
+                        key: ValueKey<String>(_receivedText!),
+                        text: _receivedText!,
+                        onClose: () => setState(() => _receivedText = null),
+                      ),
+                    ),
+                  ),
           ),
           const SizedBox(height: 16),
           Card(
@@ -1354,6 +1530,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
   final List<DateTime> _frameTimes = <DateTime>[];
   int _totalFrames = 0;
   DateTime? _firstFrameAt;
+  String? _receivedText;
 
   /// Session average frame rate for the stats message (v0.4.4), or
   /// null when there is nothing meaningful to report.
@@ -1422,6 +1599,13 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
               const SnackBar(
                   content: Text('对方未开启无障碍或 Shizuku，快捷键没生效。')),
             );
+          }
+          return;
+        }
+        if (msg['t'] == 'text') {
+          final t = (msg['text'] as String?) ?? '';
+          if (t.isNotEmpty && mounted) {
+            setState(() => _receivedText = _truncateText(t));
           }
           return;
         }
@@ -1530,6 +1714,16 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  Future<void> _sendText() async {
+    final text = await _promptOutgoingText(context);
+    if (text == null || !mounted) return;
+    try {
+      await secure.sendJson(<String, dynamic>{'t': 'text', 'text': text});
+    } catch (_) {
+      // A dead channel is handled by the watchdog.
+    }
+  }
+
   Future<void> _sendKey(String key) async {
     HapticFeedback.selectionClick();
     try {
@@ -1579,6 +1773,11 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
       appBar: AppBar(
         title: const Text('正在协助'),
         actions: [
+          IconButton(
+            onPressed: _sendText,
+            icon: const Icon(Icons.chat_bubble_outline),
+            tooltip: '发文字',
+          ),
           IconButton(
             onPressed: _disconnect,
             icon: const Icon(Icons.call_end),
@@ -1690,6 +1889,24 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
                       },
                     ),
             ),
+          ),
+          AnimatedSize(
+            duration: motionDuration(context, 300),
+            curve: kEmphasizedDecelerate,
+            child: _receivedText == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: fadeSwitch(
+                      context: context,
+                      ms: 300,
+                      child: _ReceivedTextCard(
+                        key: ValueKey<String>(_receivedText!),
+                        text: _receivedText!,
+                        onClose: () => setState(() => _receivedText = null),
+                      ),
+                    ),
+                  ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
