@@ -1987,6 +1987,16 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
 }
 
 /// Full-screen QR scanner returning the raw QR text.
+/// Scanner-page error line (v0.6.36), picked by the typed
+/// error code — never by matching message text, so a
+/// localized platform message cannot break the branch.
+String scannerErrorText(MobileScannerErrorCode code) {
+  if (code == MobileScannerErrorCode.permissionDenied) {
+    return '相机权限没开，去「权限检查」里开启后回来扫。';
+  }
+  return '相机打不开，可以先返回手动输入。';
+}
+
 class ScannerPage extends StatefulWidget {
   const ScannerPage({super.key});
 
@@ -2038,6 +2048,47 @@ class _ScannerPageState extends State<ScannerPage> {
       ),
       body: MobileScanner(
         controller: _controller,
+        // Without these two builders the library shows a
+        // bare black box (plus a lone error icon on failure):
+        // no words at all on the one page whose failure mode
+        // (camera permission denied) is the most common.
+        placeholderBuilder: (context, child) {
+          return const Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(height: 12),
+                Text('正在打开相机…'),
+              ],
+            ),
+          );
+        },
+        errorBuilder: (context, error, child) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.photo_camera_outlined,
+                      size: 44,
+                      color: Theme.of(context).colorScheme.outline),
+                  const SizedBox(height: 12),
+                  Text(
+                    scannerErrorText(error.errorCode),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('返回手动输入'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
         onDetect: (capture) {
           if (_done) return;
           for (final barcode in capture.barcodes) {
