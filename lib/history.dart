@@ -11,16 +11,31 @@ class RecentDevice {
     required this.name,
     required this.host,
     required this.lastConnectedUnix,
+    this.alias = '',
   });
 
   final String name;
   final String host;
   final int lastConnectedUnix;
 
+  /// Local-only nickname set by the user (v0.4.9); shown instead of
+  /// [name] when non-empty. Never leaves the device.
+  final String alias;
+
+  String get displayName => alias.isNotEmpty ? alias : name;
+
+  RecentDevice withAlias(String a) => RecentDevice(
+        name: name,
+        host: host,
+        lastConnectedUnix: lastConnectedUnix,
+        alias: a,
+      );
+
   Map<String, dynamic> toJson() => <String, dynamic>{
         'name': name,
         'host': host,
         'at': lastConnectedUnix,
+        if (alias.isNotEmpty) 'alias': alias,
       };
 
   static RecentDevice? fromJson(Object? raw) {
@@ -31,6 +46,7 @@ class RecentDevice {
       name: (raw['name'] as String?) ?? '对方设备',
       host: host,
       lastConnectedUnix: (raw['at'] as num?)?.toInt() ?? 0,
+      alias: (raw['alias'] as String?) ?? '',
     );
   }
 }
@@ -72,12 +88,37 @@ class RecentDevices {
     final prefs = await SharedPreferences.getInstance();
     final list = parse(prefs.getString(_key));
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    // A user-set alias survives re-recording the same device.
+    var alias = '';
+    for (final d in list) {
+      if (d.host == host) {
+        alias = d.alias;
+        break;
+      }
+    }
     await prefs.setString(
       _key,
       encode(upsert(
         list,
-        RecentDevice(name: name, host: host, lastConnectedUnix: now),
+        RecentDevice(
+          name: name,
+          host: host,
+          lastConnectedUnix: now,
+          alias: alias,
+        ),
       )),
+    );
+  }
+
+  /// Set (or clear, with an empty string) a device's local alias.
+  static Future<void> setAlias(String host, String alias) async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = parse(prefs.getString(_key));
+    await prefs.setString(
+      _key,
+      encode(list
+          .map((d) => d.host == host ? d.withAlias(alias) : d)
+          .toList()),
     );
   }
 

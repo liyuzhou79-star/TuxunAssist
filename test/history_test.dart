@@ -64,6 +64,24 @@ void main() {
       expect(formatFps(2.75), '约 2.8 帧/秒');
     });
 
+    test('recent device alias roundtrips and drives displayName', () {
+      final list = <RecentDevice>[
+        const RecentDevice(
+            name: 'MEIZU 20',
+            host: '192.168.1.9',
+            lastConnectedUnix: 99,
+            alias: '妈妈的手机'),
+        const RecentDevice(
+            name: 'Pixel', host: '192.168.1.10', lastConnectedUnix: 98),
+      ];
+      final back = RecentDevices.parse(RecentDevices.encode(list));
+      expect(back.first.alias, '妈妈的手机');
+      expect(back.first.displayName, '妈妈的手机');
+      expect(back.last.displayName, 'Pixel');
+      expect(back.last.withAlias('爸').displayName, '爸');
+      expect(back.last.withAlias('').displayName, 'Pixel');
+    });
+
     test('garbage input parses to empty, never throws', () {
       expect(RecentDevices.parse(null), isEmpty);
       expect(RecentDevices.parse('not json'), isEmpty);

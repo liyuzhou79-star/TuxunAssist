@@ -88,6 +88,52 @@ Future<String?> _promptOutgoingText(BuildContext context) {
   );
 }
 
+/// Rename dialog for a recent device (v0.4.9). Returns the trimmed
+/// alias on save (empty string clears it), or null on cancel.
+class _RenameDeviceDialog extends StatefulWidget {
+  const _RenameDeviceDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_RenameDeviceDialog> createState() => _RenameDeviceDialogState();
+}
+
+class _RenameDeviceDialogState extends State<_RenameDeviceDialog> {
+  late final TextEditingController _input =
+      TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('设备备注名'),
+      content: TextField(
+        controller: _input,
+        autofocus: true,
+        maxLength: 12,
+        decoration: const InputDecoration(hintText: '比如：妈妈的手机'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () =>
+              Navigator.of(context).pop(_input.text.trim()),
+          child: const Text('保存'),
+        ),
+      ],
+    );
+  }
+}
+
 /// Card shown for a received in-session text message. Display only:
 /// nothing is copied, opened or executed unless the receiver taps 复制.
 class _ReceivedTextCard extends StatelessWidget {
@@ -622,6 +668,42 @@ class _HostPageState extends State<HostPage> {
     if (mounted) setState(() => _history = <SessionRecord>[]);
   }
 
+  /// Share the local session history as plain text (v0.4.9). Names,
+  /// dates and durations only — no addresses, no codes.
+  Future<void> _shareHistory() async {
+    final lines = <String>['TuxunAssist 协助记录'];
+    for (final r in _history) {
+      var line =
+          '${r.peerName} · ${formatSessionTime(r.startedUnix)} · ${formatDuration(r.durationSeconds)}';
+      if (r.fps != null && r.fps! > 0) line += ' · ${formatFps(r.fps!)}';
+      lines.add(line);
+    }
+    await NativeBridge.shareText(lines.join('\n'));
+  }
+
+  /// Big view of the pairing QR (v0.4.9): display only, same payload.
+  void _showBigQr(String qrData) {
+    showM3Dialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            QrImageView(data: qrData, version: QrVersions.auto, size: 260),
+            const SizedBox(height: 12),
+            const Text('让对方打开「扫一扫」对准它。'),
+          ],
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _copyCode() {
     final code = _pairing?.code;
     if (code == null) return;
@@ -751,10 +833,14 @@ class _HostPageState extends State<HostPage> {
                   ),
                   const Divider(height: 24),
                   Center(
-                    child: QrImageView(
-                      data: qrData,
-                      version: QrVersions.auto,
-                      size: 180,
+                    child: InkWell(
+                      onTap: () => _showBigQr(qrData),
+                      borderRadius: BorderRadius.circular(12),
+                      child: QrImageView(
+                        data: qrData,
+                        version: QrVersions.auto,
+                        size: 180,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -888,6 +974,13 @@ class _HostPageState extends State<HostPage> {
                           style: Theme.of(context).textTheme.titleMedium),
                       const Spacer(),
                       if (_history.isNotEmpty)
+                        IconButton(
+                          onPressed: _shareHistory,
+                          icon: const Icon(Icons.share_outlined),
+                          tooltip: '分享记录',
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      if (_history.isNotEmpty)
                         TextButton(
                           onPressed: _clearHistory,
                           child: const Text('清除'),
@@ -1007,6 +1100,18 @@ class _JoinPageState extends State<JoinPage> {
     if (ok != true) return;
     await RecentDevices.clear();
     if (mounted) setState(() => _recents = <RecentDevice>[]);
+  }
+
+  /// Long-press a recent device to give it a local nickname (v0.4.9).
+  Future<void> _renameRecent(RecentDevice d) async {
+    final alias = await showM3Dialog<String>(
+      context: context,
+      builder: (_) => _RenameDeviceDialog(initial: d.alias),
+    );
+    if (alias == null) return;
+    await RecentDevices.setAlias(d.host, alias);
+    final r = await RecentDevices.load();
+    if (mounted) setState(() => _recents = r);
   }
 
   Future<void> _scan() async {
@@ -1171,13 +1276,13 @@ class _JoinPageState extends State<JoinPage> {
                         ),
                       ],
                     ),
-                    Text('点选只填地址，每次仍要新配对码。',
+                    Text('点选填地址，长按改备注名；每次仍要新配对码。',
                         style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 4),
                     for (final r in _recents)
                       ListTile(
                         leading: const Icon(Icons.phone_android),
-                        title: Text(r.name),
+                        title: Text(r.displayName),
                         subtitle: Text(
                             '${r.host} · ${formatSessionTime(r.lastConnectedUnix)}'),
                         trailing: const Icon(Icons.arrow_forward_ios),
@@ -1188,6 +1293,7 @@ class _JoinPageState extends State<JoinPage> {
                             _message = '已选设备，输入配对码即可。';
                           });
                         },
+                        onLongPress: () => _renameRecent(r),
                       ),
                   ],
                 ],
