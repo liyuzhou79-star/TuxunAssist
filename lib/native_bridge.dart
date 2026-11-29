@@ -203,6 +203,20 @@ class NativeBridge {
     }
   }
 
+  /// Open the system share sheet with plain text (pairing code share).
+  /// The user picks the target in the system UI; the app never sends
+  /// anything itself.
+  static Future<void> shareText(String text) async {
+    try {
+      await _channel
+          .invokeMethod<void>('shareText', <String, dynamic>{'text': text});
+    } on PlatformException {
+      // ignore
+    } on MissingPluginException {
+      // ignore
+    }
+  }
+
   static Future<String> deviceName() async {
     try {
       return await _channel.invokeMethod<String>('deviceName') ?? 'Android';

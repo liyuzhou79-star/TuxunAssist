@@ -253,6 +253,15 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "foregroundPackage" -> result.success(foregroundPackage())
+                    "shareText" -> {
+                        val text = call.argument<String>("text") ?: ""
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, text)
+                        }
+                        startActivity(Intent.createChooser(send, null))
+                        result.success(true)
+                    }
                     "deviceName" -> result.success(deviceName())
                     "localIp" -> result.success(localIp())
                     "screenSize" -> {

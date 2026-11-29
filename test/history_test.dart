@@ -1,0 +1,80 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tuxunassist/history.dart';
+
+void main() {
+  group('RecentDevices.upsert', () {
+    RecentDevice dev(String host, int at, [String name = '手机']) =>
+        RecentDevice(name: name, host: host, lastConnectedUnix: at);
+
+    test('newest first, same host replaced not duplicated', () {
+      var list = RecentDevices.upsert(<RecentDevice>[], dev('1.1.1.1', 10));
+      list = RecentDevices.upsert(list, dev('2.2.2.2', 20));
+      list = RecentDevices.upsert(list, dev('1.1.1.1', 30, '新名字'));
+      expect(list.length, 2);
+      expect(list.first.host, '1.1.1.1');
+      expect(list.first.name, '新名字');
+      expect(list.first.lastConnectedUnix, 30);
+    });
+
+    test('caps at maxEntries', () {
+      var list = <RecentDevice>[];
+      for (var i = 0; i < 12; i++) {
+        list = RecentDevices.upsert(list, dev('10.0.0.$i', i));
+      }
+      expect(list.length, RecentDevices.maxEntries);
+      expect(list.first.host, '10.0.0.11');
+    });
+  });
+
+  group('history parse/encode', () {
+    test('recent devices roundtrip', () {
+      final list = <RecentDevice>[
+        const RecentDevice(name: '妈妈的手机', host: '192.168.1.9', lastConnectedUnix: 99),
+      ];
+      final back = RecentDevices.parse(RecentDevices.encode(list));
+      expect(back.length, 1);
+      expect(back.first.name, '妈妈的手机');
+      expect(back.first.host, '192.168.1.9');
+    });
+
+    test('session records roundtrip and cap', () {
+      var list = <SessionRecord>[];
+      for (var i = 0; i < 25; i++) {
+        list = SessionHistory.prepend(
+          list,
+          SessionRecord(peerName: '对方$i', startedUnix: i, durationSeconds: i),
+        );
+      }
+      expect(list.length, SessionHistory.maxEntries);
+      final back = SessionHistory.parse(SessionHistory.encode(list));
+      expect(back.length, SessionHistory.maxEntries);
+      expect(back.first.peerName, '对方24');
+    });
+
+    test('garbage input parses to empty, never throws', () {
+      expect(RecentDevices.parse(null), isEmpty);
+      expect(RecentDevices.parse('not json'), isEmpty);
+      expect(RecentDevices.parse('{"a":1}'), isEmpty);
+      expect(RecentDevices.parse('[{"name":"x"}]'), isEmpty);
+      expect(SessionHistory.parse(']['), isEmpty);
+    });
+  });
+
+  group('formatting', () {
+    test('duration', () {
+      expect(formatDuration(0), '0 秒');
+      expect(formatDuration(45), '45 秒');
+      expect(formatDuration(60), '1 分钟');
+      expect(formatDuration(200), '3 分 20 秒');
+      expect(formatDuration(3600), '1 小时');
+      expect(formatDuration(3900), '1 小时 5 分');
+    });
+
+    test('session time has month/day and hh:mm', () {
+      final s = formatSessionTime(1764345600); // 2025-11-29 08:00 UTC
+      expect(s, contains('月'));
+      expect(s, contains('日'));
+      expect(s, contains(':'));
+    });
+  });
+}

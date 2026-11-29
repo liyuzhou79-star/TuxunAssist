@@ -9,6 +9,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter/services.dart';
 
 import 'app_settings.dart';
+import 'history.dart';
 import 'motion.dart';
 import 'sensitive_apps.dart';
 import 'lan_session.dart';
@@ -56,11 +57,15 @@ class _HostPageState extends State<HostPage> {
   Timer? _nsdTimer;
   Map<String, dynamic> _nsd = <String, dynamic>{};
   bool _a11y = false;
+  List<SessionRecord> _history = <SessionRecord>[];
 
   @override
   void initState() {
     super.initState();
     _setup();
+    SessionHistory.load().then((h) {
+      if (mounted) setState(() => _history = h);
+    });
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
@@ -132,15 +137,18 @@ class _HostPageState extends State<HostPage> {
           channel.sendJson(<String, dynamic>{'t': 'accept', 'resume': true});
           final secure = SecureChannel(channel, resumeCrypto);
           if (!mounted) return;
+          final peerName = (msg['name'] as String?) ?? '对方';
+          final startedAt = DateTime.now();
           await Navigator.of(context).push<String>(
             MaterialPageRoute<String>(
               builder: (_) => HostSessionPage(
                 secure: secure,
-                controllerName: (msg['name'] as String?) ?? '对方',
+                controllerName: peerName,
                 fingerprint: resumeCrypto.fingerprint,
               ),
             ),
           );
+          await _recordSession(peerName, startedAt);
           if (mounted) {
             setState(() => _status = '上一次协助已结束。需要再次协助时，把新配对码给对方。');
           }
@@ -196,6 +204,7 @@ class _HostPageState extends State<HostPage> {
         });
         final secure = SecureChannel(channel, crypto);
         if (!mounted) return;
+        final startedAt = DateTime.now();
         final sessionResult = await Navigator.of(context).push<String>(
           MaterialPageRoute<String>(
             builder: (_) => HostSessionPage(
@@ -205,6 +214,7 @@ class _HostPageState extends State<HostPage> {
             ),
           ),
         );
+        await _recordSession(request.deviceName, startedAt);
         // Arm a 30 s resume window for this controller (same session key
         // only; the pairing code itself stays single-use).
         _resumeCrypto = crypto;
@@ -229,6 +239,58 @@ class _HostPageState extends State<HostPage> {
   void _decide(bool ok) {
     _decision?.complete(ok);
     _decision = null;
+  }
+
+  /// Session history is local-only: peer name, start time, duration.
+  Future<void> _recordSession(String peerName, DateTime startedAt) async {
+    await SessionHistory.add(SessionRecord(
+      peerName: peerName,
+      startedUnix: startedAt.millisecondsSinceEpoch ~/ 1000,
+      durationSeconds: DateTime.now().difference(startedAt).inSeconds,
+    ));
+    final h = await SessionHistory.load();
+    if (mounted) setState(() => _history = h);
+  }
+
+  Future<void> _clearHistory() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('清除协助记录？'),
+        content: const Text('只清除这台手机上的记录。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('清除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await SessionHistory.clear();
+    if (mounted) setState(() => _history = <SessionRecord>[]);
+  }
+
+  void _copyCode() {
+    final code = _pairing?.code;
+    if (code == null) return;
+    Clipboard.setData(ClipboardData(text: code));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('配对码已复制。')),
+    );
+  }
+
+  void _shareCode() {
+    final code = _pairing?.code;
+    if (code == null) return;
+    final ip = _ip;
+    NativeBridge.shareText(ip == null
+        ? 'TuxunAssist 配对码 $code，5 分钟内有效'
+        : 'TuxunAssist 配对码 $code，5 分钟内有效，地址 $ip');
   }
 
   @override
@@ -299,10 +361,28 @@ class _HostPageState extends State<HostPage> {
                   ),
                   const SizedBox(height: 12),
                   Center(
-                    child: OutlinedButton.icon(
-                      onPressed: () => setState(_regenerate),
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('重新生成'),
+                    child: Wrap(
+                      spacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () => setState(_regenerate),
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('重新生成'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed:
+                              expired || _pairing == null ? null : _copyCode,
+                          icon: const Icon(Icons.content_copy),
+                          label: const Text('复制'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed:
+                              expired || _pairing == null ? null : _shareCode,
+                          icon: const Icon(Icons.share),
+                          label: const Text('分享'),
+                        ),
+                      ],
                     ),
                   ),
                   const Divider(height: 24),
@@ -423,6 +503,43 @@ class _HostPageState extends State<HostPage> {
               ),
             ),
           ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.history),
+                      const SizedBox(width: 8),
+                      Text('协助记录',
+                          style: Theme.of(context).textTheme.titleMedium),
+                      const Spacer(),
+                      if (_history.isNotEmpty)
+                        TextButton(
+                          onPressed: _clearHistory,
+                          child: const Text('清除'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  if (_history.isEmpty)
+                    const Text('还没有协助记录。')
+                  else
+                    for (final r in _history)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.person_outline),
+                        title: Text(r.peerName),
+                        subtitle: Text(
+                            '${formatSessionTime(r.startedUnix)} · ${formatDuration(r.durationSeconds)}'),
+                      ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -447,6 +564,8 @@ class _JoinPageState extends State<JoinPage> {
   Map<String, dynamic> _nsd = <String, dynamic>{};
   String _message = '';
   bool _connecting = false;
+  List<RecentDevice> _recents = <RecentDevice>[];
+  String? _pickedName;
 
   String get _discoveryText {
     if (_nsd['discoveryState'] == 'failed') {
@@ -463,6 +582,12 @@ class _JoinPageState extends State<JoinPage> {
   @override
   void initState() {
     super.initState();
+    RecentDevices.load().then((r) {
+      if (mounted) setState(() => _recents = r);
+    });
+    // Manually editing the address clears the remembered device name;
+    // the tap handlers below set the name after setting the text.
+    _ipInput.addListener(() => _pickedName = null);
     NativeBridge.startDiscovery();
     _nsdTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
       final s = await NativeBridge.nsdStatus();
@@ -488,6 +613,29 @@ class _JoinPageState extends State<JoinPage> {
     _ipInput.dispose();
     _codeInput.dispose();
     super.dispose();
+  }
+
+  Future<void> _clearRecents() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('清除最近设备？'),
+        content: const Text('只清除这台手机上的记录。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('清除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await RecentDevices.clear();
+    if (mounted) setState(() => _recents = <RecentDevice>[]);
   }
 
   Future<void> _scan() async {
@@ -546,6 +694,12 @@ class _JoinPageState extends State<JoinPage> {
         throw Exception(' unexpected reply');
       }
       await crypto.derive(unb64(msg['pub'] as String));
+      // Connected: remember this device locally (address only, the
+      // pairing code is never stored and a fresh one is always needed).
+      await RecentDevices.record(
+        name: _pickedName ?? '对方设备',
+        host: host,
+      );
       final secure = SecureChannel(channel, crypto);
       if (!mounted) return;
       setState(() => _connecting = false);
@@ -615,10 +769,47 @@ class _JoinPageState extends State<JoinPage> {
                         onTap: () {
                           setState(() {
                             _ipInput.text = (d['host'] as String?) ?? '';
+                            final raw =
+                                (d['name'] as String?) ?? '对方设备';
+                            _pickedName = raw.startsWith('TuxunAssist-')
+                                ? raw.substring('TuxunAssist-'.length)
+                                : raw;
                             _message = '已选设备，输入配对码即可。';
                           });
                         },
                       ),
+                  if (_recents.isNotEmpty) ...[
+                    const Divider(height: 24),
+                    Row(
+                      children: [
+                        Text('最近连接',
+                            style: Theme.of(context).textTheme.titleSmall),
+                        const Spacer(),
+                        TextButton(
+                          onPressed: _clearRecents,
+                          child: const Text('清除'),
+                        ),
+                      ],
+                    ),
+                    Text('点选只填地址，每次仍要新配对码。',
+                        style: Theme.of(context).textTheme.bodySmall),
+                    const SizedBox(height: 4),
+                    for (final r in _recents)
+                      ListTile(
+                        leading: const Icon(Icons.phone_android),
+                        title: Text(r.name),
+                        subtitle: Text(
+                            '${r.host} · ${formatSessionTime(r.lastConnectedUnix)}'),
+                        trailing: const Icon(Icons.arrow_forward_ios),
+                        onTap: () {
+                          setState(() {
+                            _ipInput.text = r.host;
+                            _pickedName = r.name;
+                            _message = '已选设备，输入配对码即可。';
+                          });
+                        },
+                      ),
+                  ],
                 ],
               ),
             ),

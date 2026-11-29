@@ -1,0 +1,180 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Local-only pairing history (v0.4.1): devices this phone has helped
+/// before, and sessions this phone has hosted. Nothing here ever leaves
+/// the device; only addresses and names are kept, never pairing codes.
+
+class RecentDevice {
+  const RecentDevice({
+    required this.name,
+    required this.host,
+    required this.lastConnectedUnix,
+  });
+
+  final String name;
+  final String host;
+  final int lastConnectedUnix;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'name': name,
+        'host': host,
+        'at': lastConnectedUnix,
+      };
+
+  static RecentDevice? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final host = raw['host'];
+    if (host is! String || host.isEmpty) return null;
+    return RecentDevice(
+      name: (raw['name'] as String?) ?? '对方设备',
+      host: host,
+      lastConnectedUnix: (raw['at'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class RecentDevices {
+  static const String _key = 'recent_devices';
+  static const int maxEntries = 8;
+
+  /// Newest first; an existing entry for the same host is replaced.
+  static List<RecentDevice> upsert(
+      List<RecentDevice> list, RecentDevice device) {
+    final rest = list.where((d) => d.host != device.host).toList();
+    return <RecentDevice>[device, ...rest].take(maxEntries).toList();
+  }
+
+  static List<RecentDevice> parse(String? raw) {
+    if (raw == null || raw.isEmpty) return <RecentDevice>[];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return <RecentDevice>[];
+      return decoded.map(RecentDevice.fromJson).whereType<RecentDevice>().toList();
+    } catch (_) {
+      return <RecentDevice>[];
+    }
+  }
+
+  static String encode(List<RecentDevice> list) =>
+      jsonEncode(list.map((d) => d.toJson()).toList());
+
+  static Future<List<RecentDevice>> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    return parse(prefs.getString(_key));
+  }
+
+  static Future<void> record({
+    required String name,
+    required String host,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = parse(prefs.getString(_key));
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    await prefs.setString(
+      _key,
+      encode(upsert(
+        list,
+        RecentDevice(name: name, host: host, lastConnectedUnix: now),
+      )),
+    );
+  }
+
+  static Future<void> clear() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_key);
+  }
+}
+
+class SessionRecord {
+  const SessionRecord({
+    required this.peerName,
+    required this.startedUnix,
+    required this.durationSeconds,
+  });
+
+  final String peerName;
+  final int startedUnix;
+  final int durationSeconds;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'peer': peerName,
+        'at': startedUnix,
+        'dur': durationSeconds,
+      };
+
+  static SessionRecord? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    return SessionRecord(
+      peerName: (raw['peer'] as String?) ?? '对方',
+      startedUnix: (raw['at'] as num?)?.toInt() ?? 0,
+      durationSeconds: (raw['dur'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class SessionHistory {
+  static const String _key = 'session_history';
+  static const int maxEntries = 20;
+
+  /// Newest first, capped at [maxEntries].
+  static List<SessionRecord> prepend(
+      List<SessionRecord> list, SessionRecord record) {
+    return <SessionRecord>[record, ...list].take(maxEntries).toList();
+  }
+
+  static List<SessionRecord> parse(String? raw) {
+    if (raw == null || raw.isEmpty) return <SessionRecord>[];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return <SessionRecord>[];
+      return decoded
+          .map(SessionRecord.fromJson)
+          .whereType<SessionRecord>()
+          .toList();
+    } catch (_) {
+      return <SessionRecord>[];
+    }
+  }
+
+  static String encode(List<SessionRecord> list) =>
+      jsonEncode(list.map((r) => r.toJson()).toList());
+
+  static Future<List<SessionRecord>> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    return parse(prefs.getString(_key));
+  }
+
+  static Future<void> add(SessionRecord record) async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = parse(prefs.getString(_key));
+    await prefs.setString(_key, encode(prepend(list, record)));
+  }
+
+  static Future<void> clear() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_key);
+  }
+}
+
+/// 'M月d日 HH:mm' for a unix-seconds timestamp (local time).
+String formatSessionTime(int unixSeconds) {
+  final t = DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000);
+  final hh = t.hour.toString().padLeft(2, '0');
+  final mm = t.minute.toString().padLeft(2, '0');
+  return '${t.month}月${t.day}日 $hh:$mm';
+}
+
+/// Short Chinese duration: '45 秒' / '3 分 20 秒' / '1 小时 5 分'.
+String formatDuration(int seconds) {
+  if (seconds < 60) return '$seconds 秒';
+  if (seconds < 3600) {
+    final m = seconds ~/ 60;
+    final s = seconds % 60;
+    return s == 0 ? '$m 分钟' : '$m 分 $s 秒';
+  }
+  final h = seconds ~/ 3600;
+  final m = (seconds % 3600) ~/ 60;
+  return m == 0 ? '$h 小时' : '$h 小时 $m 分';
+}
