@@ -2383,10 +2383,41 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                           child: SizedBox(
                             width: dispW,
                             height: dispH,
-                            child: Image.memory(
-                              _image!,
-                              fit: BoxFit.fill,
-                              gaplessPlayback: true,
+                            child: Stack(
+                              children: [
+                                Positioned.fill(
+                                  child: Image.memory(
+                                    _image!,
+                                    fit: BoxFit.fill,
+                                    gaplessPlayback: true,
+                                  ),
+                                ),
+                                // Received-frame resolution badge
+                                // (v0.5.5): sits on the picture, the
+                                // stack is exactly the gesture box so
+                                // tap mapping is unchanged.
+                                if (_frameW > 0 && _frameH > 0)
+                                  Positioned(
+                                    right: 8,
+                                    bottom: 8,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black54,
+                                        borderRadius:
+                                            BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        '$_frameW × $_frameH',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                         );
