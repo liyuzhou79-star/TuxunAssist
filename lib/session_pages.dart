@@ -1522,6 +1522,14 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         if (event['type'] == 'found') {
+          // One row per service name (v0.6.57): NSD names are
+          // unique on the LAN, so a 'found' carrying a new
+          // host for a known name is the same device at a new
+          // address (DHCP renewal / Wi-Fi roam) — replace its
+          // stale row instead of listing the device twice,
+          // once at a dead address. No 'lost' ever fires for
+          // the old address: the service never went away.
+          _devices.removeWhere((_, v) => v['name'] == event['name']);
           _devices['${event['name']}|${event['host']}'] = event;
         } else if (event['type'] == 'lost') {
           _devices.removeWhere((_, v) => v['name'] == event['name']);
