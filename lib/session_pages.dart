@@ -589,9 +589,24 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     });
     _nsdTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
       final s = await NativeBridge.nsdStatus();
+      final ip = await NativeBridge.localIp();
+      if (!mounted) return;
       // Identical polls skip the rebuild (v0.6.47): _nsd holds
       // only scalars, and every reader depends on the values.
-      if (mounted && !mapEquals(_nsd, s)) setState(() => _nsd = s);
+      // The local IP rides the same tick (v0.6.56): it used to
+      // be fetched once in _setup, so after a Wi-Fi switch the
+      // QR payload, the share text and the broadcast line kept
+      // offering the dead old address while discovery (which
+      // the network callback restarts) had long recovered. A
+      // failed lookup keeps the old value rather than blanking
+      // the display.
+      final ipChanged = ip != null && ip.isNotEmpty && ip != _ip;
+      if (!mapEquals(_nsd, s) || ipChanged) {
+        setState(() {
+          _nsd = s;
+          if (ipChanged) _ip = ip;
+        });
+      }
     });
   }
 
