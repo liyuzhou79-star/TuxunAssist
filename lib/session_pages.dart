@@ -2774,7 +2774,10 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('正在协助'),
+        title: Text(
+          '正在协助：${widget.hostName}',
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
           IconButton(
             onPressed: fileBusy ? null : sendFile,
