@@ -1811,20 +1811,29 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                         subtitle: Text('${d['host']}'),
                         trailing: _pickedTrailing(
                             d['host'] as String?, 'dev-${d['host']}'),
-                        onTap: () {
-                          setState(() {
-                            _ipInput.text = (d['host'] as String?) ?? '';
-                            final raw =
-                                (d['name'] as String?) ?? '对方设备';
-                            _pickedName = raw.startsWith('TuxunAssist-')
-                                ? raw.substring('TuxunAssist-'.length)
-                                : raw;
-                            _message = '已选设备，输入配对码即可。';
-                          });
-                          if (_codeInput.text.isEmpty) {
-                            _codeFocus.requestFocus();
-                          }
-                        },
+                        // Null while connecting (v0.6.55): a
+                        // mid-wait pick would rewrite the
+                        // address, the waiting message and —
+                        // worst — _pickedName, which the
+                        // in-flight attempt reads when its
+                        // accept comes back.
+                        onTap: _connecting
+                            ? null
+                            : () {
+                                setState(() {
+                                  _ipInput.text =
+                                      (d['host'] as String?) ?? '';
+                                  final raw =
+                                      (d['name'] as String?) ?? '对方设备';
+                                  _pickedName = raw.startsWith('TuxunAssist-')
+                                      ? raw.substring('TuxunAssist-'.length)
+                                      : raw;
+                                  _message = '已选设备，输入配对码即可。';
+                                });
+                                if (_codeInput.text.isEmpty) {
+                                  _codeFocus.requestFocus();
+                                }
+                              },
                       ),
                   if (_recents.isNotEmpty) ...[
                     const Divider(height: 24),
@@ -1885,16 +1894,24 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                               '${r.host} · ${formatSessionTime(r.lastConnectedUnix)}'),
                           trailing:
                               _pickedTrailing(r.host, 'recent-${r.host}'),
-                          onTap: () {
-                            setState(() {
-                              _ipInput.text = r.host;
-                              _pickedName = r.name;
-                              _message = '已选设备，输入配对码即可。';
-                            });
-                            if (_codeInput.text.isEmpty) {
-                              _codeFocus.requestFocus();
-                            }
-                          },
+                          // Null while connecting, same as the
+                          // discovered rows (v0.6.55). Swipe
+                          // delete / long-press rename / clear
+                          // stay live: they act on stored
+                          // records, not on the in-flight
+                          // attempt.
+                          onTap: _connecting
+                              ? null
+                              : () {
+                                  setState(() {
+                                    _ipInput.text = r.host;
+                                    _pickedName = r.name;
+                                    _message = '已选设备，输入配对码即可。';
+                                  });
+                                  if (_codeInput.text.isEmpty) {
+                                    _codeFocus.requestFocus();
+                                  }
+                                },
                           onLongPress: () => _renameRecent(r),
                         ),
                       ),
@@ -2014,7 +2031,12 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                       ),
                       const SizedBox(width: 12),
                       OutlinedButton.icon(
-                        onPressed: _scan,
+                        // While a connect attempt is waiting on
+                        // the peer, a scan would overwrite the
+                        // fields and the waiting message for an
+                        // attempt that is already in flight
+                        // (v0.6.55).
+                        onPressed: _connecting ? null : _scan,
                         icon: const Icon(Icons.qr_code_scanner),
                         label: const Text('扫码'),
                       ),
