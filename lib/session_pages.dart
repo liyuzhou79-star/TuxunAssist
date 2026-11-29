@@ -1242,6 +1242,7 @@ class JoinPage extends StatefulWidget {
 class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
   final TextEditingController _ipInput = TextEditingController();
   final TextEditingController _codeInput = TextEditingController();
+  final FocusNode _codeFocus = FocusNode();
   final Map<String, Map<String, dynamic>> _devices =
       <String, Map<String, dynamic>>{};
   StreamSubscription<Map<String, dynamic>>? _nsdSub;
@@ -1410,6 +1411,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
     NativeBridge.stopDiscovery();
     _ipInput.dispose();
     _codeInput.dispose();
+    _codeFocus.dispose();
     super.dispose();
   }
 
@@ -1760,6 +1762,8 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                   TextField(
                     controller: _ipInput,
                     keyboardType: TextInputType.url,
+                    textInputAction: TextInputAction.next,
+                    onSubmitted: (_) => _codeFocus.requestFocus(),
                     decoration: const InputDecoration(
                       border: OutlineInputBorder(),
                       labelText: '对方地址（如 192.168.1.23）',
@@ -1768,6 +1772,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                   const SizedBox(height: 12),
                   TextField(
                     controller: _codeInput,
+                    focusNode: _codeFocus,
                     keyboardType: TextInputType.number,
                     inputFormatters: [
                       FilteringTextInputFormatter.digitsOnly,

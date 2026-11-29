@@ -14,7 +14,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.20';
+const String kAppVersion = '0.6.21';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -636,7 +636,7 @@ class _PairingPageState extends State<PairingPage> {
     final left = pairing?.secondsLeft ?? 0;
     final expired = left <= 0;
     return Scaffold(
-      appBar: AppBar(title: const Text('配对')),
+      appBar: AppBar(title: const Text('本机配对演示')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
