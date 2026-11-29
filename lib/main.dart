@@ -14,7 +14,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.22';
+const String kAppVersion = '0.6.23';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -680,7 +680,7 @@ class _PairingPageState extends State<PairingPage> {
                   const SizedBox(height: 8),
                   Center(
                     child: expired
-                        ? const Text('已失效，请重新生成。')
+                        ? const Text('配对码已失效，请重新生成。')
                         : Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
