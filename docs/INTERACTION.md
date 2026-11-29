@@ -1832,6 +1832,39 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
 
 ---
 
+## 接收侧文件期望过期设计（v0.6.52，先审计后实现）
+
+- **审计**：接收门的同意语义本身是稳的——_onFileData 在
+  _expectFile 为假时直接丢弃数据，而 _expectFile 只在用户
+  点「接收」时置真，未经同意的数据落不了盘。残留：已同
+  意的期望永不过期。对方同意后没真发（崩溃、卡住、或它
+  自己的发送失败），_expectFile + _pendingFileSize 整场
+  挂着：其一，很久之后迟到的 fileData 仍会被存盘——点
+  「接收」针对的是马上要来的这一份，不是整场无限期的许
+  可；其二，文件卡大小取 _pendingFileSize（offer 报的大
+  小），过期期望下迟到的数据会挂着旧 offer 的大小。审
+  计确认卡面大小是唯一显示 artifact：每个方向只有一个
+  mixin 实例，发送方只在收到 ok 后立刻发刚 offer 的那
+  一份，活期望内数据与期望必然同源，不存在错位。
+- **60 秒是否合适**：合适且宽裕。发送方收到 ok 后同一
+  轮就发 fileData，局域网内秒级到达；60 秒与发送方自己
+  的应答等待同长，只在对方死了/卡住时触发，正是过期该
+  发生的时刻。
+- **修法**：mixin 加 _expectTimer 与 _armFileExpectation
+  (size)：点「接收」时布防 60 秒（先取消旧计时器，新
+  offer 重新同意即重新布防）；到期清 _expectFile /
+  _pendingFileSize 并 SnackBar 提示；_onFileData 消费时
+  取消计时器、取走并清零待用大小；mixin 覆盖 dispose
+  取消计时器（两个会话页状态的 dispose 都以
+  super.dispose() 收尾，mixin 在线性化中位于状态类与
+  State 之间，保证执行）。协议不变，对端无感知；发送
+  侧不改。
+- **交互与动画**：无界面变化；唯一新增可见反馈是期望
+  到期时的一条 SnackBar「对方的文件没发过来，这次接收
+  已取消。」，与文件传输其他提示同规格。
+
+---
+
 ## 落地对照（每版交付时更新）
 
 - v0.2.0：全局 Zoom 转场主题、紫色种子 + 大圆角主题、主页设计卡（图标标题行/双主卡/
@@ -1872,6 +1905,17 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
   失败自动退回无障碍；权限页新增 Shizuku 卡（未授权时有请求授权按钮），
   设置页 Shizuku 行显示真实状态。采集仍走 MediaProjection 不变。
   顺带补回 requestNearbyPermissions 的调用点（v0.3.0 合并时漏掉）。
+
+- v0.6.52：接收侧文件期望过期落地——对照「接收侧文件
+  期望过期设计」一节：mixin 加 _expectTimer，点「接收」
+  经 _armFileExpectation 布防 60 秒（新 offer 重新同意
+  即重新布防），到期清 _expectFile/_pendingFileSize 并
+  SnackBar 提示；_onFileData 消费时取消计时器、取走并
+  清零待用大小；mixin 覆盖 dispose 取消计时器（两状态
+  dispose 均以 super.dispose() 收尾，线性化保证执行）。
+  审计结论：同意门本身稳，卡面大小是过期期望的唯一显
+  示 artifact，60 秒与发送方应答等待同长且宽裕。协议
+  不变，无新纯函数，单测 52 全绿。
 
 - v0.6.51：接受消息带主机名落地——对照「接受消息带主
   机名设计」一节：主机全新会话的 accept 加 'name' 字

@@ -317,6 +317,7 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
   bool _offerOpen = false;
   bool _expectFile = false;
   int _pendingFileSize = 0;
+  Timer? _expectTimer;
   String? _receivedFileName;
   int _receivedFileSize = 0;
   String? _receivedFilePath;
@@ -441,17 +442,50 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
       _offerOpen = false;
     }
     if (ok == true) {
-      _expectFile = true;
-      _pendingFileSize = size;
+      _armFileExpectation(size);
       await _answerOffer(true);
     } else {
       await _answerOffer(false);
     }
   }
 
+  /// Arm the receiver-side expectation (v0.6.52): the 接收 tap
+  /// covers the file that is about to arrive, not the rest of
+  /// the session. The sender sends data immediately after a
+  /// true answer, so 60 s — the same budget as the sender's own
+  /// answer wait — only ever fires when the sender died or got
+  /// stuck; until now the expectation (and the offered size the
+  /// received-file card shows) stayed armed forever, and a much
+  /// later fileData would still be saved under the stale tap.
+  void _armFileExpectation(int size) {
+    _expectTimer?.cancel();
+    _expectFile = true;
+    _pendingFileSize = size;
+    _expectTimer = Timer(const Duration(seconds: 60), () {
+      _expectTimer = null;
+      if (!_expectFile) return;
+      _expectFile = false;
+      _pendingFileSize = 0;
+      _snack('对方的文件没发过来，这次接收已取消。');
+    });
+  }
+
+  @override
+  void dispose() {
+    // Both session-page states end their dispose() with
+    // super.dispose(), and this mixin sits between them and
+    // State in the linearization, so this always runs.
+    _expectTimer?.cancel();
+    super.dispose();
+  }
+
   Future<void> _onFileData(Map<String, dynamic> msg) async {
     if (!_expectFile) return;
     _expectFile = false;
+    _expectTimer?.cancel();
+    _expectTimer = null;
+    final expectedSize = _pendingFileSize;
+    _pendingFileSize = 0;
     final name = sanitizeFileName((msg['name'] as String?) ?? 'file');
     final data = (msg['data'] as String?) ?? '';
     final path = await NativeBridge.saveReceivedFile(name, data);
@@ -459,7 +493,7 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
     if (path != null) {
       setState(() {
         _receivedFileName = name;
-        _receivedFileSize = _pendingFileSize;
+        _receivedFileSize = expectedSize;
         _receivedFilePath = path;
       });
     } else {
