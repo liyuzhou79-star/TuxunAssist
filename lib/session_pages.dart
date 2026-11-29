@@ -2020,6 +2020,7 @@ class _ScannerPageState extends State<ScannerPage> {
             final raw = barcode.rawValue;
             if (raw != null && raw.isNotEmpty) {
               _done = true;
+              HapticFeedback.lightImpact();
               Navigator.of(context).pop(raw);
               return;
             }
