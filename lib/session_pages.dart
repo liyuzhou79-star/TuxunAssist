@@ -1702,7 +1702,11 @@ class _HostSessionPageState extends State<HostSessionPage>
       if (msg['t'] == 'pong') return;
       if (msg['t'] == 'stats') {
         final f = (msg['fps'] as num?)?.toDouble();
-        if (f != null && f > 0) _peerFps = f;
+        if (f != null && f > 0 && mounted) {
+          // Same value that lands in the session record; the host
+          // page also shows it live (v0.6.1).
+          setState(() => _peerFps = f);
+        }
         return;
       }
       if (msg['t'] == 'bye') {
@@ -1895,6 +1899,14 @@ class _HostSessionPageState extends State<HostSessionPage>
                   const SizedBox(height: 4),
                   _SessionElapsed(
                       style: Theme.of(context).textTheme.bodySmall),
+                  if (_peerFps != null && _peerFps! > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        '对方画面${formatFps(_peerFps!)}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
