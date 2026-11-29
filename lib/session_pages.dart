@@ -584,9 +584,13 @@ class _HostPageState extends State<HostPage> {
           return;
         }
         await crypto.derive(peerPublic);
+        // Tell the controller whether taps can work at all (v0.5.0):
+        // read fresh at accept time, rides along with the accept.
+        final a11yNow = await NativeBridge.accessibilityEnabled();
         channel.sendJson(<String, dynamic>{
           't': 'accept',
           'pub': b64(crypto.publicKey),
+          'a11y': a11yNow,
         });
         final secure = SecureChannel(channel, crypto);
         if (!mounted) return;
@@ -1170,6 +1174,9 @@ class _JoinPageState extends State<JoinPage> {
         throw Exception(' unexpected reply');
       }
       await crypto.derive(unb64(msg['pub'] as String));
+      // Hosts older than v0.5.0 do not send this; absence means
+      // "unknown", which shows no hint.
+      final hostA11y = msg['a11y'] != false;
       // Connected: remember this device locally (address only, the
       // pairing code is never stored and a fresh one is always needed).
       await RecentDevices.record(
@@ -1187,6 +1194,7 @@ class _JoinPageState extends State<JoinPage> {
             hostAddress: host,
             fingerprint: crypto.fingerprint,
             usingRust: crypto.usingRust,
+            hostA11y: hostA11y,
           ),
         ),
       );
@@ -1859,6 +1867,7 @@ class ControllerSessionPage extends StatefulWidget {
     required this.hostAddress,
     required this.fingerprint,
     required this.usingRust,
+    this.hostA11y = true,
   });
 
   final SecureChannel secure;
@@ -1866,6 +1875,11 @@ class ControllerSessionPage extends StatefulWidget {
   final String hostAddress;
   final String fingerprint;
   final bool usingRust;
+
+  /// Whether the host had accessibility on at accept time (v0.5.0).
+  /// False shows a "view-only" hint; it never blocks input, because
+  /// the host may enable it mid-session.
+  final bool hostA11y;
 
   @override
   State<ControllerSessionPage> createState() => _ControllerSessionPageState();
@@ -2190,6 +2204,22 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
               ],
             ),
           ),
+          if (!widget.hostA11y && !_peerGone)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Row(
+                children: [
+                  Icon(Icons.touch_app_outlined,
+                      size: 16,
+                      color: Theme.of(context).colorScheme.error),
+                  const SizedBox(width: 6),
+                  const Expanded(
+                    child:
+                        Text('对方还没开无障碍：能看画面，点按和按键不会生效。'),
+                  ),
+                ],
+              ),
+            ),
           Expanded(
             child: Center(
               child: _image == null
