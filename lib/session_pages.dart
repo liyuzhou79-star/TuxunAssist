@@ -739,6 +739,29 @@ class _HostPageState extends State<HostPage> {
     if (mounted) setState(() => _history = <SessionRecord>[]);
   }
 
+  /// Delete one history record, with undo (v0.6.5) — same pattern
+  /// as recent-device single delete.
+  Future<void> _removeHistoryRecord(SessionRecord r) async {
+    final before = List<SessionRecord>.of(_history);
+    await SessionHistory.remove(r);
+    final now = await SessionHistory.load();
+    if (!mounted) return;
+    setState(() => _history = now);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('已删除一条协助记录。'),
+        action: SnackBarAction(
+          label: '撤销',
+          onPressed: () async {
+            await SessionHistory.saveAll(before);
+            final restored = await SessionHistory.load();
+            if (mounted) setState(() => _history = restored);
+          },
+        ),
+      ),
+    );
+  }
+
   /// Share the local session history as plain text (v0.4.9). Names,
   /// dates and durations only — no addresses, no codes.
   Future<void> _shareHistory() async {
@@ -1069,16 +1092,57 @@ class _HostPageState extends State<HostPage> {
                   const SizedBox(height: 4),
                   if (_history.isEmpty)
                     const Text('还没有协助记录。')
-                  else
+                  else ...[
+                    Text('左滑可删单条。',
+                        style: Theme.of(context).textTheme.bodySmall),
+                    const SizedBox(height: 4),
                     for (final r in _history)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.person_outline),
-                        title: Text(r.peerName),
-                        subtitle: Text(
-                            '${formatSessionTime(r.startedUnix)} · ${formatDuration(r.durationSeconds)}'
-                            '${r.fps != null && r.fps! > 0 ? ' · ${formatFps(r.fps!)}' : ''}'),
+                      Dismissible(
+                        key: ValueKey<String>(
+                            'hist-${r.startedUnix}-${r.peerName}-${r.durationSeconds}'),
+                        direction: DismissDirection.endToStart,
+                        background: Container(
+                          alignment: Alignment.centerRight,
+                          padding: const EdgeInsets.only(right: 16),
+                          color:
+                              Theme.of(context).colorScheme.errorContainer,
+                          child: Icon(
+                            Icons.delete_outline,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onErrorContainer,
+                          ),
+                        ),
+                        confirmDismiss: (_) => showM3Dialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('删除这条协助记录？'),
+                            content: const Text('只删这台手机上的这条记录。'),
+                            actions: [
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.of(ctx).pop(false),
+                                child: const Text('取消'),
+                              ),
+                              FilledButton(
+                                onPressed: () =>
+                                    Navigator.of(ctx).pop(true),
+                                child: const Text('删除'),
+                              ),
+                            ],
+                          ),
+                        ),
+                        onDismissed: (_) => _removeHistoryRecord(r),
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.person_outline),
+                          title: Text(r.peerName),
+                          subtitle: Text(
+                              '${formatSessionTime(r.startedUnix)} · ${formatDuration(r.durationSeconds)}'
+                              '${r.fps != null && r.fps! > 0 ? ' · ${formatFps(r.fps!)}' : ''}'),
+                        ),
                       ),
+                  ],
                 ],
               ),
             ),

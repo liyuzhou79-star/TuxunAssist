@@ -41,6 +41,32 @@ void main() {
     });
   });
 
+  group('SessionHistory.without', () {
+    SessionRecord rec(String peer, int at, int dur, [double? fps]) =>
+        SessionRecord(
+            peerName: peer, startedUnix: at, durationSeconds: dur, fps: fps);
+
+    test('removes only the full-field match, keeps order', () {
+      final list = <SessionRecord>[
+        rec('甲', 30, 60, 2.5),
+        rec('乙', 20, 60),
+        rec('甲', 10, 30),
+      ];
+      final back = SessionHistory.without(list, rec('甲', 30, 60, 2.5));
+      expect(back.map((r) => r.startedUnix), [20, 10]);
+      // Same peer and time but different duration must survive.
+      final back2 = SessionHistory.without(list, rec('甲', 30, 61, 2.5));
+      expect(back2.length, 3);
+      // A record that is not there changes nothing.
+      expect(SessionHistory.without(list, rec('丙', 1, 1)).length, 3);
+    });
+
+    test('identical duplicates: only the first is dropped', () {
+      final list = <SessionRecord>[rec('甲', 30, 60), rec('甲', 30, 60)];
+      expect(SessionHistory.without(list, rec('甲', 30, 60)).length, 1);
+    });
+  });
+
   group('history parse/encode', () {
     test('recent devices roundtrip', () {
       final list = <RecentDevice>[

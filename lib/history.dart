@@ -216,6 +216,39 @@ class SessionHistory {
     await prefs.setString(_key, encode(prepend(list, record)));
   }
 
+  /// The list without the first record matching [record] on every
+  /// field (v0.6.5). Records carry no id; the full-field match is
+  /// the identity, and identical duplicates are interchangeable.
+  static List<SessionRecord> without(
+      List<SessionRecord> list, SessionRecord record) {
+    final out = <SessionRecord>[];
+    var dropped = false;
+    for (final r in list) {
+      if (!dropped &&
+          r.peerName == record.peerName &&
+          r.startedUnix == record.startedUnix &&
+          r.durationSeconds == record.durationSeconds &&
+          r.fps == record.fps) {
+        dropped = true;
+        continue;
+      }
+      out.add(r);
+    }
+    return out;
+  }
+
+  static Future<void> remove(SessionRecord record) async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = parse(prefs.getString(_key));
+    await prefs.setString(_key, encode(without(list, record)));
+  }
+
+  /// Replace the whole list (undo restore, v0.6.5).
+  static Future<void> saveAll(List<SessionRecord> list) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_key, encode(list.take(maxEntries).toList()));
+  }
+
   static Future<void> clear() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_key);
