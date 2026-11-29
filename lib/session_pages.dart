@@ -717,6 +717,11 @@ class _HostPageState extends State<HostPage> {
     }
   }
 
+  /// This page's card shows only sessions where this phone was
+  /// assisted (v0.6.7); guest records live on the JoinPage card.
+  List<SessionRecord> get _hostHistory =>
+      _history.where((r) => !r.isGuest).toList();
+
   /// Session records are written by HostSessionPage itself (v0.4.4,
   /// it also holds the reported frame rate); this page only reads
   /// them back for display. Records stay on this device only.
@@ -775,7 +780,7 @@ class _HostPageState extends State<HostPage> {
   /// dates and durations only — no addresses, no codes.
   Future<void> _shareHistory() async {
     final lines = <String>['TuxunAssist 协助记录'];
-    for (final r in _history) {
+    for (final r in _hostHistory) {
       var line =
           '${r.peerName} · ${formatSessionTime(r.startedUnix)} · ${formatDuration(r.durationSeconds)}';
       if (r.fps != null && r.fps! > 0) line += ' · ${formatFps(r.fps!)}';
@@ -1086,14 +1091,14 @@ class _HostPageState extends State<HostPage> {
                       Text('协助记录',
                           style: Theme.of(context).textTheme.titleMedium),
                       const Spacer(),
-                      if (_history.isNotEmpty)
+                      if (_hostHistory.isNotEmpty)
                         IconButton(
                           onPressed: _shareHistory,
                           icon: const Icon(Icons.share_outlined),
                           tooltip: '分享记录',
                           visualDensity: VisualDensity.compact,
                         ),
-                      if (_history.isNotEmpty)
+                      if (_hostHistory.isNotEmpty)
                         TextButton(
                           onPressed: _clearHistory,
                           child: const Text('清除'),
@@ -1101,13 +1106,13 @@ class _HostPageState extends State<HostPage> {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  if (_history.isEmpty)
+                  if (_hostHistory.isEmpty)
                     const Text('还没有协助记录。')
                   else ...[
                     Text('左滑可删单条。',
                         style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 4),
-                    for (final r in _history)
+                    for (final r in _hostHistory)
                       Dismissible(
                         key: ValueKey<String>(
                             'hist-${r.startedUnix}-${r.peerName}-${r.durationSeconds}'),
@@ -1184,6 +1189,38 @@ class _JoinPageState extends State<JoinPage> {
   bool _connecting = false;
   List<RecentDevice> _recents = <RecentDevice>[];
   String? _pickedName;
+  List<SessionRecord> _guestHistory = <SessionRecord>[];
+
+  /// Guest-side records only (v0.6.7): sessions where this phone
+  /// assisted someone. Host records live on the HostPage card.
+  Future<void> _reloadGuestHistory() async {
+    final h = await SessionHistory.load();
+    if (mounted) {
+      setState(() => _guestHistory = h.where((r) => r.isGuest).toList());
+    }
+  }
+
+  /// Delete one guest record, with undo (v0.6.7) — same spec as
+  /// the host-side single delete (v0.6.5). The undo snapshot is
+  /// the full stored list, not just the guest slice.
+  Future<void> _removeGuestRecord(SessionRecord r) async {
+    final before = await SessionHistory.load();
+    await SessionHistory.remove(r);
+    await _reloadGuestHistory();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('已删除一条协助记录。'),
+        action: SnackBarAction(
+          label: '撤销',
+          onPressed: () async {
+            await SessionHistory.saveAll(before);
+            await _reloadGuestHistory();
+          },
+        ),
+      ),
+    );
+  }
 
   String get _discoveryText {
     if (_nsd['discoveryState'] == 'failed') {
@@ -1203,6 +1240,7 @@ class _JoinPageState extends State<JoinPage> {
     RecentDevices.load().then((r) {
       if (mounted) setState(() => _recents = r);
     });
+    _reloadGuestHistory();
     // Manually editing the address clears the remembered device name;
     // the tap handlers below set the name after setting the text.
     _ipInput.addListener(() => _pickedName = null);
@@ -1375,9 +1413,13 @@ class _JoinPageState extends State<JoinPage> {
             fingerprint: crypto.fingerprint,
             usingRust: crypto.usingRust,
             hostA11y: hostA11y,
+            hostName: _pickedName ?? '对方设备',
           ),
         ),
       );
+      // The session page wrote a guest record on the way out
+      // (v0.6.7); pick it up for the card below.
+      await _reloadGuestHistory();
     } catch (e) {
       await channel?.destroy();
       if (mounted) {
@@ -1668,6 +1710,79 @@ class _JoinPageState extends State<JoinPage> {
               ),
             ),
           ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.history),
+                      const SizedBox(width: 8),
+                      Text('协助记录',
+                          style: Theme.of(context).textTheme.titleMedium),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  if (_guestHistory.isEmpty)
+                    const Text('还没有协助记录。')
+                  else ...[
+                    Text('左滑可删单条。',
+                        style: Theme.of(context).textTheme.bodySmall),
+                    const SizedBox(height: 4),
+                    for (final r in _guestHistory)
+                      Dismissible(
+                        key: ValueKey<String>(
+                            'ghist-${r.startedUnix}-${r.peerName}-${r.durationSeconds}'),
+                        direction: DismissDirection.endToStart,
+                        background: Container(
+                          alignment: Alignment.centerRight,
+                          padding: const EdgeInsets.only(right: 16),
+                          color:
+                              Theme.of(context).colorScheme.errorContainer,
+                          child: Icon(
+                            Icons.delete_outline,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onErrorContainer,
+                          ),
+                        ),
+                        confirmDismiss: (_) => showM3Dialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('删除这条协助记录？'),
+                            content: const Text('只删这台手机上的这条记录。'),
+                            actions: [
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.of(ctx).pop(false),
+                                child: const Text('取消'),
+                              ),
+                              FilledButton(
+                                onPressed: () =>
+                                    Navigator.of(ctx).pop(true),
+                                child: const Text('删除'),
+                              ),
+                            ],
+                          ),
+                        ),
+                        onDismissed: (_) => _removeGuestRecord(r),
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.person_outline),
+                          title: Text(r.peerName),
+                          subtitle: Text(
+                              '${formatSessionTime(r.startedUnix)} · ${formatDuration(r.durationSeconds)}'
+                              '${r.fps != null && r.fps! > 0 ? ' · ${formatFps(r.fps!)}' : ''}'),
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -1794,6 +1909,7 @@ class _HostSessionPageState extends State<HostSessionPage>
       startedUnix: _startedAt.millisecondsSinceEpoch ~/ 1000,
       durationSeconds: DateTime.now().difference(_startedAt).inSeconds,
       fps: _peerFps,
+      role: 'host',
     ));
   }
 
@@ -2155,6 +2271,7 @@ class ControllerSessionPage extends StatefulWidget {
     required this.fingerprint,
     required this.usingRust,
     this.hostA11y = true,
+    this.hostName = '对方设备',
   });
 
   final SecureChannel secure;
@@ -2162,6 +2279,11 @@ class ControllerSessionPage extends StatefulWidget {
   final String hostAddress;
   final String fingerprint;
   final bool usingRust;
+
+  /// Display name of the assisted device, as picked or remembered
+  /// on the join page (v0.6.7); only used for the local guest-side
+  /// session record.
+  final String hostName;
 
   /// Whether the host had accessibility on at accept time (v0.5.0).
   /// False shows a "view-only" hint; it never blocks input, because
@@ -2194,6 +2316,25 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
   int _totalFrames = 0;
   DateTime? _firstFrameAt;
   String? _receivedText;
+  final DateTime _startedAt = DateTime.now();
+  bool _recorded = false;
+
+  /// Write this session into the local history exactly once, as a
+  /// guest record (v0.6.7, mirroring the host side in v0.4.4: the
+  /// session page holds the peer name, start time and the received
+  /// frame rate, so it records; the join page only displays).
+  /// Reconnects keep the original start time.
+  Future<void> _recordHistory() async {
+    if (_recorded) return;
+    _recorded = true;
+    await SessionHistory.add(SessionRecord(
+      peerName: widget.hostName,
+      startedUnix: _startedAt.millisecondsSinceEpoch ~/ 1000,
+      durationSeconds: DateTime.now().difference(_startedAt).inSeconds,
+      fps: _sessionAvgFps(),
+      role: 'guest',
+    ));
+  }
 
   /// Session average frame rate for the stats message (v0.4.4), or
   /// null when there is nothing meaningful to report.
@@ -2370,6 +2511,11 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
       secure.sendJson(<String, dynamic>{'t': 'bye'});
       secure.frames.destroy();
     }
+    // Leaving the page by any route records the session once
+    // (v0.6.7); _disconnect already awaited it, the guard makes
+    // this a no-op then. Unawaited here: dispose cannot await, and
+    // the write still lands because the app process stays alive.
+    _recordHistory();
     super.dispose();
   }
 
@@ -2382,6 +2528,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
     } catch (_) {
       // ignore
     }
+    await _recordHistory();
     await secure.frames.destroy();
     if (mounted) Navigator.of(context).pop();
   }

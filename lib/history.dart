@@ -3,8 +3,9 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Local-only pairing history (v0.4.1): devices this phone has helped
-/// before, and sessions this phone has hosted. Nothing here ever leaves
-/// the device; only addresses and names are kept, never pairing codes.
+/// before, and past sessions on both sides (v0.6.7: records carry a
+/// role). Nothing here ever leaves the device; only addresses and
+/// names are kept, never pairing codes.
 
 class RecentDevice {
   const RecentDevice({
@@ -150,6 +151,7 @@ class SessionRecord {
     required this.startedUnix,
     required this.durationSeconds,
     this.fps,
+    this.role = 'host',
   });
 
   final String peerName;
@@ -160,11 +162,20 @@ class SessionRecord {
   /// Null for older records and for sessions with no usable stats.
   final double? fps;
 
+  /// Which side of the session this phone was on (v0.6.7): 'host'
+  /// (this phone was assisted) or 'guest' (this phone assisted the
+  /// peer). Records written before v0.6.7 have no field and parse
+  /// as 'host' — they were all written by the host side.
+  final String role;
+
+  bool get isGuest => role == 'guest';
+
   Map<String, dynamic> toJson() => <String, dynamic>{
         'peer': peerName,
         'at': startedUnix,
         'dur': durationSeconds,
         if (fps != null) 'fps': fps,
+        'role': role,
       };
 
   static SessionRecord? fromJson(Object? raw) {
@@ -174,6 +185,7 @@ class SessionRecord {
       startedUnix: (raw['at'] as num?)?.toInt() ?? 0,
       durationSeconds: (raw['dur'] as num?)?.toInt() ?? 0,
       fps: (raw['fps'] as num?)?.toDouble(),
+      role: raw['role'] == 'guest' ? 'guest' : 'host',
     );
   }
 }
@@ -228,7 +240,8 @@ class SessionHistory {
           r.peerName == record.peerName &&
           r.startedUnix == record.startedUnix &&
           r.durationSeconds == record.durationSeconds &&
-          r.fps == record.fps) {
+          r.fps == record.fps &&
+          r.role == record.role) {
         dropped = true;
         continue;
       }

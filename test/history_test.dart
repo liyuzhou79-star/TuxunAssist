@@ -65,6 +65,18 @@ void main() {
       final list = <SessionRecord>[rec('甲', 30, 60), rec('甲', 30, 60)];
       expect(SessionHistory.without(list, rec('甲', 30, 60)).length, 1);
     });
+
+    test('role is part of the match: guest delete keeps the host twin', () {
+      SessionRecord grec(String peer, int at, int dur) => SessionRecord(
+          peerName: peer, startedUnix: at, durationSeconds: dur, role: 'guest');
+      final list = <SessionRecord>[rec('甲', 30, 60), grec('甲', 30, 60)];
+      final back = SessionHistory.without(list, grec('甲', 30, 60));
+      expect(back.length, 1);
+      expect(back.first.isGuest, isFalse);
+      final back2 = SessionHistory.without(list, rec('甲', 30, 60));
+      expect(back2.length, 1);
+      expect(back2.first.isGuest, isTrue);
+    });
   });
 
   group('history parse/encode', () {
@@ -103,6 +115,30 @@ void main() {
       final legacy = SessionHistory.parse('[{"peer":"x","at":1,"dur":2}]');
       expect(legacy.first.fps, isNull);
       expect(formatFps(2.75), '约 2.8 帧/秒');
+    });
+
+    test('session record role roundtrips, legacy records parse as host', () {
+      final back = SessionHistory.parse(SessionHistory.encode(
+        <SessionRecord>[
+          const SessionRecord(
+              peerName: '被协助方',
+              startedUnix: 7,
+              durationSeconds: 30,
+              role: 'guest'),
+          const SessionRecord(
+              peerName: '协助方', startedUnix: 6, durationSeconds: 20),
+        ],
+      ));
+      expect(back.first.role, 'guest');
+      expect(back.first.isGuest, isTrue);
+      expect(back.last.role, 'host');
+      expect(back.last.isGuest, isFalse);
+      final legacy = SessionHistory.parse('[{"peer":"x","at":1,"dur":2}]');
+      expect(legacy.first.role, 'host');
+      // Unknown role values fall back to host, never guest.
+      final weird =
+          SessionHistory.parse('[{"peer":"x","at":1,"dur":2,"role":"?"}]');
+      expect(weird.first.role, 'host');
     });
 
     test('recent device alias roundtrips and drives displayName', () {
