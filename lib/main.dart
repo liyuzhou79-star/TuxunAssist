@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'app_settings.dart';
 import 'countdown_ring.dart';
 import 'history.dart';
+import 'lan_session.dart';
 import 'native_bridge.dart';
 import 'security_core.dart';
 import 'session_pages.dart';
@@ -14,7 +15,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.52';
+const String kAppVersion = '0.6.53';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -94,7 +95,7 @@ ThemeData buildAppTheme() {
 class AppState {
   static bool warningAcknowledged = false;
   static PairingCode? lastPairing;
-  static AttemptLimiter? lastLimiter;
+  static HostPairing? lastHostPairing;
 }
 
 class TuxunAssistApp extends StatelessWidget {
@@ -584,7 +585,7 @@ class _PairingPageState extends State<PairingPage> {
   void _generate() {
     final pairing = SecurityCore.instance.generatePairing();
     AppState.lastPairing = pairing;
-    AppState.lastLimiter = AttemptLimiter(pairing.code);
+    AppState.lastHostPairing = HostPairing(pairing.code, pairing.expiresAtUnix);
     _fingerprint = SecurityCore.instance.testKeyFingerprint();
     _verifyMessage = '';
     _codeExpired = false;
@@ -608,14 +609,20 @@ class _PairingPageState extends State<PairingPage> {
   }
 
   void _verify() {
-    final limiter = AppState.lastLimiter;
-    if (limiter == null) return;
-    final result = limiter.verify(_input.text.trim());
+    final pairing = AppState.lastHostPairing;
+    if (pairing == null) return;
+    // The demo page verifies with the real HostPairing rules
+    // (v0.6.53) — the spike-era AttemptLimiter mirror had no
+    // expiry branch, so an expired code still answered 正确
+    // here while the real flow rejects it as expired.
+    final nowUnix = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final result = pairing.verify(_input.text.trim(), nowUnix);
     setState(() {
       _verifyMessage = switch (result) {
         'ok' => '配对码正确。',
-        'wrong' => '配对码不对，还可尝试 ${5 - limiter.attempts} 次。',
+        'wrong' => '配对码不对，还可尝试 ${5 - pairing.attempts} 次。',
         'locked' => '错误次数太多，这个配对码已锁定，请重新生成。',
+        'expired' => '配对码已失效，请重新生成。',
         'used' => '这个码已用过，请重新生成。',
         _ => result,
       };

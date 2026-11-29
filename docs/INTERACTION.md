@@ -1865,6 +1865,32 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
 
 ---
 
+## 演示页校验与真实配对规则对齐设计（v0.6.53，先审计后实现）
+
+- **审计**：本机配对演示页的校验走 AttemptLimiter
+  （security_core.dart，验证版时期的简化镜像）：只有
+  ok / wrong / locked / used 四个结果，**没有过期分支**。
+  真实链路的 HostPairing.verify（lan_session.dart，与
+  Rust 核心 PairingSession 同语义）是 locked → expired
+  → used → ok → 计错的顺序，码过了 5 分钟返回 expired。
+  结果：演示页的码过期后，输入正确码仍答「配对码正
+  确。」——与同页同时展示的过期态矛盾，也与真实流程
+  矛盾。演示页是给用户练手的面，规则与真链路不一致
+  会教错。AttemptLimiter 全仓只有演示页一处使用。
+- **修法**：演示页改用 HostPairing 本尊（与真实链路
+  同一实现，杜绝镜像漂移——同 v0.6.19「一个实现供两
+  边用」的先例），删除 AttemptLimiter。_generate 以
+  pairing 的 code + expiresAtUnix 构造 HostPairing；
+  _verify 传当前 unix 秒数；消息 switch 补 'expired'
+  分支，文案用全 App 统一句「配对码已失效，请重新生
+  成。」（v0.6.23）。HostPairing 的过期路径已有单测
+  （session_test「expired code is rejected」），演示页
+  接上本尊即继承这份覆盖，不再单独维护镜像测试。
+- **交互与动画**：无变化。演示页布局、倒计时、过期
+  呈现都不动，只是过期后校验口径与真实流程一致。
+
+---
+
 ## 落地对照（每版交付时更新）
 
 - v0.2.0：全局 Zoom 转场主题、紫色种子 + 大圆角主题、主页设计卡（图标标题行/双主卡/
@@ -1905,6 +1931,15 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
   失败自动退回无障碍；权限页新增 Shizuku 卡（未授权时有请求授权按钮），
   设置页 Shizuku 行显示真实状态。采集仍走 MediaProjection 不变。
   顺带补回 requestNearbyPermissions 的调用点（v0.3.0 合并时漏掉）。
+
+- v0.6.53：演示页校验与真实配对规则对齐落地——对照
+  「演示页校验与真实配对规则对齐设计」一节：本机配对
+  演示页改用 HostPairing 本尊（_generate 以 code +
+  expiresAtUnix 构造、_verify 传当前秒数），消息 switch
+  补 'expired' 分支用统一句「配对码已失效，请重新生
+  成。」；删除再无引用的 AttemptLimiter（验证版时期的
+  简化镜像，无过期分支）。HostPairing 过期路径已有单
+  测覆盖，演示页接本尊即继承。单测 52 全绿。
 
 - v0.6.52：接收侧文件期望过期落地——对照「接收侧文件
   期望过期设计」一节：mixin 加 _expectTimer，点「接收」

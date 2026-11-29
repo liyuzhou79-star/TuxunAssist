@@ -16,32 +16,6 @@ class PairingCode {
       expiresAtUnix - DateTime.now().millisecondsSinceEpoch ~/ 1000;
 }
 
-/// Attempt limiter with the same semantics as the Rust core:
-/// lock after 5 wrong tries, a code can succeed exactly once.
-class AttemptLimiter {
-  AttemptLimiter(this._expected);
-  final String _expected;
-  int attempts = 0;
-  bool locked = false;
-  bool used = false;
-
-  /// Returns one of: ok, wrong, locked, used.
-  String verify(String input) {
-    if (locked) return 'locked';
-    if (used) return 'used';
-    if (input == _expected) {
-      used = true;
-      return 'ok';
-    }
-    attempts += 1;
-    if (attempts >= 5) {
-      locked = true;
-      return 'locked';
-    }
-    return 'wrong';
-  }
-}
-
 /// Security core facade. Prefers the Rust native library
 /// (libtuxunassist_core.so) through dart:ffi; falls back to a Dart
 /// implementation behind the same interface if the .so is unavailable.
