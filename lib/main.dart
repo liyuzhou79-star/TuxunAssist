@@ -13,7 +13,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.6';
+const String kAppVersion = '0.6.11';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -756,6 +756,19 @@ class _PermissionsPageState extends State<PermissionsPage>
     }
   }
 
+  /// Opens the Shizuku app so the user can start it there
+  /// (v0.6.11). Coming back re-reads every status via the
+  /// lifecycle refresh, so nothing else is needed on success.
+  Future<void> _openShizuku() async {
+    final ok = await NativeBridge.openShizukuApp();
+    if (!mounted) return;
+    if (!ok) {
+      setState(() {
+        _message = '没能打开 Shizuku，可能没有安装。';
+      });
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Coming back from a system settings page: re-read every status.
@@ -1032,6 +1045,20 @@ class _PermissionsPageState extends State<PermissionsPage>
                           ),
                         ),
                 ),
+                if (shizukuShowOpenApp(_shizuku))
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          onPressed: _openShizuku,
+                          child: const Text('打开 Shizuku'),
+                        ),
+                      ],
+                    ),
+                  ),
                 const SizedBox(height: 8),
               ],
             ),

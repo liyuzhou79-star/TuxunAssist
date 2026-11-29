@@ -36,6 +36,20 @@ void main() {
     });
   });
 
+  group('shizukuShowOpenApp', () {
+    test('shown only when Shizuku is not running or not installed', () {
+      expect(shizukuShowOpenApp('notRunning'), isTrue);
+      expect(shizukuShowOpenApp('notInstalled'), isTrue);
+    });
+
+    test('hidden when a better action already exists', () {
+      // notAuthorized already offers 请求授权 on the same card.
+      expect(shizukuShowOpenApp('notAuthorized'), isFalse);
+      expect(shizukuShowOpenApp('authorized'), isFalse);
+      expect(shizukuShowOpenApp('unavailable'), isFalse);
+    });
+  });
+
   group('shizukuStatusLabel', () {
     test('four states have distinct labels', () {
       final labels = <String>{

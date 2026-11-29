@@ -338,6 +338,7 @@ class MainActivity : FlutterActivity() {
                     "requestShizukuPermission" -> {
                         result.success(shizukuRequestPermission())
                     }
+                    "openShizukuApp" -> result.success(openShizukuApp())
                     // Injection tiers (v0.6.4): Root > Shizuku >
                     // accessibility, each falling back to the next.
                     // Runs on rootExecutor because a root attempt can
@@ -698,6 +699,23 @@ class MainActivity : FlutterActivity() {
     private fun shizukuInstalled(): Boolean {
         return try {
             packageManager.getPackageInfo("moe.shizuku.privileged.api", 0)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Opens the Shizuku app's main screen (v0.6.11) so the user
+     *  can start the service themselves. False when there is no
+     *  launchable entry (not installed / no launcher activity);
+     *  the UI says so honestly instead of pretending it opened. */
+    private fun openShizukuApp(): Boolean {
+        return try {
+            val intent = packageManager
+                .getLaunchIntentForPackage("moe.shizuku.privileged.api")
+                ?: return false
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
             true
         } catch (e: Exception) {
             false

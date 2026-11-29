@@ -290,6 +290,11 @@ class NativeBridge {
   static Future<bool> startShizukuViaRoot() =>
       _boolMethod('startShizukuViaRoot');
 
+  /// Opens the Shizuku app itself (v0.6.11) so the user can start
+  /// its service there. False when it cannot be launched (not
+  /// installed / no launcher entry).
+  static Future<bool> openShizukuApp() => _boolMethod('openShizukuApp');
+
   /// Save a received in-session file (base64) into the app-specific
   /// received/ folder (v0.4.8). Returns the saved path, or null.
   static Future<String?> saveReceivedFile(String name, String data) async {
@@ -466,6 +471,14 @@ String? shizukuRequestHint(String code) {
       return null;
   }
 }
+
+/// Whether the permissions Shizuku card shows the 打开 Shizuku
+/// action (v0.6.11): only while Shizuku cannot be used yet and
+/// opening its app is the user's next step. When the status is
+/// notAuthorized the card already offers 请求授权 instead, and
+/// authorized needs nothing.
+bool shizukuShowOpenApp(String status) =>
+    status == 'notRunning' || status == 'notInstalled';
 
 /// Short Chinese label for a Shizuku status code.
 String shizukuStatusLabel(String code) {
