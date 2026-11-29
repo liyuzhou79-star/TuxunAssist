@@ -110,6 +110,22 @@ class RecentDevices {
     );
   }
 
+  /// The list without the entry for [host] (v0.6.2).
+  static List<RecentDevice> without(List<RecentDevice> list, String host) =>
+      list.where((d) => d.host != host).toList();
+
+  static Future<void> remove(String host) async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = parse(prefs.getString(_key));
+    await prefs.setString(_key, encode(without(list, host)));
+  }
+
+  /// Replace the whole list (undo restore, v0.6.2).
+  static Future<void> saveAll(List<RecentDevice> list) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_key, encode(list.take(maxEntries).toList()));
+  }
+
   /// Set (or clear, with an empty string) a device's local alias.
   static Future<void> setAlias(String host, String alias) async {
     final prefs = await SharedPreferences.getInstance();

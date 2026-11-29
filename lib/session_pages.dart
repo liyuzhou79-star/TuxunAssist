@@ -1189,6 +1189,28 @@ class _JoinPageState extends State<JoinPage> {
     if (mounted) setState(() => _recents = <RecentDevice>[]);
   }
 
+  /// Swipe-delete one recent device, with undo (v0.6.2).
+  Future<void> _removeRecent(RecentDevice d) async {
+    final before = List<RecentDevice>.of(_recents);
+    await RecentDevices.remove(d.host);
+    final now = await RecentDevices.load();
+    if (!mounted) return;
+    setState(() => _recents = now);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('已删除「${d.displayName}」。'),
+        action: SnackBarAction(
+          label: '撤销',
+          onPressed: () async {
+            await RecentDevices.saveAll(before);
+            final restored = await RecentDevices.load();
+            if (mounted) setState(() => _recents = restored);
+          },
+        ),
+      ),
+    );
+  }
+
   /// Long-press a recent device to give it a local nickname (v0.4.9).
   Future<void> _renameRecent(RecentDevice d) async {
     final alias = await showM3Dialog<String>(
@@ -1373,24 +1395,60 @@ class _JoinPageState extends State<JoinPage> {
                         ),
                       ],
                     ),
-                    Text('点选填地址，长按改备注名；每次仍要新配对码。',
+                    Text('点选填地址，长按改名，左滑删除；每次仍要新配对码。',
                         style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 4),
                     for (final r in _recents)
-                      ListTile(
-                        leading: const Icon(Icons.phone_android),
-                        title: Text(r.displayName),
-                        subtitle: Text(
-                            '${r.host} · ${formatSessionTime(r.lastConnectedUnix)}'),
-                        trailing: const Icon(Icons.arrow_forward_ios),
-                        onTap: () {
-                          setState(() {
-                            _ipInput.text = r.host;
-                            _pickedName = r.name;
-                            _message = '已选设备，输入配对码即可。';
-                          });
-                        },
-                        onLongPress: () => _renameRecent(r),
+                      Dismissible(
+                        key: ValueKey<String>(r.host),
+                        direction: DismissDirection.endToStart,
+                        background: Container(
+                          alignment: Alignment.centerRight,
+                          padding: const EdgeInsets.only(right: 16),
+                          color:
+                              Theme.of(context).colorScheme.errorContainer,
+                          child: Icon(
+                            Icons.delete_outline,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onErrorContainer,
+                          ),
+                        ),
+                        confirmDismiss: (_) => showM3Dialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('删除这条设备记录？'),
+                            content: Text('只删这台手机上的「${r.displayName}」记录。'),
+                            actions: [
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.of(ctx).pop(false),
+                                child: const Text('取消'),
+                              ),
+                              FilledButton(
+                                onPressed: () =>
+                                    Navigator.of(ctx).pop(true),
+                                child: const Text('删除'),
+                              ),
+                            ],
+                          ),
+                        ),
+                        onDismissed: (_) => _removeRecent(r),
+                        child: ListTile(
+                          leading: const Icon(Icons.phone_android),
+                          title: Text(r.displayName),
+                          subtitle: Text(
+                              '${r.host} · ${formatSessionTime(r.lastConnectedUnix)}'),
+                          trailing: const Icon(Icons.arrow_forward_ios),
+                          onTap: () {
+                            setState(() {
+                              _ipInput.text = r.host;
+                              _pickedName = r.name;
+                              _message = '已选设备，输入配对码即可。';
+                            });
+                          },
+                          onLongPress: () => _renameRecent(r),
+                        ),
                       ),
                   ],
                 ],

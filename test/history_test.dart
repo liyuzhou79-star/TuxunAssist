@@ -26,6 +26,21 @@ void main() {
     });
   });
 
+  group('RecentDevices.without', () {
+    test('removes only the matching host, keeps order and aliases', () {
+      final list = <RecentDevice>[
+        const RecentDevice(
+            name: 'A', host: '1.1.1.1', lastConnectedUnix: 3, alias: '甲'),
+        const RecentDevice(name: 'B', host: '2.2.2.2', lastConnectedUnix: 2),
+        const RecentDevice(name: 'C', host: '3.3.3.3', lastConnectedUnix: 1),
+      ];
+      final back = RecentDevices.without(list, '2.2.2.2');
+      expect(back.map((d) => d.host), ['1.1.1.1', '3.3.3.3']);
+      expect(back.first.alias, '甲');
+      expect(RecentDevices.without(list, '9.9.9.9').length, 3);
+    });
+  });
+
   group('history parse/encode', () {
     test('recent devices roundtrip', () {
       final list = <RecentDevice>[
