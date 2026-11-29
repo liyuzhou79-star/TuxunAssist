@@ -91,6 +91,11 @@ void main() {
         isTrue);
   });
 
+  test('hostRejectStatusText names a vanished requester, else waits', () {
+    expect(hostRejectStatusText(peerGone: true), '对方已取消连接。');
+    expect(hostRejectStatusText(peerGone: false), '把码给对方，等对方连接。');
+  });
+
   test('send after destroy is a silent no-op, never throws', () async {
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((_) {});

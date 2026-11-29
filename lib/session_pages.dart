@@ -510,6 +510,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   JoinRequest? _pending;
   Completer<bool>? _decision;
   bool _sessionActive = false;
+  bool _pendingPeerGone = false;
   SessionCrypto? _resumeCrypto;
   ResumeGuard? _resumeGuard;
   Timer? _ticker;
@@ -720,6 +721,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
         HapticFeedback.mediumImpact();
         final completer = Completer<bool>();
         _decision = completer;
+        _pendingPeerGone = false;
         final accepted = await completer.future;
         if (!accepted) {
           // The reject goes out even when this page is
@@ -728,7 +730,17 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           // of hanging until its own timeout (v0.6.40).
           // FrameChannel.send never throws.
           channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'user'});
-          if (mounted) setState(() => _pending = null);
+          if (mounted) {
+            // The status line follows the cause (v0.6.42):
+            // it used to keep claiming a request was still
+            // waiting even after the request had ended.
+            final peerGone = _pendingPeerGone;
+            _pendingPeerGone = false;
+            setState(() {
+              _pending = null;
+              _status = hostRejectStatusText(peerGone: peerGone);
+            });
+          }
           return;
         }
         if (!mounted) return;
@@ -771,6 +783,23 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
         }
       } catch (_) {
         // One bad socket must never affect the listener or others.
+      }
+    }, onDone: () {
+      // If the socket that just died belonged to the request
+      // still waiting for a decision, that requester is gone
+      // (v0.6.42): settle the decision so the card clears
+      // instead of sitting there — and, since v0.6.40, busy-
+      // refusing every later request. Scoped by channel
+      // identity: accepted sessions and busy-refused sockets
+      // never match the pending request.
+      // The isCompleted guard matters: dispose() also
+      // completes the decision, and completing a completer
+      // twice throws — whichever path settles first wins.
+      if (identical(_pending?.channel, channel) &&
+          _decision != null &&
+          !_decision!.isCompleted) {
+        _pendingPeerGone = true;
+        _decide(false);
       }
     });
   }

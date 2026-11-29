@@ -142,6 +142,15 @@ bool hostBusyForNewRequest({
 }) =>
     hasPending || sessionActive;
 
+/// The host status line after a join request ends without
+/// a session (v0.6.42): a requester who vanished while the
+/// decision was still open is named as a cancellation; a
+/// plain rejection returns to the waiting line.
+String hostRejectStatusText({required bool peerGone}) {
+  if (peerGone) return '对方已取消连接。';
+  return '把码给对方，等对方连接。';
+}
+
 /// Strip any path components from a peer-supplied file name.
 String sanitizeFileName(String name) {
   final base = name.replaceAll('\\', '/').split('/').last.trim();
