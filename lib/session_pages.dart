@@ -491,7 +491,7 @@ class HostPage extends StatefulWidget {
   State<HostPage> createState() => _HostPageState();
 }
 
-class _HostPageState extends State<HostPage> {
+class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   PairingCode? _pairing;
   HostPairing? _hostPairing;
   SessionCrypto? _crypto;
@@ -513,6 +513,7 @@ class _HostPageState extends State<HostPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _setup();
     SessionHistory.load().then((h) {
       if (mounted) setState(() => _history = h);
@@ -833,7 +834,16 @@ class _HostPageState extends State<HostPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Records are written by the session page when a session
+    // ends; if this page sat in the stack meanwhile, pick the
+    // new state up when the app comes back (v0.6.12).
+    if (state == AppLifecycleState.resumed) _reloadHistory();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
     _nsdTimer?.cancel();
     _decision?.complete(false);
@@ -1109,7 +1119,15 @@ class _HostPageState extends State<HostPage> {
                   ),
                   const SizedBox(height: 4),
                   if (_hostHistory.isEmpty)
-                    const Text('还没有协助记录。')
+                    Row(
+                      children: [
+                        Icon(Icons.history_outlined,
+                            size: 18,
+                            color: Theme.of(context).colorScheme.outline),
+                        const SizedBox(width: 8),
+                        const Text('还没有协助记录。'),
+                      ],
+                    )
                   else ...[
                     Text('左滑可删单条。',
                         style: Theme.of(context).textTheme.bodySmall),
@@ -1179,7 +1197,7 @@ class JoinPage extends StatefulWidget {
   State<JoinPage> createState() => _JoinPageState();
 }
 
-class _JoinPageState extends State<JoinPage> {
+class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
   final TextEditingController _ipInput = TextEditingController();
   final TextEditingController _codeInput = TextEditingController();
   final Map<String, Map<String, dynamic>> _devices =
@@ -1192,6 +1210,13 @@ class _JoinPageState extends State<JoinPage> {
   List<RecentDevice> _recents = <RecentDevice>[];
   String? _pickedName;
   List<SessionRecord> _guestHistory = <SessionRecord>[];
+
+  /// Recent devices shown above the form; loaded on entry and
+  /// again when the app comes back to the foreground (v0.6.12).
+  Future<void> _reloadRecents() async {
+    final r = await RecentDevices.load();
+    if (mounted) setState(() => _recents = r);
+  }
 
   /// Guest-side records only (v0.6.7): sessions where this phone
   /// assisted someone. Host records live on the HostPage card.
@@ -1277,9 +1302,8 @@ class _JoinPageState extends State<JoinPage> {
   @override
   void initState() {
     super.initState();
-    RecentDevices.load().then((r) {
-      if (mounted) setState(() => _recents = r);
-    });
+    WidgetsBinding.instance.addObserver(this);
+    _reloadRecents();
     _reloadGuestHistory();
     // Manually editing the address clears the remembered device name;
     // the tap handlers below set the name after setting the text.
@@ -1310,7 +1334,19 @@ class _JoinPageState extends State<JoinPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Same refresh-on-return as the host page (v0.6.12): the
+    // session page writes records on the way out, and an undo on
+    // either history card restores the full stored list.
+    if (state == AppLifecycleState.resumed) {
+      _reloadGuestHistory();
+      _reloadRecents();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _nsdTimer?.cancel();
     _nsdSub?.cancel();
     NativeBridge.stopDiscovery();
@@ -1780,7 +1816,15 @@ class _JoinPageState extends State<JoinPage> {
                   ),
                   const SizedBox(height: 4),
                   if (_guestHistory.isEmpty)
-                    const Text('还没有协助记录。')
+                    Row(
+                      children: [
+                        Icon(Icons.history_outlined,
+                            size: 18,
+                            color: Theme.of(context).colorScheme.outline),
+                        const SizedBox(width: 8),
+                        const Text('还没有协助记录。'),
+                      ],
+                    )
                   else ...[
                     Text('左滑可删单条。',
                         style: Theme.of(context).textTheme.bodySmall),
