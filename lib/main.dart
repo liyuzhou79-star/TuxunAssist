@@ -14,7 +14,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.19';
+const String kAppVersion = '0.6.20';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -759,10 +759,18 @@ class _PairingPageState extends State<PairingPage> {
                   TextField(
                     controller: _input,
                     keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                    ],
                     maxLength: 6,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 20, letterSpacing: 6),
+                    textInputAction: TextInputAction.go,
+                    onSubmitted: (_) => _verify(),
                     decoration: const InputDecoration(
                       border: OutlineInputBorder(),
                       labelText: '6 位配对码',
+                      counterText: '',
                     ),
                   ),
                   const SizedBox(height: 8),
