@@ -231,6 +231,21 @@ class NativeBridge {
     }
   }
 
+  /// Speak text with the system TTS engine (pairing code readout,
+  /// v0.5.6). False only when the platform call itself fails; a
+  /// phone with no TTS engine may still stay silent.
+  static Future<bool> speakText(String text) async {
+    try {
+      return await _channel.invokeMethod<bool>(
+              'speakText', <String, dynamic>{'text': text}) ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   /// Share a received in-session file through the system share
   /// sheet (v0.5.3). The native side only shares files inside the
   /// app-specific received/ folder.

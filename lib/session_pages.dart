@@ -899,6 +899,14 @@ class _HostPageState extends State<HostPage> {
                           icon: const Icon(Icons.format_size),
                           label: const Text('大字'),
                         ),
+                        OutlinedButton.icon(
+                          onPressed: expired || _pairing == null
+                              ? null
+                              : () => speakPairingCode(
+                                  context, _pairing!.code),
+                          icon: const Icon(Icons.volume_up_outlined),
+                          label: const Text('朗读'),
+                        ),
                       ],
                     ),
                   ),

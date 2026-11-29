@@ -25,6 +25,11 @@ class MainActivity : FlutterActivity() {
     private val reqCapture = 1001
     private var pendingResult: MethodChannel.Result? = null
 
+    // Text-to-speech for reading the pairing code aloud (v0.5.6).
+    private var tts: android.speech.tts.TextToSpeech? = null
+    private var ttsReady = false
+    private var pendingSpeak: String? = null
+
     // NSD (mDNS) state for LAN discovery.
     private var nsdManager: NsdManager? = null
     private var registrationListener: NsdManager.RegistrationListener? = null
@@ -34,6 +39,60 @@ class MainActivity : FlutterActivity() {
     companion object {
         const val SERVICE_TYPE = "_tuxunassist._tcp."
         const val SESSION_PORT = 47810
+    }
+
+    /** Speak text with the system TTS engine (pairing code readout,
+     *  v0.5.6). The engine initializes lazily; a request made while
+     *  it warms up is spoken as soon as it is ready. Returns false
+     *  only when the call itself fails. */
+    private fun speakText(text: String): Boolean {
+        return try {
+            if (tts == null) {
+                pendingSpeak = text
+                tts = android.speech.tts.TextToSpeech(this) { status ->
+                    if (status == android.speech.tts.TextToSpeech.SUCCESS) {
+                        ttsReady = true
+                        try {
+                            tts?.language = java.util.Locale.SIMPLIFIED_CHINESE
+                        } catch (e: Exception) {
+                            // keep the engine default language
+                        }
+                        pendingSpeak?.let { doSpeak(it) }
+                        pendingSpeak = null
+                    }
+                }
+            } else if (!ttsReady) {
+                pendingSpeak = text
+            } else {
+                doSpeak(text)
+            }
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun doSpeak(text: String) {
+        try {
+            tts?.speak(
+                text,
+                android.speech.tts.TextToSpeech.QUEUE_FLUSH,
+                null,
+                "tuxunassist-speak"
+            )
+        } catch (e: Exception) {
+            // engine went away; nothing sensible to report per-call
+        }
+    }
+
+    override fun onDestroy() {
+        try {
+            tts?.shutdown()
+        } catch (e: Exception) {
+            // already gone
+        }
+        tts = null
+        super.onDestroy()
     }
 
     private fun usageAccessGranted(): Boolean {
@@ -361,6 +420,10 @@ class MainActivity : FlutterActivity() {
                         val name = call.argument<String>("name") ?: "file"
                         val data = call.argument<String>("data") ?: ""
                         result.success(saveReceivedFile(name, data))
+                    }
+                    "speakText" -> {
+                        val text = call.argument<String>("text") ?: ""
+                        result.success(speakText(text))
                     }
                     "shareFile" -> {
                         val path = call.argument<String>("path") ?: ""

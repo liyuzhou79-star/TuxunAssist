@@ -11,7 +11,7 @@ import 'session_pages.dart';
 import 'motion.dart';
 import 'settings_page.dart';
 
-const String kAppVersion = '0.5.5';
+const String kAppVersion = '0.5.6';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -524,6 +524,13 @@ class _PairingPageState extends State<PairingPage> {
                                   showBigCodeDialog(context, pairing.code),
                           icon: const Icon(Icons.format_size),
                           label: const Text('大字'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: expired || pairing == null
+                              ? null
+                              : () => speakPairingCode(context, pairing.code),
+                          icon: const Icon(Icons.volume_up_outlined),
+                          label: const Text('朗读'),
                         ),
                       ],
                     ),
