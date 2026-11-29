@@ -18,7 +18,8 @@ import 'security_core.dart';
 ///   5-minute expiry, lock after 5 wrong tries) and shows an accept
 ///   prompt with the joiner's device name. Only after the assisted user
 ///   taps "agree" does the host answer:
-///   host -> joiner : {"t":"accept","pub":<base64 public key>} or
+///   host -> joiner : {"t":"accept","pub":<base64 public key>,
+///                     "a11y":<bool>,"name":<host device name>} or
 ///                    {"t":"reject","why":"code"|"user"|"locked"|"expired"|"used"}
 /// After accept, both sides derive the session key via X25519 (Rust core)
 /// and every later payload is nonce||ciphertext of a UTF-8 JSON message:
@@ -108,6 +109,19 @@ String reconnectStatusText(int? secondsLeft) {
   if (ip.isEmpty || code.length != 6) return null;
   if (!code.codeUnits.every((u) => u >= 0x30 && u <= 0x39)) return null;
   return (ip: ip, code: code);
+}
+
+/// The name the controller shows for the host (v0.6.51). The
+/// name the host reports about itself in the accept (fresh at
+/// consent time, same effective name as discovery/hello) wins
+/// over the name remembered from picking the device in a list;
+/// with neither — an old host, a manual connect — the generic
+/// placeholder stands, exactly as before the field existed.
+String controllerDisplayName(String? acceptName, String? pickedName) {
+  final reported = (acceptName ?? '').trim();
+  if (reported.isNotEmpty) return reported;
+  if (pickedName != null && pickedName.isNotEmpty) return pickedName;
+  return '对方设备';
 }
 
 /// Join-page discovery status line (v0.6.29). The bridge

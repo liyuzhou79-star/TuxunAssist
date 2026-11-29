@@ -96,6 +96,16 @@ void main() {
     expect(hostRejectStatusText(peerGone: false), '把码给对方，等对方连接。');
   });
 
+  test('controllerDisplayName prefers the accept-reported name', () {
+    expect(controllerDisplayName('小明的手机', '发现的名字'), '小明的手机');
+    expect(controllerDisplayName('  小明的手机  ', null), '小明的手机');
+    expect(controllerDisplayName(null, '发现的名字'), '发现的名字');
+    expect(controllerDisplayName('', '发现的名字'), '发现的名字');
+    expect(controllerDisplayName('   ', null), '对方设备');
+    expect(controllerDisplayName(null, null), '对方设备');
+    expect(controllerDisplayName(null, ''), '对方设备');
+  });
+
   test('parsePairingQr accepts only a real pairing payload', () {
     final ok = parsePairingQr('{"ip":"192.168.1.8","port":47810,"code":"123456"}');
     expect(ok, isNotNull);

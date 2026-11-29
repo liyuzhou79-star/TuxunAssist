@@ -764,11 +764,17 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
         await crypto.derive(peerPublic);
         // Tell the controller whether taps can work at all (v0.5.0):
         // read fresh at accept time, rides along with the accept.
+        // The host's own name rides along the same way (v0.6.51),
+        // so scan/manual connects know who they reached, not
+        // just picked connects.
         final a11yNow = await NativeBridge.accessibilityEnabled();
+        final hostName = await AppSettings.effectiveDeviceName(
+            await NativeBridge.deviceName());
         channel.sendJson(<String, dynamic>{
           't': 'accept',
           'pub': b64(crypto.publicKey),
           'a11y': a11yNow,
+          'name': hostName,
         });
         final secure = SecureChannel(channel, crypto);
         if (!mounted) return;
@@ -1659,8 +1665,12 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
       final hostA11y = msg['a11y'] != false;
       // Connected: remember this device locally (address only, the
       // pairing code is never stored and a fresh one is always needed).
+      // The display name prefers the name the host reported in
+      // its accept (v0.6.51) over the picked list name.
+      final displayName =
+          controllerDisplayName(msg['name'] as String?, _pickedName);
       await RecentDevices.record(
-        name: _pickedName ?? '对方设备',
+        name: displayName,
         host: host,
       );
       final secure = SecureChannel(channel, crypto);
@@ -1680,7 +1690,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
             fingerprint: crypto.fingerprint,
             usingRust: crypto.usingRust,
             hostA11y: hostA11y,
-            hostName: _pickedName ?? '对方设备',
+            hostName: displayName,
           ),
         ),
       );
