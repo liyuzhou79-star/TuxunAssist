@@ -619,6 +619,9 @@ class _HostPageState extends State<HostPage> {
           _pending = request;
           _status = '收到协助请求，请确认是否同意。';
         });
+        // One haptic tap per request (v0.5.2): noticeable on a desk
+        // or in a pocket; follows the system haptics setting.
+        HapticFeedback.mediumImpact();
         final completer = Completer<bool>();
         _decision = completer;
         final accepted = await completer.future;
@@ -1118,6 +1121,14 @@ class _JoinPageState extends State<JoinPage> {
     });
   }
 
+  /// Manual discovery restart (v0.5.3), mirroring the host side's
+  /// re-broadcast: stop, clear the list, start again.
+  Future<void> _restartDiscovery() async {
+    await NativeBridge.stopDiscovery();
+    if (mounted) setState(() => _devices.clear());
+    await NativeBridge.startDiscovery();
+  }
+
   @override
   void dispose() {
     _nsdTimer?.cancel();
@@ -1284,6 +1295,12 @@ class _JoinPageState extends State<JoinPage> {
                       key: ValueKey<String>(_discoveryText),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _restartDiscovery,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('重新搜索'),
                   ),
                   const SizedBox(height: 8),
                   if (_devices.isEmpty)
