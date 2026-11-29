@@ -199,5 +199,16 @@ void main() {
       expect(s, contains('日'));
       expect(s, contains(':'));
     });
+
+    test('history summary counts records and sums durations', () {
+      expect(historySummary(const <SessionRecord>[]), '共 0 条 · 总时长 0 秒');
+      expect(
+        historySummary(const <SessionRecord>[
+          SessionRecord(peerName: '甲', startedUnix: 1, durationSeconds: 90),
+          SessionRecord(peerName: '乙', startedUnix: 2, durationSeconds: 660),
+        ]),
+        '共 2 条 · 总时长 12 分 30 秒',
+      );
+    });
   });
 }

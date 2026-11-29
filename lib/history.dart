@@ -292,6 +292,14 @@ String formatSessionTime(int unixSeconds) {
 /// '约 2.8 帧/秒' for a session average frame rate.
 String formatFps(double fps) => '约 ${fps.toStringAsFixed(1)} 帧/秒';
 
+/// One-line summary for a history card (v0.6.14): record count
+/// plus total assisted time, e.g. '共 3 条 · 总时长 12 分 30 秒'.
+String historySummary(List<SessionRecord> records) {
+  final total =
+      records.fold<int>(0, (sum, r) => sum + r.durationSeconds);
+  return '共 ${records.length} 条 · 总时长 ${formatDuration(total)}';
+}
+
 /// Short Chinese duration: '45 秒' / '3 分 20 秒' / '1 小时 5 分'.
 String formatDuration(int seconds) {
   if (seconds < 60) return '$seconds 秒';

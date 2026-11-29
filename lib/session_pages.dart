@@ -173,18 +173,26 @@ class _ReceivedTextCard extends StatelessWidget {
             const SizedBox(height: 4),
             SelectableText(text),
             const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: OutlinedButton.icon(
-                onPressed: () {
-                  Clipboard.setData(ClipboardData(text: text));
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('已复制。')),
-                  );
-                },
-                icon: const Icon(Icons.content_copy, size: 18),
-                label: const Text('复制'),
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => NativeBridge.shareText(text),
+                  icon: const Icon(Icons.share_outlined, size: 18),
+                  label: const Text('分享'),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: text));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('已复制。')),
+                    );
+                  },
+                  icon: const Icon(Icons.content_copy, size: 18),
+                  label: const Text('复制'),
+                ),
+              ],
             ),
           ],
         ),
@@ -1169,7 +1177,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                       ],
                     )
                   else ...[
-                    Text('左滑可删单条。',
+                    Text('${historySummary(_hostHistory)} · 左滑可删单条。',
                         style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 4),
                     for (final r in _hostHistory)
@@ -1866,7 +1874,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                       ],
                     )
                   else ...[
-                    Text('左滑可删单条。',
+                    Text('${historySummary(_guestHistory)} · 左滑可删单条。',
                         style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 4),
                     for (final r in _guestHistory)
