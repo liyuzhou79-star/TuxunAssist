@@ -132,6 +132,32 @@ void main() {
         isFalse);
   });
 
+  test('hostInputStatusText names the working path, tiers in route order',
+      () {
+    expect(
+        hostInputStatusText(
+            a11y: true, rootStatus: 'authorized', shizukuStatus: 'authorized'),
+        '无障碍已开启，对方可操作。');
+    expect(
+        hostInputStatusText(
+            a11y: false,
+            rootStatus: 'authorized',
+            shizukuStatus: 'authorized'),
+        '无障碍未开启，但对方可经 Root 操作。');
+    expect(
+        hostInputStatusText(
+            a11y: false,
+            rootStatus: 'notAuthorized',
+            shizukuStatus: 'authorized'),
+        '无障碍未开启，但对方可经 Shizuku 操作。');
+    expect(
+        hostInputStatusText(
+            a11y: false,
+            rootStatus: 'notRooted',
+            shizukuStatus: 'notAuthorized'),
+        '无障碍未开启，对方只能看。');
+  });
+
   test('hostRejectStatusText names a vanished requester, else waits', () {
     expect(hostRejectStatusText(peerGone: true), '对方已取消连接。');
     expect(hostRejectStatusText(peerGone: false), '把码给对方，等对方连接。');

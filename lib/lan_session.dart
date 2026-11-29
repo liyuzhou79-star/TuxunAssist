@@ -204,6 +204,25 @@ bool acceptInputCapable({
 }) =>
     a11y || rootStatus == 'authorized' || shizukuStatus == 'authorized';
 
+/// The host page's own status-card line about whether the
+/// peer can operate (v0.6.60): the same input-capable
+/// semantics as the accept field, spelled out. Tier
+/// priority matches the dispatch routing (Root > Shizuku >
+/// accessibility); only when no path exists may the line
+/// say the peer can only watch.
+String hostInputStatusText({
+  required bool a11y,
+  required String rootStatus,
+  required String shizukuStatus,
+}) {
+  if (a11y) return '无障碍已开启，对方可操作。';
+  if (rootStatus == 'authorized') return '无障碍未开启，但对方可经 Root 操作。';
+  if (shizukuStatus == 'authorized') {
+    return '无障碍未开启，但对方可经 Shizuku 操作。';
+  }
+  return '无障碍未开启，对方只能看。';
+}
+
 /// Whether remote input (tap / swipe / key) must be dropped
 /// on the host right now (v0.6.54): while sharing is paused —
 /// a sensitive app is in the foreground, or the system has

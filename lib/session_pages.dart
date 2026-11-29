@@ -576,6 +576,14 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   Timer? _nsdTimer;
   Map<String, dynamic> _nsd = <String, dynamic>{};
   bool _a11y = false;
+
+  /// Tier states feeding the status-card input line
+  /// (v0.6.60): read and refreshed together with _a11y, so
+  /// the line can name a working tier instead of claiming
+  /// the peer can only watch. Unknown reads as not
+  /// authorized until the first real read lands.
+  String _rootStatus = 'unavailable';
+  String _shizukuStatus = 'unavailable';
   String _customName = '';
   List<SessionRecord> _history = <SessionRecord>[];
 
@@ -628,6 +636,8 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   Future<void> _setup() async {
     _ip = await NativeBridge.localIp();
     _a11y = await NativeBridge.accessibilityEnabled();
+    _rootStatus = await NativeBridge.rootStatus();
+    _shizukuStatus = await NativeBridge.shizukuStatus();
     final customName = await AppSettings.deviceName();
     _customName = customName;
     await NativeBridge.startNsdHost(customName.isEmpty ? null : customName);
@@ -1033,18 +1043,31 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     // new state up when the app comes back (v0.6.12).
     if (state != AppLifecycleState.resumed) return;
     _reloadHistory();
-    _refreshA11y();
+    _refreshInputState();
   }
 
-  /// The status card's accessibility line is read once in
-  /// _setup; the 去开启 button re-reads it on its own path,
-  /// but toggling the service in system settings directly
+  /// The status card's input line is read once in _setup;
+  /// the 去开启 button re-reads it on its own path, but
+  /// toggling the service in system settings directly
   /// (this page waiting in the stack) only becomes visible
-  /// here (v0.6.58). Session behaviour never depended on
-  /// this copy — accept reads the state fresh (v0.5.0).
-  Future<void> _refreshA11y() async {
-    final now = await NativeBridge.accessibilityEnabled();
-    if (mounted && now != _a11y) setState(() => _a11y = now);
+  /// here (v0.6.58). Since v0.6.60 the refresh covers the
+  /// Root / Shizuku tier states too — the line speaks of
+  /// input capability, not accessibility alone. Session
+  /// behaviour never depended on this copy — accept reads
+  /// the state fresh (v0.5.0).
+  Future<void> _refreshInputState() async {
+    final a11y = await NativeBridge.accessibilityEnabled();
+    final root = await NativeBridge.rootStatus();
+    final shizuku = await NativeBridge.shizukuStatus();
+    if (!mounted) return;
+    if (a11y == _a11y && root == _rootStatus && shizuku == _shizukuStatus) {
+      return;
+    }
+    setState(() {
+      _a11y = a11y;
+      _rootStatus = root;
+      _shizukuStatus = shizuku;
+    });
   }
 
   @override
@@ -1293,15 +1316,18 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                       ),
                     ),
                   const SizedBox(height: 8),
-                  Text(_a11y ? '无障碍已开启，对方可操作。' : '无障碍未开启，对方只能看。'),
+                  Text(hostInputStatusText(
+                    a11y: _a11y,
+                    rootStatus: _rootStatus,
+                    shizukuStatus: _shizukuStatus,
+                  )),
                   if (!_a11y)
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton(
                         onPressed: () async {
                           await NativeBridge.openAccessibilitySettings();
-                          _a11y = await NativeBridge.accessibilityEnabled();
-                          if (mounted) setState(() {});
+                          await _refreshInputState();
                         },
                         child: const Text('去开启无障碍'),
                       ),
