@@ -229,6 +229,25 @@ void main() {
       expect(latestRecord(const [], const [guestRec]), guestRec);
     });
 
+    test('latest session line appends fps only when usable', () {
+      const plain =
+          SessionRecord(peerName: '甲', startedUnix: 100, durationSeconds: 90);
+      expect(latestSessionLine(plain), contains('请求协助'));
+      expect(latestSessionLine(plain), contains('1 分 30 秒'));
+      expect(latestSessionLine(plain), isNot(contains('帧/秒')));
+      const zero = SessionRecord(
+          peerName: '甲', startedUnix: 100, durationSeconds: 90, fps: 0);
+      expect(latestSessionLine(zero), isNot(contains('帧/秒')));
+      const withFps = SessionRecord(
+          peerName: '乙',
+          startedUnix: 100,
+          durationSeconds: 90,
+          fps: 2.84,
+          role: 'guest');
+      expect(latestSessionLine(withFps), contains('协助别人'));
+      expect(latestSessionLine(withFps), contains('约 2.8 帧/秒'));
+    });
+
     test('latest record scans whole lists and ties keep the guest side', () {
       const older =
           SessionRecord(peerName: '甲', startedUnix: 50, durationSeconds: 10);

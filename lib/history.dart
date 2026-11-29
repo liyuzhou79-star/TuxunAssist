@@ -304,6 +304,18 @@ SessionRecord? latestRecord(
   return best;
 }
 
+/// Subtitle line for the home latest-session card (v0.6.18):
+/// direction, time and duration, plus the average frame rate
+/// when the record carries a usable one — the same rule the
+/// history rows on both pages use.
+String latestSessionLine(SessionRecord r) {
+  var line = '${r.isGuest ? '协助别人' : '请求协助'} · '
+      '${formatSessionTime(r.startedUnix)} · '
+      '${formatDuration(r.durationSeconds)}';
+  if (r.fps != null && r.fps! > 0) line += ' · ${formatFps(r.fps!)}';
+  return line;
+}
+
 /// One-line summary for a history card (v0.6.14): record count
 /// plus total assisted time, e.g. '共 3 条 · 总时长 12 分 30 秒'.
 String historySummary(List<SessionRecord> records) {

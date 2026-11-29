@@ -14,7 +14,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.17';
+const String kAppVersion = '0.6.18';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -374,11 +374,7 @@ class _LatestSessionCard extends StatelessWidget {
             child: Icon(r.isGuest ? Icons.support_agent : Icons.help_outline),
           ),
           title: Text(r.peerName),
-          subtitle: Text(
-            '${r.isGuest ? '协助别人' : '请求协助'} · '
-            '${formatSessionTime(r.startedUnix)} · '
-            '${formatDuration(r.durationSeconds)}',
-          ),
+          subtitle: Text(latestSessionLine(r)),
           trailing: const Icon(Icons.chevron_right),
           onTap: onTap,
         ),
