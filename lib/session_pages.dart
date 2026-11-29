@@ -2284,6 +2284,7 @@ class _HostSessionPageState extends State<HostSessionPage>
 
   Future<void> _startSharing() async {
     HapticFeedback.lightImpact();
+    final wasRevoked = _captureRevoked;
     await NativeBridge.setStreamWidth(await AppSettings.streamWidth());
     final ok = await NativeBridge.requestCapture();
     if (!mounted) return;
@@ -2296,6 +2297,13 @@ class _HostSessionPageState extends State<HostSessionPage>
       }
     });
     if (!ok) return;
+    if (wasRevoked) {
+      // Capture is back after a system revoke: lift the pause
+      // notice on the controller (v0.6.38). First starts send
+      // nothing — the controller defaults to not paused.
+      await widget.secure.sendJson(
+          <String, dynamic>{'t': 'capturePaused', 'on': false});
+    }
     _pump?.cancel();
     _pump = Timer.periodic(const Duration(milliseconds: 250), (_) async {
       final status = await NativeBridge.captureStatus();
@@ -2310,6 +2318,12 @@ class _HostSessionPageState extends State<HostSessionPage>
               _captureRevoked = true;
             });
           }
+          // Tell the controller why the frames stopped (v0.6.38):
+          // the session is alive, only capture is paused — without
+          // this the controller sits on its stale-frame guess
+          // ("maybe a static screen, maybe disconnected") forever.
+          await widget.secure.sendJson(
+              <String, dynamic>{'t': 'capturePaused', 'on': true});
         } else {
           // Capture was stopped by the user (floating bar/notification).
           _end('ended');
@@ -2578,6 +2592,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
   bool _reconnecting = false;
   DateTime? _reconnectDeadline;
   bool _sensitivePaused = false;
+  bool _capturePaused = false;
   DateTime? _lastFrameAt;
   DateTime _lastActivity = DateTime.now();
   final List<DateTime> _frameTimes = <DateTime>[];
@@ -2655,6 +2670,13 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
 
   void _attach(SecureChannel channel) {
     _secure = channel;
+    // A (re)attached channel starts a fresh session leg: pause
+    // states from the previous leg must not leak into it
+    // (v0.6.38). The host re-reports them if they still apply
+    // only when they change, so carrying a stale "paused"
+    // over could otherwise stick forever.
+    _capturePaused = false;
+    _sensitivePaused = false;
     _sub?.cancel();
     _sub = channel.messages.listen(
       (msg) {
@@ -2666,6 +2688,10 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
         if (msg['t'] == 'pong') return;
         if (msg['t'] == 'sensitive') {
           setState(() => _sensitivePaused = msg['on'] == true);
+          return;
+        }
+        if (msg['t'] == 'capturePaused') {
+          setState(() => _capturePaused = msg['on'] == true);
           return;
         }
         if (msg['t'] == 'keyResult') {
@@ -2850,6 +2876,11 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
   String get _statusCategory {
     if (_peerGone) return 'gone';
     if (_reconnecting) return 'reconnecting';
+    // Capture revoked on the host (v0.6.38): no frames exist
+    // at all, so this outranks both the sensitive pause (a
+    // moot point while nothing is captured) and the stale
+    // guess below.
+    if (_capturePaused) return 'capturePaused';
     if (_sensitivePaused) return 'sensitive';
     if (_frameStale) return 'stale';
     return 'connected';
@@ -2863,6 +2894,8 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
         final left =
             _reconnectDeadline?.difference(DateTime.now()).inSeconds;
         return reconnectStatusText(left);
+      case 'capturePaused':
+        return '对方的屏幕共享被系统暂停，等对方重新开始。';
       case 'sensitive':
         return '敏感应用已暂停共享';
       case 'stale':

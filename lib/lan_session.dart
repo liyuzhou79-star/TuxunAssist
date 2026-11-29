@@ -27,6 +27,15 @@ import 'security_core.dart';
 ///   {"t":"swipe","x1":..,"y1":..,"x2":..,"y2":..,"ms":300} joiner -> host
 ///   {"t":"bye"}                                            either side
 ///   {"t":"ping"} / {"t":"pong"}                            heartbeat, 3 s
+///   {"t":"key","key":"back"|"home"|"recents"}              joiner -> host
+///   {"t":"keyResult","ok":bool}                            host -> joiner
+///   {"t":"text","text":<string, max 500 chars>}             either side
+///   {"t":"fileOffer","name":s,"size":n} ->                 either side,
+///   {"t":"fileAnswer","ok":bool} ->                        offer/answer/
+///   {"t":"fileData","name":s,"data":<base64>}              data handshake
+///   {"t":"stats","fps":<double>}                           joiner -> host
+///   {"t":"sensitive","on":bool}                            host -> joiner
+///   {"t":"capturePaused","on":bool}                        host -> joiner
 /// After an accepted session drops, the joiner may reconnect within
 /// 30 s with {"t":"resume","fp":<session key fingerprint>} as the first
 /// frame; the host only accepts it when the fingerprint matches the

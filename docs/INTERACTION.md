@@ -1394,6 +1394,41 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
 - **动画**：无新增。消息行本来就走 fadeSwitch 200ms；
   清框是输入框内容变化，无转场。
 
+## 采集被系统撤销通知控制端设计（v0.6.38，先审计后实现）
+
+- **审计结论**：主机会话中投屏被系统撤销时（v0.4.3），
+  主机页保住会话、给出重新开始按钮，但什么都不告诉
+  控制端。控制端画面停住，5 秒后状态行显示「画面几
+  秒没更新：可能屏幕没变化，也可能已断开。」——两个
+  猜测都不对：对方还在，会话还活着，只是采集被系统
+  停了、对方正在决定要不要重新开始；心跳照常通过，
+  控制端永远不会升级判断，只能一直挂着这句错话。
+  协议里已有同型先例：敏感应用暂停时主机发
+  {t:sensitive, on}，控制端显示「敏感应用已暂停
+  共享」。撤销暂停缺的正是这一句通知。顺带发现同类
+  泄漏：重连成功后控制端换新通道，但 _sensitivePaused
+  是旧会话的状态，若旧会话结束在暂停态、新会话主机
+  页的暂停状态从不变化（它的定时器只在变化时发），
+  控制端会把旧状态一直显示下去。
+- **实修**：新增 {t:capturePaused, on}（与 sensitive
+  同型）：主机帧泵判定 revoked 时发 on:true；重新开
+  始共享成功且此前处于撤销态时发 on:false（首次开始
+  不发，控制端默认就是 false）。控制端新增
+  _capturePaused，状态优先级 gone > reconnecting >
+  capturePaused > sensitive > stale > connected（撤销
+  时根本没有帧，必须压过 stale 的瞎猜；也压过
+  sensitive——采集都没了，敏感暂停不是更完整的解释），
+  文案「对方的屏幕共享被系统暂停，等对方重新开始。」。
+  _attach 换通道时（初次进入与重连成功都会走）把
+  _capturePaused 与 _sensitivePaused 一并归零，暂停
+  状态不跨会话泄漏。lan_session.dart 协议头注释补齐
+  后来加的全部会话消息（key / keyResult / text /
+  fileOffer / fileAnswer / fileData / stats /
+  sensitive / capturePaused），注释与实现对齐（同
+  v0.6.32 的注释修正口径）。
+- **动画**：无新增。状态行切换沿用 fadeSwitch 200ms，
+  优先级变化只是 _statusCategory 多一档。
+
 ---
 
 ## 落地对照（每版交付时更新）
@@ -1436,6 +1471,13 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
   失败自动退回无障碍；权限页新增 Shizuku 卡（未授权时有请求授权按钮），
   设置页 Shizuku 行显示真实状态。采集仍走 MediaProjection 不变。
   顺带补回 requestNearbyPermissions 的调用点（v0.3.0 合并时漏掉）。
+
+- v0.6.37：协助别人页会话后配对码收口落地——对照
+  「协助别人页会话后配对码收口设计」一节：会话页返回
+  后清空配对码框、消息行换成「协助已结束。再次协助
+  时，请输入对方的新配对码。」；被拒且 why 为 used /
+  expired 时同样清框，wrong / locked / user 不清；
+  地址保留。47 个单测全绿。
 
 - v0.6.36：扫码页状态呈现落地——对照「扫码页状态呈现
   设计」一节：MobileScanner 补 errorBuilder（按类型码
