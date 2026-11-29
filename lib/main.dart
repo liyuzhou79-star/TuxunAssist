@@ -10,7 +10,7 @@ import 'session_pages.dart';
 import 'motion.dart';
 import 'settings_page.dart';
 
-const String kAppVersion = '0.4.1';
+const String kAppVersion = '0.4.2';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -818,8 +818,7 @@ class _PermissionsPageState extends State<PermissionsPage>
                 ),
                 ListTile(
                   title: const Text('注入方式'),
-                  subtitle: Text(
-                      '当前状态：${shizukuStatusLabel(_shizuku)}。授权后点按和滑动走系统级注入，更跟手；没授权时用无障碍，一样能用。'),
+                  subtitle: const Text('授权后点按、滑动走系统级注入。'),
                   trailing: _shizuku == 'notAuthorized'
                       ? FilledButton.tonal(
                           onPressed: () async {
@@ -830,21 +829,49 @@ class _PermissionsPageState extends State<PermissionsPage>
                           },
                           child: const Text('请求授权'),
                         )
-                      : null,
+                      : fadeSwitch(
+                          context: context,
+                          ms: 200,
+                          child: Text(
+                            shizukuStatusLabel(_shizuku),
+                            key: ValueKey<String>(_shizuku),
+                            style: TextStyle(
+                              color: _shizuku == 'authorized'
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Theme.of(context).colorScheme.outline,
+                            ),
+                          ),
+                        ),
                 ),
                 const SizedBox(height: 8),
               ],
             ),
           ),
-          if (_message.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(_message),
-              ),
-            ),
-          ],
+          AnimatedSize(
+            duration: motionDuration(context, 300),
+            curve: kEmphasizedDecelerate,
+            child: _message.isEmpty
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: fadeSwitch(
+                            context: context,
+                            ms: 200,
+                            child: Text(
+                              _message,
+                              key: ValueKey<String>(_message),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
         ],
       ),
     );

@@ -117,7 +117,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  const Text('画面越清晰，流量越大。下次共享时生效。'),
+                  const Text('越清晰流量越大，下次共享生效。'),
                   const SizedBox(height: 12),
                   SegmentedButton<int>(
                     segments: const <ButtonSegment<int>>[

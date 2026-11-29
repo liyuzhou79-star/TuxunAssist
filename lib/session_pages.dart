@@ -253,7 +253,7 @@ class _HostPageState extends State<HostPage> {
   }
 
   Future<void> _clearHistory() async {
-    final ok = await showDialog<bool>(
+    final ok = await showM3Dialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('清除协助记录？'),
@@ -616,7 +616,7 @@ class _JoinPageState extends State<JoinPage> {
   }
 
   Future<void> _clearRecents() async {
-    final ok = await showDialog<bool>(
+    final ok = await showM3Dialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('清除最近设备？'),
@@ -758,7 +758,16 @@ class _JoinPageState extends State<JoinPage> {
                   ),
                   const SizedBox(height: 8),
                   if (_devices.isEmpty)
-                    const Text('正在搜索附近设备，也可在下面填地址。')
+                    Row(
+                      children: [
+                        Icon(Icons.wifi_find,
+                            color:
+                                Theme.of(context).colorScheme.outline),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                            child: Text('正在搜索附近设备，也可在下面填地址。')),
+                      ],
+                    )
                   else
                     for (final d in _devices.values)
                       ListTile(
@@ -918,10 +927,26 @@ class _JoinPageState extends State<JoinPage> {
                       ),
                     ],
                   ),
-                  if (_message.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(_message),
-                  ],
+                  AnimatedSize(
+                    duration: motionDuration(context, 300),
+                    curve: kEmphasizedDecelerate,
+                    child: _message.isEmpty
+                        ? const SizedBox.shrink()
+                        : Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: fadeSwitch(
+                                context: context,
+                                ms: 200,
+                                child: Text(
+                                  _message,
+                                  key: ValueKey<String>(_message),
+                                ),
+                              ),
+                            ),
+                          ),
+                  ),
                 ],
               ),
             ),
@@ -1470,9 +1495,18 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
           Expanded(
             child: Center(
               child: _image == null
-                  ? const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text('等对方开始共享，画面会出现在这里。'),
+                  ? Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.screen_share_outlined,
+                              size: 44,
+                              color: Theme.of(context).colorScheme.outline),
+                          const SizedBox(height: 12),
+                          const Text('等对方开始共享，画面会出现在这里。'),
+                        ],
+                      ),
                     )
                   : LayoutBuilder(
                       builder: (context, constraints) {

@@ -33,6 +33,36 @@ AnimatedSwitcher fadeSwitch({
   );
 }
 
+/// The one dialog entrance for the whole app (v0.4.2): fade + scale
+/// 0.92 -> 1, 300 ms emphasized-decelerate in, 200 ms
+/// emphasized-accelerate out; durations collapse under reduced motion.
+Future<T?> showM3Dialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+}) {
+  final reduce = MediaQuery.of(context).disableAnimations;
+  return showDialog<T>(
+    context: context,
+    builder: builder,
+    transitionDuration:
+        reduce ? Duration.zero : const Duration(milliseconds: 300),
+    transitionBuilder: (ctx, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: kEmphasizedDecelerate,
+        reverseCurve: kEmphasizedAccelerate,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.92, end: 1.0).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
 /// Staggered entrance: fade + slight rise, emphasized-decelerate,
 /// 450 ms, delayed by [delayMs]. Shows instantly under reduced motion.
 class Entrance extends StatefulWidget {
