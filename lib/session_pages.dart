@@ -1088,7 +1088,14 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(_status),
+                  fadeSwitch(
+                    context: context,
+                    ms: 200,
+                    child: Text(
+                      _status,
+                      key: ValueKey<String>(_status),
+                    ),
+                  ),
                   const SizedBox(height: 4),
                   fadeSwitch(
                     context: context,
