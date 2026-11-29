@@ -1005,7 +1005,20 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     // Records are written by the session page when a session
     // ends; if this page sat in the stack meanwhile, pick the
     // new state up when the app comes back (v0.6.12).
-    if (state == AppLifecycleState.resumed) _reloadHistory();
+    if (state != AppLifecycleState.resumed) return;
+    _reloadHistory();
+    _refreshA11y();
+  }
+
+  /// The status card's accessibility line is read once in
+  /// _setup; the 去开启 button re-reads it on its own path,
+  /// but toggling the service in system settings directly
+  /// (this page waiting in the stack) only becomes visible
+  /// here (v0.6.58). Session behaviour never depended on
+  /// this copy — accept reads the state fresh (v0.5.0).
+  Future<void> _refreshA11y() async {
+    final now = await NativeBridge.accessibilityEnabled();
+    if (mounted && now != _a11y) setState(() => _a11y = now);
   }
 
   @override
