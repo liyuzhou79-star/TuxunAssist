@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'app_settings.dart';
 import 'main.dart';
 import 'native_bridge.dart';
+import 'security_core.dart';
 
 /// Settings page. Only settings that change real behaviour live here.
 class SettingsPage extends StatefulWidget {
@@ -50,6 +51,31 @@ class _SettingsPageState extends State<SettingsPage> {
   void dispose() {
     _nameInput.dispose();
     super.dispose();
+  }
+
+  /// Copy a plain-text status snapshot for troubleshooting
+  /// (v0.5.8). Own-device state only: no pairing codes, no keys,
+  /// nothing about other devices. Fetched fresh at tap time.
+  Future<void> _copyDiagnostics() async {
+    final name = await AppSettings.effectiveDeviceName(_systemName);
+    final ip = await NativeBridge.localIp();
+    final a11y = await NativeBridge.accessibilityEnabled();
+    final nsd = await NativeBridge.nsdStatus();
+    final lines = <String>[
+      'TuxunAssist 诊断信息',
+      '版本：$kAppVersion',
+      '本机名称：$name',
+      '局域网地址：${ip ?? '无'}',
+      '无障碍：${a11y ? '已开启' : '未开启'}',
+      'Shizuku：${shizukuStatusLabel(_shizuku)}',
+      '广播状态：${nsd['hostState'] ?? '未知'}',
+      '安全核心：${SecurityCore.instance.backendName}',
+    ];
+    await Clipboard.setData(ClipboardData(text: lines.join('\n')));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('诊断信息已复制。')),
+    );
   }
 
   @override
@@ -164,6 +190,16 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.content_copy_outlined),
+              title: const Text('复制诊断信息'),
+              subtitle: const Text('连不上时，把它发给懂的人看。'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _copyDiagnostics,
             ),
           ),
         ],
