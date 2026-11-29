@@ -86,6 +86,18 @@ class _SettingsPageState extends State<SettingsPage> {
     final name = await AppSettings.effectiveDeviceName(_systemName);
     final ip = await NativeBridge.localIp();
     final a11y = await NativeBridge.accessibilityEnabled();
+    // The six permission states the permissions page tracks
+    // (v0.6.34), read fresh like everything else here: they
+    // answer the three most common support questions (no
+    // floating stop bar -> overlay; session dies in the
+    // background -> battery whitelist; payment apps do not
+    // auto-pause -> usage access).
+    final notifications = await NativeBridge.notificationsEnabled();
+    final nearby = await NativeBridge.nearbyGranted();
+    final camera = await NativeBridge.cameraGranted();
+    final overlay = await NativeBridge.overlayGranted();
+    final battery = await NativeBridge.batteryOptIgnored();
+    final usage = await NativeBridge.usageAccessGranted();
     await ShizukuStatusService.instance.refresh();
     await RootStatusService.instance.refresh();
     final nsd = await NativeBridge.nsdStatus();
@@ -105,6 +117,12 @@ class _SettingsPageState extends State<SettingsPage> {
       '本机名称：$name',
       '局域网地址：${ip ?? '无'}',
       '无障碍：${a11y ? '已开启' : '未开启'}',
+      '通知：${notifications ? '已开启' : '未开启'}',
+      '附近设备：${nearby ? '已开启' : '未开启'}',
+      '相机：${camera ? '已开启' : '未开启'}',
+      '悬浮窗：${overlay ? '已开启' : '未开启'}',
+      '忽略电池优化：${battery ? '已开启' : '未开启'}',
+      '使用情况访问：${usage ? '已开启' : '未开启'}',
       'Shizuku：${shizukuStatusLabel(ShizukuStatusService.instance.status)}',
       'Root：${rootStatusLabel(RootStatusService.instance.status)}',
       '注入档位：${effectiveTierLabel(RootStatusService.instance.status, ShizukuStatusService.instance.status)}',
