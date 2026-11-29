@@ -41,9 +41,12 @@ Future<T?> showM3Dialog<T>({
   required WidgetBuilder builder,
 }) {
   final reduce = MediaQuery.of(context).disableAnimations;
-  return showDialog<T>(
+  return showGeneralDialog<T>(
     context: context,
-    builder: builder,
+    barrierDismissible: true,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: Colors.black54,
+    pageBuilder: (ctx, _, __) => builder(ctx),
     transitionDuration:
         reduce ? Duration.zero : const Duration(milliseconds: 300),
     transitionBuilder: (ctx, animation, secondaryAnimation, child) {
