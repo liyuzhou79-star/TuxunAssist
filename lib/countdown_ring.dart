@@ -126,6 +126,82 @@ class _BigCodeContentState extends State<_BigCodeContent> {
   }
 }
 
+/// Self-ticking pairing countdown row (v0.6.46): the ring plus the
+/// '还剩 N 秒' line, ticking on its own so the hosting page no longer
+/// rebuilds every second just to move the countdown. Owns the expiry
+/// buzz (v0.6.6 semantics: exactly one mediumImpact on an observed
+/// >0 -> 0 transition) and reports that transition once through
+/// [onExpired], so the page flips its expired state a single time.
+/// Callers give it a ValueKey keyed on [expiresAtUnix]: regenerating
+/// the code swaps in a fresh state and re-arms the buzz. If created
+/// with the code already expired it does NOT buzz (the old pages
+/// started their tracker at 0, so an already-expired code never
+/// buzzed); it only asks the page to show the expired state.
+class PairingCountdown extends StatefulWidget {
+  const PairingCountdown({
+    super.key,
+    required this.expiresAtUnix,
+    required this.onExpired,
+  });
+
+  final int expiresAtUnix;
+  final VoidCallback onExpired;
+
+  @override
+  State<PairingCountdown> createState() => _PairingCountdownState();
+}
+
+class _PairingCountdownState extends State<PairingCountdown> {
+  Timer? _timer;
+  int _lastLeft = 0;
+
+  int get _left =>
+      widget.expiresAtUnix - DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastLeft = _left;
+    if (_lastLeft <= 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onExpired();
+      });
+      return;
+    }
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final left = _left;
+      if (_lastLeft > 0 && left <= 0) {
+        HapticFeedback.mediumImpact();
+        _timer?.cancel();
+        widget.onExpired();
+        return;
+      }
+      _lastLeft = left;
+      setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left = _left;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CountdownRing(secondsLeft: left, totalSeconds: 300),
+        const SizedBox(width: 10),
+        Text('还剩 $left 秒，只能用一次。'),
+      ],
+    );
+  }
+}
+
 /// Small ring showing the remaining fraction of a pairing code's life
 /// (v0.4.4). Pure display: not tappable, changes no pairing behaviour.
 /// Turns error-coloured for the last 30 seconds.

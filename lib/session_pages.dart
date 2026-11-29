@@ -533,8 +533,11 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   bool _pendingPeerGone = false;
   SessionCrypto? _resumeCrypto;
   ResumeGuard? _resumeGuard;
-  Timer? _ticker;
-  int _lastLeft = 0;
+  // Flipped once by PairingCountdown when the code expires
+  // (v0.6.46); starts true because before _setup lands the page
+  // presents the not-yet-generated code as expired, exactly as
+  // the old build-derived left<=0 did.
+  bool _codeExpired = true;
   Timer? _nsdTimer;
   Map<String, dynamic> _nsd = <String, dynamic>{};
   bool _a11y = false;
@@ -548,17 +551,6 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     _setup();
     SessionHistory.load().then((h) {
       if (mounted) setState(() => _history = h);
-    });
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      // One buzz at the moment the code expires (v0.6.6): only on
-      // the >0 -> 0 transition, so regenerating re-arms it silently.
-      final left = _hostPairing?.secondsLeft ?? 0;
-      if (_lastLeft > 0 && left <= 0) {
-        HapticFeedback.mediumImpact();
-      }
-      _lastLeft = left;
-      setState(() {});
     });
     _nsdTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
       final s = await NativeBridge.nsdStatus();
@@ -634,6 +626,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     final pairing = SecurityCore.instance.generatePairing();
     _pairing = pairing;
     _hostPairing = HostPairing(pairing.code, pairing.expiresAtUnix);
+    _codeExpired = false;
     SessionCrypto.create().then((c) {
       if (mounted) setState(() => _crypto = c);
     });
@@ -960,7 +953,6 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _ticker?.cancel();
     _nsdTimer?.cancel();
     _decision?.complete(false);
     _server?.close();
@@ -970,8 +962,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final left = _hostPairing?.secondsLeft ?? 0;
-    final expired = left <= 0;
+    final expired = _codeExpired;
     final qrData = jsonEncode(<String, dynamic>{
       'ip': _ip ?? '',
       'port': sessionPort,
@@ -1023,14 +1014,15 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                   Center(
                     child: expired
                         ? const Text('配对码已失效，请重新生成。')
-                        : Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              CountdownRing(
-                                  secondsLeft: left, totalSeconds: 300),
-                              const SizedBox(width: 10),
-                              Text('还剩 $left 秒，只能用一次。'),
-                            ],
+                        : PairingCountdown(
+                            key:
+                                ValueKey<int>(_hostPairing!.expiresAtUnix),
+                            expiresAtUnix: _hostPairing!.expiresAtUnix,
+                            onExpired: () {
+                              if (mounted) {
+                                setState(() => _codeExpired = true);
+                              }
+                            },
                           ),
                   ),
                   const SizedBox(height: 12),

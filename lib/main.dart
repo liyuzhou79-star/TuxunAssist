@@ -14,7 +14,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.45';
+const String kAppVersion = '0.6.46';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -562,8 +562,10 @@ class PairingPage extends StatefulWidget {
 
 class _PairingPageState extends State<PairingPage> {
   final TextEditingController _input = TextEditingController();
-  Timer? _timer;
-  int _lastLeft = 0;
+  // Flipped once by PairingCountdown when the code expires
+  // (v0.6.46); _generate below runs synchronously in initState
+  // with a fresh code, so it starts false.
+  bool _codeExpired = false;
   String _verifyMessage = '';
   String _fingerprint = '';
 
@@ -571,21 +573,10 @@ class _PairingPageState extends State<PairingPage> {
   void initState() {
     super.initState();
     _generate();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      // One buzz at the moment the code expires (v0.6.6).
-      final left = AppState.lastPairing?.secondsLeft ?? 0;
-      if (_lastLeft > 0 && left <= 0) {
-        HapticFeedback.mediumImpact();
-      }
-      _lastLeft = left;
-      setState(() {});
-    });
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
     _input.dispose();
     super.dispose();
   }
@@ -596,6 +587,7 @@ class _PairingPageState extends State<PairingPage> {
     AppState.lastLimiter = AttemptLimiter(pairing.code);
     _fingerprint = SecurityCore.instance.testKeyFingerprint();
     _verifyMessage = '';
+    _codeExpired = false;
   }
 
   // Copy / share mirror the host pairing card (v0.6.17 parity);
@@ -633,8 +625,7 @@ class _PairingPageState extends State<PairingPage> {
   @override
   Widget build(BuildContext context) {
     final pairing = AppState.lastPairing;
-    final left = pairing?.secondsLeft ?? 0;
-    final expired = left <= 0;
+    final expired = _codeExpired;
     return Scaffold(
       appBar: AppBar(title: const Text('本机配对演示')),
       body: ListView(
@@ -679,16 +670,16 @@ class _PairingPageState extends State<PairingPage> {
                   ),
                   const SizedBox(height: 8),
                   Center(
-                    child: expired
+                    child: expired || pairing == null
                         ? const Text('配对码已失效，请重新生成。')
-                        : Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              CountdownRing(
-                                  secondsLeft: left, totalSeconds: 300),
-                              const SizedBox(width: 10),
-                              Text('还剩 $left 秒，只能用一次。'),
-                            ],
+                        : PairingCountdown(
+                            key: ValueKey<int>(pairing.expiresAtUnix),
+                            expiresAtUnix: pairing.expiresAtUnix,
+                            onExpired: () {
+                              if (mounted) {
+                                setState(() => _codeExpired = true);
+                              }
+                            },
                           ),
                   ),
                   const SizedBox(height: 12),

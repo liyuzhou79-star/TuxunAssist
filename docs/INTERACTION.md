@@ -1673,6 +1673,44 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
 
 ---
 
+## 配对倒计时自 tick 抽取设计（v0.6.46，先审计后实现）
+
+- **审计**：请求协助页（HostPage）与本机配对演示页（PairingPage）
+  各有一个 1 秒 Timer，每秒 setState 重建整页——配对卡（含二维
+  码重绘）、请求卡、状态卡、记录列表全跟着重画；但每秒真正变化
+  的只有倒计时圆环和「还剩 N 秒」一行。整页重建真正必要的只有
+  过期跳变那一刻：码位翻「已过期」、复制/分享/大字/朗读禁用、
+  到期轻震响一次（v0.6.6，靠同一个 Timer 的 _lastLeft 抓
+  >0→0 跳变）。
+- **修法**：按 v0.5.1 _SessionElapsed 自 tick 先例，把倒计时行
+  抽成共享组件 PairingCountdown（放 countdown_ring.dart，与
+  CountdownRing 同文件）：内部 1 秒自 tick，自己算剩余秒、画
+  圆环 +「还剩 N 秒，只能用一次。」；>0→0 跳变由它内部抓——
+  跳变时先响到期轻震（mediumImpact，与现状同规格），再回调
+  onExpired 一次，页面据此 setState 一次把 _codeExpired 翻真
+  （码位与按钮随这次重建翻面，组件随即被过期文案行替换下
+  场）。页面侧删掉 1 秒 Timer 与 _lastLeft，只留 _codeExpired
+  一个布尔：请求协助页初值 true（对应现状准备期 left=0 即按
+  过期呈现的过渡外观），_regenerate 里复位 false；演示页
+  _generate 在 initState 同步执行、码一出生就是新的，初值
+  false，_generate 里同样复位。两页都给组件
+  key: ValueKey(expiresAtUnix)，重新生成即换新组件状态、轻震
+  自然重新布防。
+- **语义钉死**：轻震只在亲历 >0→0 跳变时响一次——组件被创建
+  时码已过期（剩余 ≤0）则不响震，只在首帧后回调 onExpired
+  让页面翻到过期态（与现状 build 直接按 left≤0 呈现过期、
+  _lastLeft 初值 0 永不触发轻震完全一致）。
+- **审计保留项**：请求协助页另有 2 秒 NSD 轮询的 setState
+  （广播行 + 本机自检卡是整页级状态），不在本版范围，本版
+  只拆 1 秒倒计时这一路；轮询无变化也重建的问题另行审计。
+  控制端会话页的 1 秒 ticker 驱动的是整页级状态（重连倒计
+  时/失联判定），不在本版范围。
+- **交互与动画**：无可见变化。圆环 600ms 平滑、≤30 秒变红、
+  过期文案、按钮禁用时机、到期轻震都与现状一致；唯一区别
+  是页面不再每秒整页重画。
+
+---
+
 ## 落地对照（每版交付时更新）
 
 - v0.2.0：全局 Zoom 转场主题、紫色种子 + 大圆角主题、主页设计卡（图标标题行/双主卡/
@@ -1713,6 +1751,17 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
   失败自动退回无障碍；权限页新增 Shizuku 卡（未授权时有请求授权按钮），
   设置页 Shizuku 行显示真实状态。采集仍走 MediaProjection 不变。
   顺带补回 requestNearbyPermissions 的调用点（v0.3.0 合并时漏掉）。
+
+- v0.6.46：配对倒计时自 tick 抽取落地——对照「配对倒
+  计时自 tick 抽取设计」一节：新增共享组件
+  PairingCountdown（countdown_ring.dart，1 秒自 tick，
+  自带圆环 + 剩余秒行 + 到期轻震，>0→0 跳变回调
+  onExpired 一次）；请求协助页与演示页删掉各自的
+  1 秒整页 Timer 与 _lastLeft，改为 _codeExpired 单
+  布尔（请求页初值 true 保住准备期过渡外观，两页都
+  在生成新码时复位 false，组件以 expiresAtUnix 为
+  key 重新布防）。创建时已过期不响震、只回调翻态，
+  与旧语义一致。无可见变化，50 个单测全绿。
 
 - v0.6.45：会话内文件传输重叠保护落地——对照「会话内
   文件传输重叠保护设计」一节：接收侧加 _offerOpen，
