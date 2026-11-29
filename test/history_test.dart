@@ -119,6 +119,33 @@ void main() {
       expect(back.first.peerName, '对方24');
     });
 
+    test('session history cap is per direction, no cross eviction', () {
+      var list = <SessionRecord>[];
+      // Five guest records first (the older direction).
+      for (var i = 0; i < 5; i++) {
+        list = SessionHistory.prepend(
+          list,
+          SessionRecord(
+              peerName: '被协助$i',
+              startedUnix: 100 + i,
+              durationSeconds: i,
+              role: 'guest'),
+        );
+      }
+      // Then a flood of host records beyond the cap.
+      for (var i = 0; i < 25; i++) {
+        list = SessionHistory.prepend(
+          list,
+          SessionRecord(peerName: '对方$i', startedUnix: i, durationSeconds: i),
+        );
+      }
+      expect(list.where((r) => r.isGuest).length, 5);
+      expect(list.where((r) => !r.isGuest).length, SessionHistory.maxEntries);
+      expect(list.first.peerName, '对方24');
+      // The saveAll path (capPerRole) agrees and is idempotent.
+      expect(SessionHistory.capPerRole(list).length, list.length);
+    });
+
     test('session record fps roundtrips, old records have none', () {
       final withFps = SessionHistory.parse(SessionHistory.encode(
         <SessionRecord>[

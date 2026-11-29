@@ -192,12 +192,32 @@ class SessionRecord {
 
 class SessionHistory {
   static const String _key = 'session_history';
+
+  /// Retention cap per direction (v0.6.44): host and guest
+  /// records are presented as two independent lists, so
+  /// each direction keeps its own [maxEntries].
   static const int maxEntries = 20;
 
-  /// Newest first, capped at [maxEntries].
+  /// The list with each direction capped at [maxEntries]:
+  /// walking newest-first, records of a direction beyond
+  /// its cap are dropped, the other direction is untouched
+  /// and the relative order is preserved. One helper for
+  /// every write path so they can never disagree.
+  static List<SessionRecord> capPerRole(List<SessionRecord> list) {
+    final counts = <String, int>{};
+    final out = <SessionRecord>[];
+    for (final r in list) {
+      final n = (counts[r.role] ?? 0) + 1;
+      counts[r.role] = n;
+      if (n <= maxEntries) out.add(r);
+    }
+    return out;
+  }
+
+  /// Newest first, capped per direction via [capPerRole].
   static List<SessionRecord> prepend(
       List<SessionRecord> list, SessionRecord record) {
-    return <SessionRecord>[record, ...list].take(maxEntries).toList();
+    return capPerRole(<SessionRecord>[record, ...list]);
   }
 
   static List<SessionRecord> parse(String? raw) {
@@ -269,10 +289,11 @@ class SessionHistory {
     await prefs.setString(_key, encode(withoutRole(list, role)));
   }
 
-  /// Replace the whole list (undo restore, v0.6.5).
+  /// Replace the whole list (undo restore, v0.6.5), capped
+  /// per direction like every other write (v0.6.44).
   static Future<void> saveAll(List<SessionRecord> list) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_key, encode(list.take(maxEntries).toList()));
+    await prefs.setString(_key, encode(capPerRole(list)));
   }
 
   static Future<void> clear() async {
