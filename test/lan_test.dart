@@ -91,6 +91,18 @@ void main() {
         isTrue);
   });
 
+  test('hostInputPaused drops input under either pause', () {
+    expect(
+        hostInputPaused(sensitivePaused: false, captureRevoked: false),
+        isFalse);
+    expect(hostInputPaused(sensitivePaused: true, captureRevoked: false),
+        isTrue);
+    expect(hostInputPaused(sensitivePaused: false, captureRevoked: true),
+        isTrue);
+    expect(hostInputPaused(sensitivePaused: true, captureRevoked: true),
+        isTrue);
+  });
+
   test('hostRejectStatusText names a vanished requester, else waits', () {
     expect(hostRejectStatusText(peerGone: true), '对方已取消连接。');
     expect(hostRejectStatusText(peerGone: false), '把码给对方，等对方连接。');

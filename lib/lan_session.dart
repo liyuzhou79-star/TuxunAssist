@@ -179,6 +179,19 @@ bool hostBusyForNewRequest({
 }) =>
     hasPending || sessionActive;
 
+/// Whether remote input (tap / swipe / key) must be dropped
+/// on the host right now (v0.6.54): while sharing is paused —
+/// a sensitive app is in the foreground, or the system has
+/// revoked capture — the controller is looking at a frozen
+/// frame, so its input would land blind on whatever is
+/// actually on screen. The frame pump has always stopped
+/// sending in these states; input now stops with it.
+bool hostInputPaused({
+  required bool sensitivePaused,
+  required bool captureRevoked,
+}) =>
+    sensitivePaused || captureRevoked;
+
 /// The host status line after a join request ends without
 /// a session (v0.6.42): a requester who vanished while the
 /// decision was still open is named as a cancellation; a

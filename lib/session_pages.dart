@@ -2373,6 +2373,17 @@ class _HostSessionPageState extends State<HostSessionPage>
         return;
       }
       if (msg['t'] == 'key') {
+        // While sharing is paused the controller is looking
+        // at a frozen frame: never dispatch its keys into
+        // whatever app is really in front (v0.6.54). The
+        // false result lets the controller say so honestly.
+        if (hostInputPaused(
+            sensitivePaused: _sensitivePaused,
+            captureRevoked: _captureRevoked)) {
+          await widget.secure
+              .sendJson(<String, dynamic>{'t': 'keyResult', 'ok': false});
+          return;
+        }
         final ok =
             await NativeBridge.dispatchKey((msg['key'] as String?) ?? '');
         await widget.secure
@@ -2390,6 +2401,16 @@ class _HostSessionPageState extends State<HostSessionPage>
           msg['t'] == 'fileOffer' ||
           msg['t'] == 'fileData') {
         await handleFileMessage(msg);
+        return;
+      }
+      // Tap / swipe fall through to here. While sharing is
+      // paused they are dropped, not dispatched (v0.6.54):
+      // the controller's frame is frozen, so its gestures
+      // would land blind on the real foreground app.
+      if ((msg['t'] == 'tap' || msg['t'] == 'swipe') &&
+          hostInputPaused(
+              sensitivePaused: _sensitivePaused,
+              captureRevoked: _captureRevoked)) {
         return;
       }
       final size = await NativeBridge.screenSize();
@@ -3013,6 +3034,15 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
   /// The disconnect actions stay live: they are the exit.
   bool get _controlsLive => !_peerGone && !_reconnecting;
 
+  /// Remote input (gestures + quick keys) is narrower than
+  /// the other controls (v0.6.54): while the host's sharing
+  /// is paused — sensitive app in front, or capture revoked —
+  /// this side is looking at a frozen frame, so input would
+  /// land blind. Text and file sending keep _controlsLive:
+  /// they never touch the host's foreground app.
+  bool get _inputLive =>
+      _controlsLive && !_sensitivePaused && !_capturePaused;
+
   String get _statusCategory {
     if (_peerGone) return 'gone';
     if (_reconnecting) return 'reconnecting';
@@ -3161,7 +3191,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                         }
                         return GestureDetector(
                           onTapUp: (details) async {
-                            if (!_controlsLive) return;
+                            if (!_inputLive) return;
                             final local = details.localPosition;
                             await secure.sendJson(<String, dynamic>{
                               't': 'tap',
@@ -3170,12 +3200,12 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                             });
                           },
                           onPanStart: (details) {
-                            if (!_controlsLive) return;
+                            if (!_inputLive) return;
                             _panStart = details.localPosition;
                             _panStartAt = DateTime.now();
                           },
                           onPanEnd: (details) async {
-                            if (!_controlsLive) return;
+                            if (!_inputLive) return;
                             final start = _panStart;
                             if (start == null) return;
                             final end = details.localPosition;
@@ -3263,7 +3293,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed:
-                        _controlsLive ? () => _sendKey('back') : null,
+                        _inputLive ? () => _sendKey('back') : null,
                     icon: const Icon(Icons.arrow_back),
                     label: const Text('返回'),
                   ),
@@ -3272,7 +3302,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed:
-                        _controlsLive ? () => _sendKey('home') : null,
+                        _inputLive ? () => _sendKey('home') : null,
                     icon: const Icon(Icons.home_outlined),
                     label: const Text('桌面'),
                   ),
@@ -3281,7 +3311,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed:
-                        _controlsLive ? () => _sendKey('recents') : null,
+                        _inputLive ? () => _sendKey('recents') : null,
                     icon: const Icon(Icons.layers_outlined),
                     label: const Text('最近'),
                   ),
