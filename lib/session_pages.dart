@@ -9,6 +9,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter/services.dart';
 
 import 'app_settings.dart';
+import 'countdown_ring.dart';
 import 'history.dart';
 import 'motion.dart';
 import 'sensitive_apps.dart';
@@ -138,7 +139,6 @@ class _HostPageState extends State<HostPage> {
           final secure = SecureChannel(channel, resumeCrypto);
           if (!mounted) return;
           final peerName = (msg['name'] as String?) ?? '对方';
-          final startedAt = DateTime.now();
           await Navigator.of(context).push<String>(
             MaterialPageRoute<String>(
               builder: (_) => HostSessionPage(
@@ -148,7 +148,7 @@ class _HostPageState extends State<HostPage> {
               ),
             ),
           );
-          await _recordSession(peerName, startedAt);
+          await _reloadHistory();
           if (mounted) {
             setState(() => _status = '上一次协助已结束。需要再次协助时，把新配对码给对方。');
           }
@@ -204,7 +204,6 @@ class _HostPageState extends State<HostPage> {
         });
         final secure = SecureChannel(channel, crypto);
         if (!mounted) return;
-        final startedAt = DateTime.now();
         final sessionResult = await Navigator.of(context).push<String>(
           MaterialPageRoute<String>(
             builder: (_) => HostSessionPage(
@@ -214,7 +213,7 @@ class _HostPageState extends State<HostPage> {
             ),
           ),
         );
-        await _recordSession(request.deviceName, startedAt);
+        await _reloadHistory();
         // Arm a 30 s resume window for this controller (same session key
         // only; the pairing code itself stays single-use).
         _resumeCrypto = crypto;
@@ -241,13 +240,10 @@ class _HostPageState extends State<HostPage> {
     _decision = null;
   }
 
-  /// Session history is local-only: peer name, start time, duration.
-  Future<void> _recordSession(String peerName, DateTime startedAt) async {
-    await SessionHistory.add(SessionRecord(
-      peerName: peerName,
-      startedUnix: startedAt.millisecondsSinceEpoch ~/ 1000,
-      durationSeconds: DateTime.now().difference(startedAt).inSeconds,
-    ));
+  /// Session records are written by HostSessionPage itself (v0.4.4,
+  /// it also holds the reported frame rate); this page only reads
+  /// them back for display. Records stay on this device only.
+  Future<void> _reloadHistory() async {
     final h = await SessionHistory.load();
     if (mounted) setState(() => _history = h);
   }
@@ -356,8 +352,17 @@ class _HostPageState extends State<HostPage> {
                   ),
                   const SizedBox(height: 8),
                   Center(
-                    child:
-                        Text(expired ? '配对码已失效，请重新生成。' : '还剩 $left 秒，只能用一次。'),
+                    child: expired
+                        ? const Text('配对码已失效，请重新生成。')
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              CountdownRing(
+                                  secondsLeft: left, totalSeconds: 300),
+                              const SizedBox(width: 10),
+                              Text('还剩 $left 秒，只能用一次。'),
+                            ],
+                          ),
                   ),
                   const SizedBox(height: 12),
                   Center(
@@ -534,7 +539,8 @@ class _HostPageState extends State<HostPage> {
                         leading: const Icon(Icons.person_outline),
                         title: Text(r.peerName),
                         subtitle: Text(
-                            '${formatSessionTime(r.startedUnix)} · ${formatDuration(r.durationSeconds)}'),
+                            '${formatSessionTime(r.startedUnix)} · ${formatDuration(r.durationSeconds)}'
+                            '${r.fps != null && r.fps! > 0 ? ' · ${formatFps(r.fps!)}' : ''}'),
                       ),
                 ],
               ),
@@ -1020,6 +1026,24 @@ class _HostSessionPageState extends State<HostSessionPage> {
   int _lastFrameCount = -1;
   String? _lastJpg;
   bool _ended = false;
+  final DateTime _startedAt = DateTime.now();
+  double? _peerFps;
+  bool _recorded = false;
+
+  /// Write this session into the local history exactly once (v0.4.4:
+  /// the session page holds the peer name, start time and the frame
+  /// rate the controller reported, so it records, the host page only
+  /// displays).
+  Future<void> _recordHistory() async {
+    if (_recorded) return;
+    _recorded = true;
+    await SessionHistory.add(SessionRecord(
+      peerName: widget.controllerName,
+      startedUnix: _startedAt.millisecondsSinceEpoch ~/ 1000,
+      durationSeconds: DateTime.now().difference(_startedAt).inSeconds,
+      fps: _peerFps,
+    ));
+  }
 
   @override
   void initState() {
@@ -1056,6 +1080,11 @@ class _HostSessionPageState extends State<HostSessionPage> {
         return;
       }
       if (msg['t'] == 'pong') return;
+      if (msg['t'] == 'stats') {
+        final f = (msg['fps'] as num?)?.toDouble();
+        if (f != null && f > 0) _peerFps = f;
+        return;
+      }
       if (msg['t'] == 'bye') {
         _end('ended');
         return;
@@ -1150,6 +1179,7 @@ class _HostSessionPageState extends State<HostSessionPage> {
   Future<void> _end([String result = 'ended']) async {
     if (_ended) return;
     _ended = true;
+    await _recordHistory();
     _pump?.cancel();
     _heartbeat?.cancel();
     try {
@@ -1174,6 +1204,7 @@ class _HostSessionPageState extends State<HostSessionPage> {
     if (!_ended) {
       // Page closed via the system back button: still stop everything.
       _ended = true;
+      _recordHistory();
       widget.secure.sendJson(<String, dynamic>{'t': 'bye'});
       NativeBridge.stopCapture();
       widget.secure.frames.destroy();
@@ -1314,6 +1345,28 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
   DateTime? _lastFrameAt;
   DateTime _lastActivity = DateTime.now();
   final List<DateTime> _frameTimes = <DateTime>[];
+  int _totalFrames = 0;
+  DateTime? _firstFrameAt;
+
+  /// Session average frame rate for the stats message (v0.4.4), or
+  /// null when there is nothing meaningful to report.
+  double? _sessionAvgFps() {
+    final first = _firstFrameAt;
+    if (first == null || _totalFrames < 2) return null;
+    final secs = DateTime.now().difference(first).inSeconds;
+    if (secs < 3) return null;
+    return _totalFrames / secs;
+  }
+
+  Future<void> _sendStats() async {
+    final fps = _sessionAvgFps();
+    if (fps == null) return;
+    try {
+      await secure.sendJson(<String, dynamic>{'t': 'stats', 'fps': fps});
+    } catch (_) {
+      // best effort only
+    }
+  }
   Timer? _ticker;
   Timer? _heartbeat;
 
@@ -1365,6 +1418,8 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
               _frameH = (msg['h'] as num?)?.toInt() ?? _frameH;
               _lastFrameAt = DateTime.now();
               _frameTimes.add(DateTime.now());
+              _totalFrames += 1;
+              _firstFrameAt ??= DateTime.now();
             });
           }
         } else if (msg['t'] == 'bye') {
@@ -1439,6 +1494,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
     _sub?.cancel();
     if (!_disconnected) {
       _disconnected = true;
+      _sendStats();
       secure.sendJson(<String, dynamic>{'t': 'bye'});
       secure.frames.destroy();
     }
@@ -1448,6 +1504,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
   Future<void> _disconnect() async {
     if (_disconnected) return;
     _disconnected = true;
+    await _sendStats();
     try {
       await secure.sendJson(<String, dynamic>{'t': 'bye'});
     } catch (_) {

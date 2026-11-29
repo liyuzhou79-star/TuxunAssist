@@ -4,13 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app_settings.dart';
+import 'countdown_ring.dart';
 import 'native_bridge.dart';
 import 'security_core.dart';
 import 'session_pages.dart';
 import 'motion.dart';
 import 'settings_page.dart';
 
-const String kAppVersion = '0.4.3';
+const String kAppVersion = '0.4.4';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -493,7 +494,17 @@ class _PairingPageState extends State<PairingPage> {
                   ),
                   const SizedBox(height: 8),
                   Center(
-                    child: Text(expired ? '已失效，请重新生成。' : '还剩 $left 秒，只能用一次。'),
+                    child: expired
+                        ? const Text('已失效，请重新生成。')
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              CountdownRing(
+                                  secondsLeft: left, totalSeconds: 300),
+                              const SizedBox(width: 10),
+                              Text('还剩 $left 秒，只能用一次。'),
+                            ],
+                          ),
                   ),
                   const SizedBox(height: 12),
                   Center(

@@ -51,6 +51,19 @@ void main() {
       expect(back.first.peerName, '对方24');
     });
 
+    test('session record fps roundtrips, old records have none', () {
+      final withFps = SessionHistory.parse(SessionHistory.encode(
+        <SessionRecord>[
+          const SessionRecord(
+              peerName: '对方', startedUnix: 5, durationSeconds: 90, fps: 2.75),
+        ],
+      ));
+      expect(withFps.first.fps, closeTo(2.75, 0.001));
+      final legacy = SessionHistory.parse('[{"peer":"x","at":1,"dur":2}]');
+      expect(legacy.first.fps, isNull);
+      expect(formatFps(2.75), '约 2.8 帧/秒');
+    });
+
     test('garbage input parses to empty, never throws', () {
       expect(RecentDevices.parse(null), isEmpty);
       expect(RecentDevices.parse('not json'), isEmpty);

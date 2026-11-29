@@ -92,16 +92,22 @@ class SessionRecord {
     required this.peerName,
     required this.startedUnix,
     required this.durationSeconds,
+    this.fps,
   });
 
   final String peerName;
   final int startedUnix;
   final int durationSeconds;
 
+  /// Average frame rate the controller reported at disconnect (v0.4.4).
+  /// Null for older records and for sessions with no usable stats.
+  final double? fps;
+
   Map<String, dynamic> toJson() => <String, dynamic>{
         'peer': peerName,
         'at': startedUnix,
         'dur': durationSeconds,
+        if (fps != null) 'fps': fps,
       };
 
   static SessionRecord? fromJson(Object? raw) {
@@ -110,6 +116,7 @@ class SessionRecord {
       peerName: (raw['peer'] as String?) ?? '对方',
       startedUnix: (raw['at'] as num?)?.toInt() ?? 0,
       durationSeconds: (raw['dur'] as num?)?.toInt() ?? 0,
+      fps: (raw['fps'] as num?)?.toDouble(),
     );
   }
 }
@@ -165,6 +172,9 @@ String formatSessionTime(int unixSeconds) {
   final mm = t.minute.toString().padLeft(2, '0');
   return '${t.month}月${t.day}日 $hh:$mm';
 }
+
+/// '约 2.8 帧/秒' for a session average frame rate.
+String formatFps(double fps) => '约 ${fps.toStringAsFixed(1)} 帧/秒';
 
 /// Short Chinese duration: '45 秒' / '3 分 20 秒' / '1 小时 5 分'.
 String formatDuration(int seconds) {
