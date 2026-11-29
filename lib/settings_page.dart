@@ -127,6 +127,7 @@ class _SettingsPageState extends State<SettingsPage> {
       'Root：${rootStatusLabel(RootStatusService.instance.status)}',
       '注入档位：${effectiveTierLabel(RootStatusService.instance.status, ShizukuStatusService.instance.status)}',
       '广播状态：${nsd['hostState'] ?? '未知'}',
+      '广播错误码：${nsd['hostError'] ?? '无'}',
       '发现状态：${nsd['discoveryState'] ?? '未知'}',
       '发现错误码：${nsd['discoveryError'] ?? '无'}',
       '画面清晰度：${AppSettings.streamQualityLabel(widthNow)}',
