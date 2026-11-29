@@ -13,7 +13,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.5';
+const String kAppVersion = '0.6.6';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -478,6 +478,7 @@ class PairingPage extends StatefulWidget {
 class _PairingPageState extends State<PairingPage> {
   final TextEditingController _input = TextEditingController();
   Timer? _timer;
+  int _lastLeft = 0;
   String _verifyMessage = '';
   String _fingerprint = '';
 
@@ -486,7 +487,14 @@ class _PairingPageState extends State<PairingPage> {
     super.initState();
     _generate();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      // One buzz at the moment the code expires (v0.6.6).
+      final left = AppState.lastPairing?.secondsLeft ?? 0;
+      if (_lastLeft > 0 && left <= 0) {
+        HapticFeedback.mediumImpact();
+      }
+      _lastLeft = left;
+      setState(() {});
     });
   }
 
@@ -595,8 +603,8 @@ class _PairingPageState extends State<PairingPage> {
                         OutlinedButton.icon(
                           onPressed: expired || pairing == null
                               ? null
-                              : () =>
-                                  showBigCodeDialog(context, pairing.code),
+                              : () => showBigCodeDialog(context, pairing.code,
+                                  expiresAtUnix: pairing.expiresAtUnix),
                           icon: const Icon(Icons.format_size),
                           label: const Text('大字'),
                         ),

@@ -503,6 +503,7 @@ class _HostPageState extends State<HostPage> {
   SessionCrypto? _resumeCrypto;
   ResumeGuard? _resumeGuard;
   Timer? _ticker;
+  int _lastLeft = 0;
   Timer? _nsdTimer;
   Map<String, dynamic> _nsd = <String, dynamic>{};
   bool _a11y = false;
@@ -517,7 +518,15 @@ class _HostPageState extends State<HostPage> {
       if (mounted) setState(() => _history = h);
     });
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      // One buzz at the moment the code expires (v0.6.6): only on
+      // the >0 -> 0 transition, so regenerating re-arms it silently.
+      final left = _hostPairing?.secondsLeft ?? 0;
+      if (_lastLeft > 0 && left <= 0) {
+        HapticFeedback.mediumImpact();
+      }
+      _lastLeft = left;
+      setState(() {});
     });
     _nsdTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
       final s = await NativeBridge.nsdStatus();
@@ -918,7 +927,9 @@ class _HostPageState extends State<HostPage> {
                           onPressed: expired || _pairing == null
                               ? null
                               : () => showBigCodeDialog(
-                                  context, _pairing!.code),
+                                  context, _pairing!.code,
+                                  expiresAtUnix:
+                                      _hostPairing?.expiresAtUnix),
                           icon: const Icon(Icons.format_size),
                           label: const Text('大字'),
                         ),

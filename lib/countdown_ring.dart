@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'motion.dart';
@@ -17,28 +19,14 @@ Future<void> speakPairingCode(BuildContext context, String code) async {
 
 /// Full-size pairing code display (v0.4.7): for reading the code out
 /// loud or showing it across the room. Display only — it never changes
-/// the code or its countdown.
-Future<void> showBigCodeDialog(BuildContext context, String code) {
-  final spaced = code.split('').join(' ');
+/// the code or its countdown. When [expiresAtUnix] is given, the
+/// dialog shows the live remaining seconds (v0.6.6).
+Future<void> showBigCodeDialog(BuildContext context, String code,
+    {int? expiresAtUnix}) {
   return showM3Dialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 8),
-          Text(
-            spaced,
-            textAlign: TextAlign.center,
-            style: Theme.of(ctx).textTheme.displayLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 4,
-                ),
-          ),
-          const SizedBox(height: 16),
-          const Text('念给对方听，或让对方照着输。'),
-        ],
-      ),
+      content: _BigCodeContent(code: code, expiresAtUnix: expiresAtUnix),
       actions: [
         TextButton.icon(
           onPressed: () => speakPairingCode(ctx, code),
@@ -52,6 +40,77 @@ Future<void> showBigCodeDialog(BuildContext context, String code) {
       ],
     ),
   );
+}
+
+/// Big-code dialog body; owns a 1-second timer while an expiry is
+/// shown, and stops it at zero (v0.6.6).
+class _BigCodeContent extends StatefulWidget {
+  const _BigCodeContent({required this.code, this.expiresAtUnix});
+
+  final String code;
+  final int? expiresAtUnix;
+
+  @override
+  State<_BigCodeContent> createState() => _BigCodeContentState();
+}
+
+class _BigCodeContentState extends State<_BigCodeContent> {
+  Timer? _timer;
+
+  int get _left => widget.expiresAtUnix == null
+      ? -1
+      : widget.expiresAtUnix! -
+          DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.expiresAtUnix != null) {
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        setState(() {});
+        if (_left <= 0) _timer?.cancel();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final spaced = widget.code.split('').join(' ');
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(height: 8),
+        Text(
+          spaced,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                fontWeight: FontWeight.bold,
+                letterSpacing: 4,
+              ),
+        ),
+        const SizedBox(height: 16),
+        const Text('念给对方听，或让对方照着输。'),
+        if (widget.expiresAtUnix != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _left > 0 ? '还剩 $_left 秒' : '配对码已失效，请重新生成。',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: _left > 0
+                      ? Theme.of(context).colorScheme.onSurfaceVariant
+                      : Theme.of(context).colorScheme.error,
+                ),
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 /// Small ring showing the remaining fraction of a pairing code's life
