@@ -40,6 +40,11 @@ Future<void> showBigCodeDialog(BuildContext context, String code) {
         ],
       ),
       actions: [
+        TextButton.icon(
+          onPressed: () => speakPairingCode(ctx, code),
+          icon: const Icon(Icons.volume_up_outlined),
+          label: const Text('朗读'),
+        ),
         FilledButton(
           onPressed: () => Navigator.of(ctx).pop(),
           child: const Text('关闭'),
