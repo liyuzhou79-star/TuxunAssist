@@ -48,6 +48,24 @@ String formatBytes(int bytes) {
   return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }
 
+/// True when [host] consists only of digits and dots yet is
+/// not a valid IPv4 address (v0.6.15) — almost certainly a
+/// mistyped IP. Hostnames (letters) and valid IPs return
+/// false, so the connect flow only short-circuits the
+/// hopeless case instead of waiting out a connect timeout.
+bool looksLikeBrokenIpv4(String host) {
+  if (host.isEmpty) return false;
+  if (!RegExp(r'^[0-9.]+$').hasMatch(host)) return false;
+  final parts = host.split('.');
+  if (parts.length != 4) return true;
+  for (final p in parts) {
+    if (p.isEmpty || p.length > 3) return true;
+    final n = int.tryParse(p);
+    if (n == null || n > 255) return true;
+  }
+  return false;
+}
+
 /// Strip any path components from a peer-supplied file name.
 String sanitizeFileName(String name) {
   final base = name.replaceAll('\\', '/').split('/').last.trim();

@@ -1347,6 +1347,28 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
       _nsd['hostState'] == 'registering' ||
       _nsd['hostState'] == 'failed';
 
+  /// Whether [host] is the address currently filled by a list
+  /// tap (v0.6.15). Manual address edits clear _pickedName,
+  /// which clears the mark too — the mark always matches the
+  /// '已选设备' message line.
+  bool _isPicked(String? host) =>
+      host != null && _pickedName != null && host == _ipInput.text;
+
+  /// Trailing icon for device/recent rows: a primary check
+  /// for the picked row, the usual arrow otherwise.
+  Widget _pickedTrailing(String? host, String keyPrefix) {
+    final picked = _isPicked(host);
+    return fadeSwitch(
+      context: context,
+      ms: 200,
+      child: Icon(
+        picked ? Icons.check_circle : Icons.arrow_forward_ios,
+        key: ValueKey<String>('$keyPrefix-${picked ? 'on' : 'off'}'),
+        color: picked ? Theme.of(context).colorScheme.primary : null,
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1483,6 +1505,10 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
       setState(() => _message = '请填写对方的地址和 6 位配对码。');
       return;
     }
+    if (looksLikeBrokenIpv4(host)) {
+      setState(() => _message = '地址格式不对，看起来不像完整的 IP 地址。');
+      return;
+    }
     setState(() {
       _connecting = true;
       _message = '正在连接，等待对方点“同意”…';
@@ -1610,7 +1636,8 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                         leading: const Icon(Icons.phone_android),
                         title: Text((d['name'] as String?) ?? 'TuxunAssist'),
                         subtitle: Text('${d['host']}'),
-                        trailing: const Icon(Icons.arrow_forward_ios),
+                        trailing: _pickedTrailing(
+                            d['host'] as String?, 'dev-${d['host']}'),
                         onTap: () {
                           setState(() {
                             _ipInput.text = (d['host'] as String?) ?? '';
@@ -1680,7 +1707,8 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                           title: Text(r.displayName),
                           subtitle: Text(
                               '${r.host} · ${formatSessionTime(r.lastConnectedUnix)}'),
-                          trailing: const Icon(Icons.arrow_forward_ios),
+                          trailing:
+                              _pickedTrailing(r.host, 'recent-${r.host}'),
                           onTap: () {
                             setState(() {
                               _ipInput.text = r.host;

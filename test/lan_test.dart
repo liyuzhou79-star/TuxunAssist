@@ -38,6 +38,17 @@ void main() {
     expect(sanitizeFileName(''), 'file');
   });
 
+  test('looksLikeBrokenIpv4 flags digit/dot typos only', () {
+    expect(looksLikeBrokenIpv4('192.168.1'), isTrue);
+    expect(looksLikeBrokenIpv4('192.168.1.256'), isTrue);
+    expect(looksLikeBrokenIpv4('192.168..1'), isTrue);
+    expect(looksLikeBrokenIpv4('1234'), isTrue);
+    expect(looksLikeBrokenIpv4('192.168.1.1'), isFalse);
+    expect(looksLikeBrokenIpv4('10.0.0.255'), isFalse);
+    expect(looksLikeBrokenIpv4('myhost'), isFalse);
+    expect(looksLikeBrokenIpv4(''), isFalse);
+  });
+
   test('send after destroy is a silent no-op, never throws', () async {
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((_) {});
