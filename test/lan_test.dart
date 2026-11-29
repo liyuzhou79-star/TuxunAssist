@@ -96,6 +96,26 @@ void main() {
     expect(hostRejectStatusText(peerGone: false), '把码给对方，等对方连接。');
   });
 
+  test('parsePairingQr accepts only a real pairing payload', () {
+    final ok = parsePairingQr('{"ip":"192.168.1.8","port":47810,"code":"123456"}');
+    expect(ok, isNotNull);
+    expect(ok!.ip, '192.168.1.8');
+    expect(ok.code, '123456');
+    // Foreign JSON objects: fields missing or empty.
+    expect(parsePairingQr('{}'), isNull);
+    expect(parsePairingQr('{"ip":"192.168.1.8"}'), isNull);
+    expect(parsePairingQr('{"code":"123456"}'), isNull);
+    expect(parsePairingQr('{"ip":"","code":"123456"}'), isNull);
+    // Code must be exactly 6 digits.
+    expect(parsePairingQr('{"ip":"192.168.1.8","code":"12345"}'), isNull);
+    expect(parsePairingQr('{"ip":"192.168.1.8","code":"1234567"}'), isNull);
+    expect(parsePairingQr('{"ip":"192.168.1.8","code":"12345a"}'), isNull);
+    // Not a JSON object at all.
+    expect(parsePairingQr('[1,2]'), isNull);
+    expect(parsePairingQr('"123456"'), isNull);
+    expect(parsePairingQr('hello'), isNull);
+  });
+
   test('send after destroy is a silent no-op, never throws', () async {
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((_) {});

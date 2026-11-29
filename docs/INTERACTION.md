@@ -1785,6 +1785,28 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
 
 ---
 
+## 扫码结果校验对齐设计（v0.6.50，先审计后实现）
+
+- **审计**：协助别人页的 _scan 只判「扫到的内容能不能
+  jsonDecode 成 Map」，不判内容是不是配对码：扫到别的
+  App 的 JSON 二维码（字段对不上）时，ip/code 取不到就
+  按空串把地址和配对码两个输入框清掉，还报「已填入地
+  址和配对码。」——既毁掉用户已经手输的内容，又报了假
+  成功。非 Map 的 JSON 和纯文本会抛错走对分支，所以缺
+  口只在「是 Map 但不是配对码」这一档。
+- **修法**：纯函数 parsePairingQr（lan_session.dart）：
+  解码为 JSON 对象、ip 非空、code 为 6 位数字，三条全
+  满足才返回 (ip, code)，其余一律 null。_scan 拿到
+  null 只报「不是 TuxunAssist 的配对二维码。」、不碰两
+  个输入框；拿到值才填入并报已填入。单测覆盖：正常
+  码、空/缺字段 Map、非 Map JSON、纯文本、位数不对的
+  code。
+- **交互与动画**：扫码成功轻震（v0.6.25）在扫码页一侧、
+  与内容校验无关，不变；消息行既有 fadeSwitch 规格不
+  变。手输路径（_connect 的格式把关）不动。
+
+---
+
 ## 落地对照（每版交付时更新）
 
 - v0.2.0：全局 Zoom 转场主题、紫色种子 + 大圆角主题、主页设计卡（图标标题行/双主卡/
@@ -1825,6 +1847,13 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
   失败自动退回无障碍；权限页新增 Shizuku 卡（未授权时有请求授权按钮），
   设置页 Shizuku 行显示真实状态。采集仍走 MediaProjection 不变。
   顺带补回 requestNearbyPermissions 的调用点（v0.3.0 合并时漏掉）。
+
+- v0.6.50：扫码结果校验对齐落地——对照「扫码结果校验
+  对齐设计」一节：新增纯函数 parsePairingQr（JSON 对
+  象 + ip 非空 + code 恰好 6 位数字才认，其余一律
+  null，+1 单测组，51 个全绿）；_scan 拿到 null 只报
+  「不是 TuxunAssist 的配对二维码。」、不再清掉用户
+  已手输的地址和码，也不报假成功。
 
 - v0.6.49：诊断信息广播错误码对齐落地——对照「诊断信
   息广播错误码对齐设计」一节：_copyDiagnostics 在

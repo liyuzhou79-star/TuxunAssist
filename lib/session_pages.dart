@@ -1579,14 +1579,16 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
       MaterialPageRoute<String>(builder: (_) => const ScannerPage()),
     );
     if (raw == null || !mounted) return;
-    try {
-      final data = jsonDecode(raw) as Map<String, dynamic>;
-      _ipInput.text = (data['ip'] as String?) ?? '';
-      _codeInput.text = (data['code'] as String?) ?? '';
-      setState(() => _message = '已填入地址和配对码。');
-    } catch (_) {
+    // Only a real pairing payload fills the form (v0.6.50):
+    // a foreign QR must not clear what the user already typed.
+    final parsed = parsePairingQr(raw);
+    if (parsed == null) {
       setState(() => _message = '不是 TuxunAssist 的配对二维码。');
+      return;
     }
+    _ipInput.text = parsed.ip;
+    _codeInput.text = parsed.code;
+    setState(() => _message = '已填入地址和配对码。');
   }
 
   Future<void> _connect() async {

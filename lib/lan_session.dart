@@ -87,6 +87,29 @@ String reconnectStatusText(int? secondsLeft) {
   return '连接中断，正在重连…（还剩 $secondsLeft 秒）';
 }
 
+/// Parse a scanned pairing QR payload (v0.6.50). Returns the
+/// (ip, code) pair only when the payload really is one of
+/// ours: a JSON object with a non-empty ip and a code of
+/// exactly 6 digits. Anything else — foreign JSON, missing
+/// or empty fields, plain text — is null, so the caller can
+/// say 'not ours' without touching the form fields (the old
+/// check only asked "does it decode as a Map" and happily
+/// cleared both fields for a foreign QR).
+({String ip, String code})? parsePairingQr(String raw) {
+  Object? data;
+  try {
+    data = jsonDecode(raw);
+  } catch (_) {
+    return null;
+  }
+  if (data is! Map<String, dynamic>) return null;
+  final ip = (data['ip'] as String?) ?? '';
+  final code = (data['code'] as String?) ?? '';
+  if (ip.isEmpty || code.length != 6) return null;
+  if (!code.codeUnits.every((u) => u >= 0x30 && u <= 0x39)) return null;
+  return (ip: ip, code: code);
+}
+
 /// Join-page discovery status line (v0.6.29). The bridge
 /// retries a failed discovery a bounded number of times and
 /// then settles into 'failedFinal'; the line must stop
