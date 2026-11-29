@@ -1550,13 +1550,49 @@ class ScannerPage extends StatefulWidget {
 }
 
 class _ScannerPageState extends State<ScannerPage> {
+  final MobileScannerController _controller = MobileScannerController();
   bool _done = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('扫描配对二维码')),
+      appBar: AppBar(
+        title: const Text('扫描配对二维码'),
+        actions: [
+          // Torch state comes from the controller, so the icon
+          // always shows the real state (v0.6.0).
+          ValueListenableBuilder<MobileScannerState>(
+            valueListenable: _controller,
+            builder: (context, state, _) {
+              final torch = state.torchState;
+              return IconButton(
+                icon: Icon(
+                  torch == TorchState.on
+                      ? Icons.flashlight_on
+                      : Icons.flashlight_off,
+                ),
+                tooltip: '手电筒',
+                onPressed: torch == TorchState.unavailable
+                    ? null
+                    : () => _controller.toggleTorch(),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.cameraswitch_outlined),
+            tooltip: '切换摄像头',
+            onPressed: () => _controller.switchCamera(),
+          ),
+        ],
+      ),
       body: MobileScanner(
+        controller: _controller,
         onDetect: (capture) {
           if (_done) return;
           for (final barcode in capture.barcodes) {
