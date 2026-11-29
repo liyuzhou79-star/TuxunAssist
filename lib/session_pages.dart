@@ -2482,6 +2482,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
   bool _peerGone = false;
   bool _disconnected = false;
   bool _reconnecting = false;
+  DateTime? _reconnectDeadline;
   bool _sensitivePaused = false;
   DateTime? _lastFrameAt;
   DateTime _lastActivity = DateTime.now();
@@ -2635,6 +2636,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
     await _sub?.cancel();
     await old.frames.destroy();
     final deadline = DateTime.now().add(const Duration(seconds: 30));
+    _reconnectDeadline = deadline;
     while (mounted && !_disconnected && DateTime.now().isBefore(deadline)) {
       FrameChannel? channel;
       try {
@@ -2655,7 +2657,12 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
           final channel2 = SecureChannel(channel, widget.crypto);
           _lastActivity = DateTime.now();
           _attach(channel2);
-          if (mounted) setState(() => _reconnecting = false);
+          if (mounted) {
+            setState(() {
+              _reconnecting = false;
+              _reconnectDeadline = null;
+            });
+          }
           return;
         }
         await channel.destroy();
@@ -2667,6 +2674,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
     if (mounted) {
       setState(() {
         _reconnecting = false;
+        _reconnectDeadline = null;
         _peerGone = true;
       });
     }
@@ -2749,7 +2757,9 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
       case 'gone':
         return '对方已断开。';
       case 'reconnecting':
-        return '连接中断，正在重连…';
+        final left =
+            _reconnectDeadline?.difference(DateTime.now()).inSeconds;
+        return reconnectStatusText(left);
       case 'sensitive':
         return '敏感应用已暂停共享';
       case 'stale':

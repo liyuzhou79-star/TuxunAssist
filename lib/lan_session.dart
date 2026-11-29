@@ -66,6 +66,18 @@ bool looksLikeBrokenIpv4(String host) {
   return false;
 }
 
+/// Controller status line while auto-reconnect runs (v0.6.24):
+/// the 30-second resume window counts down, so the user can
+/// see how long the app will keep trying before giving up.
+/// Unknown or past-the-deadline values fall back to the plain
+/// line (the status flips to "gone" right after anyway).
+String reconnectStatusText(int? secondsLeft) {
+  if (secondsLeft == null || secondsLeft < 0) {
+    return '连接中断，正在重连…';
+  }
+  return '连接中断，正在重连…（还剩 $secondsLeft 秒）';
+}
+
 /// Strip any path components from a peer-supplied file name.
 String sanitizeFileName(String name) {
   final base = name.replaceAll('\\', '/').split('/').last.trim();

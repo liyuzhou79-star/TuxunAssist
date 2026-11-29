@@ -49,6 +49,14 @@ void main() {
     expect(looksLikeBrokenIpv4(''), isFalse);
   });
 
+  test('reconnectStatusText counts down only with a sane value', () {
+    expect(reconnectStatusText(30), '连接中断，正在重连…（还剩 30 秒）');
+    expect(reconnectStatusText(1), '连接中断，正在重连…（还剩 1 秒）');
+    expect(reconnectStatusText(0), '连接中断，正在重连…（还剩 0 秒）');
+    expect(reconnectStatusText(null), '连接中断，正在重连…');
+    expect(reconnectStatusText(-3), '连接中断，正在重连…');
+  });
+
   test('send after destroy is a silent no-op, never throws', () async {
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((_) {});
