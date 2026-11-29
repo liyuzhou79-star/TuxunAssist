@@ -19,7 +19,7 @@ import 'security_core.dart';
 ///   prompt with the joiner's device name. Only after the assisted user
 ///   taps "agree" does the host answer:
 ///   host -> joiner : {"t":"accept","pub":<base64 public key>} or
-///                    {"t":"reject","why":"code"|"user"|"locked"|"expired"}
+///                    {"t":"reject","why":"code"|"user"|"locked"|"expired"|"used"}
 /// After accept, both sides derive the session key via X25519 (Rust core)
 /// and every later payload is nonce||ciphertext of a UTF-8 JSON message:
 ///   {"t":"frame","seq":n,"w":w,"h":h,"jpg":<base64 jpeg>}  host -> joiner
