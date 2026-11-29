@@ -496,6 +496,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   HostPairing? _hostPairing;
   SessionCrypto? _crypto;
   ServerSocket? _server;
+  bool _listenFailed = false;
   String? _ip;
   String _status = '正在准备…';
   JoinRequest? _pending;
@@ -554,16 +555,47 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     final customName = await AppSettings.deviceName();
     _customName = customName;
     await NativeBridge.startNsdHost(customName.isEmpty ? null : customName);
-    try {
-      _server = await ServerSocket.bind(InternetAddress.anyIPv4, sessionPort);
-      _server!.listen(_onSocket);
-    } catch (e) {
-      if (mounted) setState(() => _status = '无法启动监听：$e');
-    }
+    final listening = await _startServer();
     _regenerate();
     if (mounted) {
-      setState(() => _status = '把码给对方，等对方连接。');
+      setState(() {
+        _listenFailed = !listening;
+        // A failed start used to be overwritten by the waiting
+        // text right below it (pre-v0.6.13): the page looked
+        // fine while nobody could connect. The failure now
+        // stays visible until a retry succeeds.
+        _status = listening ? '把码给对方，等对方连接。' : '监听没能启动，对方连不进来。';
+      });
     }
+  }
+
+  /// Starts the listen socket peers connect to. Split out of
+  /// _setup (v0.6.13) so a failed start can be retried from the
+  /// status card. shared binding lets a quick leave/re-enter
+  /// rebind the port instead of failing while the previous
+  /// listener's connections are still draining.
+  Future<bool> _startServer() async {
+    try {
+      _server = await ServerSocket.bind(
+        InternetAddress.anyIPv4,
+        sessionPort,
+        shared: true,
+      );
+      _server!.listen(_onSocket);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Retry after a failed listen start (v0.6.13).
+  Future<void> _retryServer() async {
+    final ok = await _startServer();
+    if (!mounted) return;
+    setState(() {
+      _listenFailed = !ok;
+      _status = ok ? '把码给对方，等对方连接。' : '监听没能启动，对方连不进来。';
+    });
   }
 
   void _regenerate() {
@@ -1065,6 +1097,14 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
+                  if (_listenFailed)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: _retryServer,
+                        child: const Text('重新开启监听'),
+                      ),
+                    ),
                   const SizedBox(height: 8),
                   Text(_a11y ? '无障碍已开启，对方可操作。' : '无障碍未开启，对方只能看。'),
                   if (!_a11y)
