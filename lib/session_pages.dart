@@ -313,6 +313,7 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
 
   bool _fileBusy = false;
   Completer<bool>? _fileAnswer;
+  bool _offerOpen = false;
   bool _expectFile = false;
   int _pendingFileSize = 0;
   String? _receivedFileName;
@@ -373,7 +374,12 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
   Future<bool> handleFileMessage(Map<String, dynamic> msg) async {
     switch (msg['t']) {
       case 'fileAnswer':
-        _fileAnswer?.complete(msg['ok'] == true);
+        // A duplicate answer must not complete an already-
+        // completed completer — that throws (v0.6.45).
+        final answer = _fileAnswer;
+        if (answer != null && !answer.isCompleted) {
+          answer.complete(msg['ok'] == true);
+        }
         return true;
       case 'fileOffer':
         await _onFileOffer(msg);
@@ -402,23 +408,37 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
       await _answerOffer(false);
       return;
     }
-    final ok = await showM3Dialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('对方想发来文件'),
-        content: Text('$name\n${formatBytes(size)}'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('拒绝'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('接收'),
-          ),
-        ],
-      ),
-    );
+    // One offer decision at a time (v0.6.45): a second
+    // offer while the confirm dialog is up is refused at
+    // once instead of stacking another dialog — the same
+    // rule the host applies to join requests (v0.6.40).
+    if (_offerOpen) {
+      await _answerOffer(false);
+      return;
+    }
+    _offerOpen = true;
+    bool? ok;
+    try {
+      ok = await showM3Dialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('对方想发来文件'),
+          content: Text('$name\n${formatBytes(size)}'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('拒绝'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('接收'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      _offerOpen = false;
+    }
     if (ok == true) {
       _expectFile = true;
       _pendingFileSize = size;
