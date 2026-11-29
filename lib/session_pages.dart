@@ -509,6 +509,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   String _status = '正在准备…';
   JoinRequest? _pending;
   Completer<bool>? _decision;
+  bool _sessionActive = false;
   SessionCrypto? _resumeCrypto;
   ResumeGuard? _resumeGuard;
   Timer? _ticker;
@@ -641,6 +642,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           final secure = SecureChannel(channel, resumeCrypto);
           if (!mounted) return;
           final peerName = (msg['name'] as String?) ?? '对方';
+          _sessionActive = true;
           final resumeResult = await Navigator.of(context).push<String>(
             MaterialPageRoute<String>(
               builder: (_) => HostSessionPage(
@@ -650,6 +652,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
               ),
             ),
           );
+          _sessionActive = false;
           await _reloadHistory();
           if (mounted) {
             // Same end-of-session copy as the fresh path
@@ -687,6 +690,20 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'code'});
           return;
         }
+        // One decision at a time (v0.6.40): while a request
+        // is waiting for the user's tap, or a session page
+        // is up, a further verified hello is refused at
+        // once with the plain 'user' reason. It must never
+        // replace the pending request (the first joiner
+        // would be orphaned with no answer at all) or queue
+        // invisibly under a session page. The code verify
+        // above ran first, so wrong-code counting and the
+        // lock behave exactly as before.
+        if (hostBusyForNewRequest(
+            hasPending: _pending != null, sessionActive: _sessionActive)) {
+          channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'user'});
+          return;
+        }
         final request = JoinRequest(
           deviceName: (msg['name'] as String?) ?? '未知设备',
           peerPublic: peerPublic,
@@ -704,12 +721,18 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
         final completer = Completer<bool>();
         _decision = completer;
         final accepted = await completer.future;
-        if (!mounted) return;
-        setState(() => _pending = null);
         if (!accepted) {
+          // The reject goes out even when this page is
+          // already gone: dispose() completes the decision
+          // with false, and the joiner must hear it instead
+          // of hanging until its own timeout (v0.6.40).
+          // FrameChannel.send never throws.
           channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'user'});
+          if (mounted) setState(() => _pending = null);
           return;
         }
+        if (!mounted) return;
+        setState(() => _pending = null);
         await crypto.derive(peerPublic);
         // Tell the controller whether taps can work at all (v0.5.0):
         // read fresh at accept time, rides along with the accept.
@@ -721,6 +744,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
         });
         final secure = SecureChannel(channel, crypto);
         if (!mounted) return;
+        _sessionActive = true;
         final sessionResult = await Navigator.of(context).push<String>(
           MaterialPageRoute<String>(
             builder: (_) => HostSessionPage(
@@ -730,6 +754,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
             ),
           ),
         );
+        _sessionActive = false;
         await _reloadHistory();
         // Arm a 30 s resume window for this controller (same session key
         // only; the pairing code itself stays single-use).
@@ -966,7 +991,14 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                       alignment: WrapAlignment.center,
                       children: [
                         OutlinedButton.icon(
-                          onPressed: () => setState(_regenerate),
+                          // While a request waits for a decision
+                          // the code must not change under it
+                          // (v0.6.40): regenerating would swap
+                          // the pairing and orphan the waiting
+                          // requester.
+                          onPressed: _pending == null
+                              ? () => setState(_regenerate)
+                              : null,
                           icon: const Icon(Icons.refresh),
                           label: const Text('重新生成'),
                         ),

@@ -80,6 +80,17 @@ void main() {
     expect(hostSessionEndText(''), '上一次协助已结束。需要再次协助时，把新配对码给对方。');
   });
 
+  test('hostBusyForNewRequest refuses only when pending or in session', () {
+    expect(hostBusyForNewRequest(hasPending: false, sessionActive: false),
+        isFalse);
+    expect(hostBusyForNewRequest(hasPending: true, sessionActive: false),
+        isTrue);
+    expect(hostBusyForNewRequest(hasPending: false, sessionActive: true),
+        isTrue);
+    expect(hostBusyForNewRequest(hasPending: true, sessionActive: true),
+        isTrue);
+  });
+
   test('send after destroy is a silent no-op, never throws', () async {
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((_) {});

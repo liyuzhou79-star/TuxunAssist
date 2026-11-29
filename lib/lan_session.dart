@@ -129,6 +129,19 @@ String hostSessionEndText(String? result) {
   return '上一次协助已结束。需要再次协助时，把新配对码给对方。';
 }
 
+/// Whether a newly verified join request must be refused
+/// because the host is already busy: a request is waiting
+/// for the user's decision, or a session page is up. The
+/// refusal uses the plain 'user' reason — the requester
+/// learns nothing beyond "not accepted" (v0.6.40). This
+/// is only consulted after the pairing code verifies, so
+/// wrong-code counting and the lock behave as before.
+bool hostBusyForNewRequest({
+  required bool hasPending,
+  required bool sessionActive,
+}) =>
+    hasPending || sessionActive;
+
 /// Strip any path components from a peer-supplied file name.
 String sanitizeFileName(String name) {
   final base = name.replaceAll('\\', '/').split('/').last.trim();
