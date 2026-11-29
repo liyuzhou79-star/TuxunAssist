@@ -1645,6 +1645,9 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                                 : raw;
                             _message = '已选设备，输入配对码即可。';
                           });
+                          if (_codeInput.text.isEmpty) {
+                            _codeFocus.requestFocus();
+                          }
                         },
                       ),
                   if (_recents.isNotEmpty) ...[
@@ -1712,6 +1715,9 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                               _pickedName = r.name;
                               _message = '已选设备，输入配对码即可。';
                             });
+                            if (_codeInput.text.isEmpty) {
+                              _codeFocus.requestFocus();
+                            }
                           },
                           onLongPress: () => _renameRecent(r),
                         ),
