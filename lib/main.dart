@@ -11,7 +11,7 @@ import 'session_pages.dart';
 import 'motion.dart';
 import 'settings_page.dart';
 
-const String kAppVersion = '0.5.3';
+const String kAppVersion = '0.5.4';
 
 void main() {
   runApp(const TuxunAssistApp());

@@ -1634,6 +1634,7 @@ class _HostSessionPageState extends State<HostSessionPage>
         // liveness check below handles a dead channel
       }
       if (DateTime.now().difference(_lastActivity).inSeconds > 10) {
+        HapticFeedback.lightImpact();
         _end('lost');
       }
     });
@@ -1651,6 +1652,9 @@ class _HostSessionPageState extends State<HostSessionPage>
         return;
       }
       if (msg['t'] == 'bye') {
+        // Peer ended the session: one tap so the host notices even
+        // without looking at the screen (v0.5.4).
+        HapticFeedback.lightImpact();
         _end('ended');
         return;
       }
@@ -2019,6 +2023,9 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
   @override
   void initState() {
     super.initState();
+    // The session page opening means the host accepted (v0.5.4):
+    // one light tap confirms "we're in" without watching the screen.
+    HapticFeedback.lightImpact();
     AppSettings.keepScreenOn().then((on) {
       if (on) NativeBridge.setKeepScreenOn(true);
     });
