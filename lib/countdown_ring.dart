@@ -2,6 +2,40 @@ import 'package:flutter/material.dart';
 
 import 'motion.dart';
 
+/// Full-size pairing code display (v0.4.7): for reading the code out
+/// loud or showing it across the room. Display only — it never changes
+/// the code or its countdown.
+Future<void> showBigCodeDialog(BuildContext context, String code) {
+  final spaced = code.split('').join(' ');
+  return showM3Dialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 8),
+          Text(
+            spaced,
+            textAlign: TextAlign.center,
+            style: Theme.of(ctx).textTheme.displayLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 4,
+                ),
+          ),
+          const SizedBox(height: 16),
+          const Text('念给对方听，或让对方照着输。'),
+        ],
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('关闭'),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Small ring showing the remaining fraction of a pairing code's life
 /// (v0.4.4). Pure display: not tappable, changes no pairing behaviour.
 /// Turns error-coloured for the last 30 seconds.

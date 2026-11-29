@@ -187,6 +187,7 @@ class _HostPageState extends State<HostPage> {
   Timer? _nsdTimer;
   Map<String, dynamic> _nsd = <String, dynamic>{};
   bool _a11y = false;
+  String _customName = '';
   List<SessionRecord> _history = <SessionRecord>[];
 
   @override
@@ -222,6 +223,7 @@ class _HostPageState extends State<HostPage> {
     _ip = await NativeBridge.localIp();
     _a11y = await NativeBridge.accessibilityEnabled();
     final customName = await AppSettings.deviceName();
+    _customName = customName;
     await NativeBridge.startNsdHost(customName.isEmpty ? null : customName);
     try {
       _server = await ServerSocket.bind(InternetAddress.anyIPv4, sessionPort);
@@ -367,6 +369,17 @@ class _HostPageState extends State<HostPage> {
   void _decide(bool ok) {
     _decision?.complete(ok);
     _decision = null;
+  }
+
+  /// Re-register the NSD broadcast without leaving the page (v0.4.7):
+  /// for when the router changed or the broadcast got stuck and the
+  /// other side cannot find this phone.
+  Future<void> _rebroadcast() async {
+    await NativeBridge.stopNsdHost();
+    await NativeBridge.startNsdHost(_customName.isEmpty ? null : _customName);
+    if (mounted) {
+      setState(() => _nsd = <String, dynamic>{'hostState': 'registering'});
+    }
   }
 
   /// Session records are written by HostSessionPage itself (v0.4.4,
@@ -516,6 +529,14 @@ class _HostPageState extends State<HostPage> {
                           icon: const Icon(Icons.share),
                           label: const Text('分享'),
                         ),
+                        OutlinedButton.icon(
+                          onPressed: expired || _pairing == null
+                              ? null
+                              : () => showBigCodeDialog(
+                                  context, _pairing!.code),
+                          icon: const Icon(Icons.format_size),
+                          label: const Text('大字'),
+                        ),
                       ],
                     ),
                   ),
@@ -633,6 +654,12 @@ class _HostPageState extends State<HostPage> {
                         child: const Text('去开启无障碍'),
                       ),
                     ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _rebroadcast,
+                    icon: const Icon(Icons.campaign_outlined),
+                    label: const Text('重新广播'),
+                  ),
                 ],
               ),
             ),

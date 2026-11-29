@@ -11,7 +11,7 @@ import 'session_pages.dart';
 import 'motion.dart';
 import 'settings_page.dart';
 
-const String kAppVersion = '0.4.6';
+const String kAppVersion = '0.4.7';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -508,10 +508,24 @@ class _PairingPageState extends State<PairingPage> {
                   ),
                   const SizedBox(height: 12),
                   Center(
-                    child: OutlinedButton.icon(
-                      onPressed: () => setState(_generate),
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('重新生成'),
+                    child: Wrap(
+                      spacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () => setState(_generate),
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('重新生成'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: expired || pairing == null
+                              ? null
+                              : () =>
+                                  showBigCodeDialog(context, pairing.code),
+                          icon: const Icon(Icons.format_size),
+                          label: const Text('大字'),
+                        ),
+                      ],
                     ),
                   ),
                   const Divider(height: 24),
