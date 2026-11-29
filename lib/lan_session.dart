@@ -77,13 +77,21 @@ class FrameChannel {
   void send(Uint8List payload) {
     if (_closed) return;
     final len = payload.length;
-    socket.add(<int>[
-      (len >> 24) & 0xff,
-      (len >> 16) & 0xff,
-      (len >> 8) & 0xff,
-      len & 0xff,
-    ]);
-    socket.add(payload);
+    try {
+      socket.add(<int>[
+        (len >> 24) & 0xff,
+        (len >> 16) & 0xff,
+        (len >> 8) & 0xff,
+        len & 0xff,
+      ]);
+      socket.add(payload);
+    } catch (_) {
+      // Broken pipe etc.: close the channel so both sides' liveness
+      // checks see the failure at once instead of the exception
+      // vanishing into an async callback.
+      _close();
+      return;
+    }
     if (!_flushing) {
       _flushing = true;
       socket.flush().then((_) {

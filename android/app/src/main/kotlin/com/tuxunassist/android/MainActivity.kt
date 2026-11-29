@@ -109,9 +109,48 @@ class MainActivity : FlutterActivity() {
         return null
     }
 
+    // Wi-Fi reconnect recovery: NSD registrations/discoveries often die
+    // silently when Wi-Fi drops and reconnects. When a Wi-Fi network
+    // becomes available again, restart whichever of hosting/discovery is
+    // active and re-acquire the multicast lock (debounced 1 s).
+    private var netCallback: android.net.ConnectivityManager.NetworkCallback? = null
+    private val netRestart = Runnable {
+        if (!nsdHosting && !nsdDiscovering) return@Runnable
+        try {
+            if (multicastLock?.isHeld == true) multicastLock?.release()
+        } catch (e: Exception) {
+            // ignore
+        }
+        multicastLock = null
+        if (nsdHosting) startNsdHost(lastHostCustomName)
+        if (nsdDiscovering) startDiscovery()
+    }
+
+    private fun registerNetworkCallback() {
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE)
+                as android.net.ConnectivityManager
+            val request = android.net.NetworkRequest.Builder()
+                .addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                .build()
+            val callback = object :
+                android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    nsdHandler.removeCallbacks(netRestart)
+                    nsdHandler.postDelayed(netRestart, 1000)
+                }
+            }
+            netCallback = callback
+            cm.registerNetworkCallback(request, callback, nsdHandler)
+        } catch (e: Exception) {
+            // Best effort: the failure-retry path still applies.
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         nsdManager = getSystemService(Context.NSD_SERVICE) as NsdManager
+        registerNetworkCallback()
         requestNearbyPermissions()
         try {
             Shizuku.addRequestPermissionResultListener { _, grantResult ->
@@ -154,7 +193,8 @@ class MainActivity : FlutterActivity() {
                     "captureStatus" -> result.success(
                         mapOf(
                             "running" to CaptureService.running,
-                            "frames" to CaptureService.frameCount
+                            "frames" to CaptureService.frameCount,
+                            "stopReason" to CaptureService.stopReason
                         )
                     )
                     "captureFrame" -> result.success(CaptureService.latestFrameInfo())

@@ -1015,6 +1015,7 @@ class _HostSessionPageState extends State<HostSessionPage> {
   DateTime _lastActivity = DateTime.now();
   bool _sensitivePaused = false;
   bool _sharing = false;
+  bool _captureRevoked = false;
   int _sentFrames = 0;
   int _lastFrameCount = -1;
   String? _lastJpg;
@@ -1047,9 +1048,10 @@ class _HostSessionPageState extends State<HostSessionPage> {
         _end('lost');
       }
     });
-    _sub = widget.secure.messages.listen((msg) async {
-      _lastActivity = DateTime.now();
-      if (msg['t'] == 'ping') {
+    _sub = widget.secure.messages.listen(
+      (msg) async {
+        _lastActivity = DateTime.now();
+        if (msg['t'] == 'ping') {
         await widget.secure.sendJson(<String, dynamic>{'t': 'pong'});
         return;
       }
@@ -1076,7 +1078,16 @@ class _HostSessionPageState extends State<HostSessionPage> {
           ((msg['ms'] as num?)?.toInt() ?? 300),
         );
       }
-    });
+      },
+      onDone: () {
+        // Channel closed underneath us: let the heartbeat check end
+        // the session promptly instead of waiting out the timeout.
+        _lastActivity = DateTime.fromMillisecondsSinceEpoch(0);
+      },
+      onError: (_, __) {
+        _lastActivity = DateTime.fromMillisecondsSinceEpoch(0);
+      },
+    );
   }
 
   Future<void> _startSharing() async {
@@ -1084,13 +1095,33 @@ class _HostSessionPageState extends State<HostSessionPage> {
     await NativeBridge.setStreamWidth(await AppSettings.streamWidth());
     final ok = await NativeBridge.requestCapture();
     if (!mounted) return;
-    setState(() => _sharing = ok);
+    setState(() {
+      _sharing = ok;
+      if (ok) {
+        _captureRevoked = false;
+        _lastFrameCount = -1;
+        _lastJpg = null;
+      }
+    });
     if (!ok) return;
+    _pump?.cancel();
     _pump = Timer.periodic(const Duration(milliseconds: 250), (_) async {
       final status = await NativeBridge.captureStatus();
       if (status['running'] != true) {
-        // Capture was stopped from the floating bar or the notification.
-        _end('ended');
+        if (status['stopReason'] == 'revoked') {
+          // System revoked the projection: keep the session alive and
+          // offer a restart (fresh system consent, as always).
+          _pump?.cancel();
+          if (mounted) {
+            setState(() {
+              _sharing = false;
+              _captureRevoked = true;
+            });
+          }
+        } else {
+          // Capture was stopped by the user (floating bar/notification).
+          _end('ended');
+        }
         return;
       }
       if (_sensitivePaused) return;
@@ -1204,7 +1235,20 @@ class _HostSessionPageState extends State<HostSessionPage> {
                             alignment: Alignment.centerLeft,
                             child: Text('敏感应用已暂停共享'),
                           )
-                        : _sharing
+                        : _captureRevoked
+                            ? Column(
+                                key: const ValueKey<String>('stopped'),
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('共享已被系统停止，点按钮重新开始。'),
+                                  const SizedBox(height: 12),
+                                  FilledButton(
+                                    onPressed: _startSharing,
+                                    child: const Text('开始共享屏幕'),
+                                  ),
+                                ],
+                              )
+                            : _sharing
                             ? Align(
                                 key: const ValueKey<String>('sharing'),
                                 alignment: Alignment.centerLeft,

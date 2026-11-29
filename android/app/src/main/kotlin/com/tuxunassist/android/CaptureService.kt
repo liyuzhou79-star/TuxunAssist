@@ -44,6 +44,12 @@ class CaptureService : Service() {
         @Volatile
         var frameCount = 0
 
+        /** Why capture stopped: "user" (notification / floating bar) or
+         *  "revoked" (system revoked the projection). Null while running
+         *  or when the stop did not come through either path. */
+        @Volatile
+        var stopReason: String? = null
+
         /** Output width (px) for streamed JPEG frames; set from Settings
          *  (480 / 540 / 720) via the bridge before capture starts. */
         @Volatile
@@ -85,9 +91,11 @@ class CaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            stopReason = "user"
             stopSelf()
             return START_NOT_STICKY
         }
+        stopReason = null
         val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
@@ -108,6 +116,10 @@ class CaptureService : Service() {
         // Android 14+ requires a callback before createVirtualDisplay.
         proj.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
+                // The system revoked the projection (not a user stop):
+                // remember the reason so the session page can offer a
+                // restart instead of ending silently.
+                if (stopReason == null) stopReason = "revoked"
                 stopSelf()
             }
         }, null)
@@ -186,7 +198,16 @@ class CaptureService : Service() {
                     setColor(Color.rgb(179, 38, 30))
                     cornerRadius = 48f
                 }
-                setOnClickListener { stopSelf() }
+                setOnClickListener {
+                    // Route through ACTION_STOP so the stop counts as a
+                    // deliberate user stop, not a system revocation.
+                    startService(
+                        Intent(
+                            this@CaptureService,
+                            CaptureService::class.java
+                        ).apply { action = ACTION_STOP }
+                    )
+                }
             }
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
