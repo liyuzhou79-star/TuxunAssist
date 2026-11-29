@@ -1545,9 +1545,16 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
           await channel.messages.first.timeout(const Duration(seconds: 120));
       final msg = jsonDecode(utf8.decode(reply)) as Map<String, dynamic>;
       if (msg['t'] == 'reject') {
+        final why = (msg['why'] as String?) ?? '';
         setState(() {
           _connecting = false;
-          _message = _rejectText((msg['why'] as String?) ?? '');
+          _message = _rejectText(why);
+          // A code the host calls used or expired is dead for
+          // good (v0.6.37): leaving it in the field invites a
+          // retry that can only fail the same way. Wrong-code,
+          // locked and refused codes stay — a typo can be
+          // fixed, a lock or refusal can change.
+          if (why == 'used' || why == 'expired') _codeInput.clear();
         });
         await channel.destroy();
         return;
@@ -1581,6 +1588,17 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
           ),
         ),
       );
+      // The pairing code was consumed when the host accepted
+      // (single-use by design): clear it so the natural
+      // "connect again" tap cannot replay a dead code, and
+      // replace the pre-connect waiting line, which would
+      // otherwise go on claiming we wait for consent after
+      // the session already ended (v0.6.37).
+      _codeInput.clear();
+      if (mounted) {
+        setState(
+            () => _message = '协助已结束。再次协助时，请输入对方的新配对码。');
+      }
       // The session page wrote a guest record on the way out
       // (v0.6.7); pick it up for the card below.
       await _reloadGuestHistory();
