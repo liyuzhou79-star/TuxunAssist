@@ -248,6 +248,24 @@ void main() {
       expect(latestSessionLine(withFps), contains('约 2.8 帧/秒'));
     });
 
+    test('history share text has title, summary, then record lines', () {
+      final text = historyShareText(const <SessionRecord>[
+        SessionRecord(
+            peerName: '甲', startedUnix: 100, durationSeconds: 90, fps: 2.84),
+        SessionRecord(peerName: '乙', startedUnix: 200, durationSeconds: 30),
+      ]);
+      final lines = text.split('\n');
+      expect(lines.length, 4);
+      expect(lines[0], 'TuxunAssist 协助记录');
+      expect(lines[1], '共 2 条 · 总时长 2 分钟');
+      expect(lines[2], contains('甲'));
+      expect(lines[2], contains('约 2.8 帧/秒'));
+      expect(lines[3], contains('乙'));
+      expect(lines[3], isNot(contains('帧/秒')));
+      expect(historyShareText(const []),
+          'TuxunAssist 协助记录\n共 0 条 · 总时长 0 秒');
+    });
+
     test('latest record scans whole lists and ties keep the guest side', () {
       const older =
           SessionRecord(peerName: '甲', startedUnix: 50, durationSeconds: 10);

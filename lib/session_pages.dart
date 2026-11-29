@@ -820,16 +820,10 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   }
 
   /// Share the local session history as plain text (v0.4.9). Names,
-  /// dates and durations only — no addresses, no codes.
+  /// dates and durations only — no addresses, no codes. Body built
+  /// by historyShareText (v0.6.19, shared with the guest side).
   Future<void> _shareHistory() async {
-    final lines = <String>['TuxunAssist 协助记录'];
-    for (final r in _hostHistory) {
-      var line =
-          '${r.peerName} · ${formatSessionTime(r.startedUnix)} · ${formatDuration(r.durationSeconds)}';
-      if (r.fps != null && r.fps! > 0) line += ' · ${formatFps(r.fps!)}';
-      lines.add(line);
-    }
-    await NativeBridge.shareText(lines.join('\n'));
+    await NativeBridge.shareText(historyShareText(_hostHistory));
   }
 
   /// Big view of the pairing QR (v0.4.9): display only, same payload.
@@ -1276,16 +1270,10 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
   }
 
   /// Share the guest-side history as plain text (v0.6.8). Names,
-  /// dates and durations only — no addresses, no codes.
+  /// dates and durations only — no addresses, no codes. Body built
+  /// by historyShareText (v0.6.19, shared with the host side).
   Future<void> _shareGuestHistory() async {
-    final lines = <String>['TuxunAssist 协助记录'];
-    for (final r in _guestHistory) {
-      var line =
-          '${r.peerName} · ${formatSessionTime(r.startedUnix)} · ${formatDuration(r.durationSeconds)}';
-      if (r.fps != null && r.fps! > 0) line += ' · ${formatFps(r.fps!)}';
-      lines.add(line);
-    }
-    await NativeBridge.shareText(lines.join('\n'));
+    await NativeBridge.shareText(historyShareText(_guestHistory));
   }
 
   /// Clear only the guest-side records (v0.6.8); host records on

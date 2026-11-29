@@ -316,6 +316,21 @@ String latestSessionLine(SessionRecord r) {
   return line;
 }
 
+/// Plain-text share body for one direction's history (v0.6.19):
+/// title, the same summary line the cards show, then one line
+/// per record. Names, dates, durations and frame rates only —
+/// no addresses, no pairing codes.
+String historyShareText(List<SessionRecord> records) {
+  final lines = <String>['TuxunAssist 协助记录', historySummary(records)];
+  for (final r in records) {
+    var line = '${r.peerName} · ${formatSessionTime(r.startedUnix)} · '
+        '${formatDuration(r.durationSeconds)}';
+    if (r.fps != null && r.fps! > 0) line += ' · ${formatFps(r.fps!)}';
+    lines.add(line);
+  }
+  return lines.join('\n');
+}
+
 /// One-line summary for a history card (v0.6.14): record count
 /// plus total assisted time, e.g. '共 3 条 · 总时长 12 分 30 秒'.
 String historySummary(List<SessionRecord> records) {
