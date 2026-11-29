@@ -1791,6 +1791,13 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
       // its accept (v0.6.51) over the picked list name.
       final displayName =
           controllerDisplayName(msg['name'] as String?, _pickedName);
+      // The name a reconnect may re-resolve by (v0.6.61):
+      // captured here, next to the display name, from the
+      // same picked name. Discovery keeps running under the
+      // session page for this page's whole life, so the
+      // resolver reads a live list; with no picked name
+      // (scan / manual) there is nothing safe to look up.
+      final pickedName = _pickedName;
       await RecentDevices.record(
         name: displayName,
         host: host,
@@ -1813,6 +1820,9 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
             usingRust: crypto.usingRust,
             hostA11y: hostA11y,
             hostName: displayName,
+            hostAddressResolver: pickedName == null
+                ? null
+                : () => resolveDiscoveredAddress(_devices.values, pickedName),
           ),
         ),
       );
@@ -1911,11 +1921,8 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                                 setState(() {
                                   _ipInput.text =
                                       (d['host'] as String?) ?? '';
-                                  final raw =
-                                      (d['name'] as String?) ?? '对方设备';
-                                  _pickedName = raw.startsWith('TuxunAssist-')
-                                      ? raw.substring('TuxunAssist-'.length)
-                                      : raw;
+                                  _pickedName = discoveryDisplayName(
+                                      (d['name'] as String?) ?? '对方设备');
                                   _message = '已选设备，输入配对码即可。';
                                 });
                                 if (_codeInput.text.isEmpty) {
@@ -2824,6 +2831,7 @@ class ControllerSessionPage extends StatefulWidget {
     required this.usingRust,
     this.hostA11y = true,
     this.hostName = '对方设备',
+    this.hostAddressResolver,
   });
 
   final SecureChannel secure;
@@ -2831,6 +2839,14 @@ class ControllerSessionPage extends StatefulWidget {
   final String hostAddress;
   final String fingerprint;
   final bool usingRust;
+
+  /// Looks up the host's CURRENT address by device name in
+  /// the join page's still-running discovery (v0.6.61), or
+  /// null when the name is unknown there. Supplied only
+  /// when the connection started from a picked device
+  /// (discovered or recent); scan / manual connections pass
+  /// null and reconnect keeps using [hostAddress] alone.
+  final String? Function()? hostAddressResolver;
 
   /// Display name of the assisted device, as picked or remembered
   /// on the join page (v0.6.7); only used for the local guest-side
@@ -2871,6 +2887,13 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
   /// resume accept that carries the field (v0.6.59). A resume
   /// accept without the field (older host) leaves it untouched.
   bool _hostA11y = true;
+
+  /// The address reconnects currently target: seeded from
+  /// widget.hostAddress and re-resolved by name at every
+  /// reconnect attempt (v0.6.61), so a host that changed
+  /// address during the break (DHCP / roam) is found again
+  /// inside the same 30 s window.
+  String _address = '';
   DateTime? _reconnectDeadline;
   bool _sensitivePaused = false;
   bool _capturePaused = false;
@@ -2928,6 +2951,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
   void initState() {
     super.initState();
     _hostA11y = widget.hostA11y;
+    _address = widget.hostAddress;
     // The session page opening means the host accepted (v0.5.4):
     // one light tap confirms "we're in" without watching the screen.
     HapticFeedback.lightImpact();
@@ -3042,7 +3066,14 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
     while (mounted && !_disconnected && DateTime.now().isBefore(deadline)) {
       FrameChannel? channel;
       try {
-        final socket = await Socket.connect(widget.hostAddress, sessionPort,
+        // Re-resolve by name before every attempt (v0.6.61):
+        // the host may have re-registered at a new address
+        // during the break. The first attempt still uses the
+        // connect-time address (the plain blip case); a
+        // resolver miss keeps the address we had.
+        final resolved = widget.hostAddressResolver?.call();
+        if (resolved != null && resolved.isNotEmpty) _address = resolved;
+        final socket = await Socket.connect(_address, sessionPort,
             timeout: const Duration(seconds: 4));
         channel = FrameChannel(socket);
         final name = await AppSettings.effectiveDeviceName(

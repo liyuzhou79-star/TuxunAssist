@@ -158,6 +158,29 @@ void main() {
         '无障碍未开启，对方只能看。');
   });
 
+  test('resolveDiscoveredAddress finds the freshest address by name', () {
+    final devices = <Map<String, dynamic>>[
+      {'name': 'TuxunAssist-小明的手机', 'host': '192.168.1.20'},
+      {'name': 'TuxunAssist-平板', 'host': '192.168.1.21'},
+      {'name': '无前缀设备', 'host': '192.168.1.22'},
+    ];
+    expect(resolveDiscoveredAddress(devices, '小明的手机'), '192.168.1.20');
+    expect(resolveDiscoveredAddress(devices, '无前缀设备'), '192.168.1.22');
+    expect(resolveDiscoveredAddress(devices, '不存在的设备'), isNull);
+    // A renamed-on-conflict service never matches the plain name.
+    final renamed = <Map<String, dynamic>>[
+      {'name': 'TuxunAssist-小明的手机 (2)', 'host': '192.168.1.30'},
+    ];
+    expect(resolveDiscoveredAddress(renamed, '小明的手机'), isNull);
+    // An entry without a usable host is skipped, not returned.
+    final noHost = <Map<String, dynamic>>[
+      {'name': 'TuxunAssist-小明的手机', 'host': ''},
+    ];
+    expect(resolveDiscoveredAddress(noHost, '小明的手机'), isNull);
+    expect(discoveryDisplayName('TuxunAssist-小明的手机'), '小明的手机');
+    expect(discoveryDisplayName('其他名字'), '其他名字');
+  });
+
   test('hostRejectStatusText names a vanished requester, else waits', () {
     expect(hostRejectStatusText(peerGone: true), '对方已取消连接。');
     expect(hostRejectStatusText(peerGone: false), '把码给对方，等对方连接。');

@@ -135,6 +135,35 @@ String controllerDisplayName(String? acceptName, String? pickedName) {
   return '对方设备';
 }
 
+/// The display name for an NSD service name (v0.6.61):
+/// services are registered as 'TuxunAssist-<effective name>'
+/// and the UI speaks of the effective name alone. One
+/// implementation for the pick handler (which stores it as
+/// the picked name) and the reconnect resolver below.
+String discoveryDisplayName(String serviceName) {
+  const prefix = 'TuxunAssist-';
+  return serviceName.startsWith(prefix)
+      ? serviceName.substring(prefix.length)
+      : serviceName;
+}
+
+/// The current address of the device whose discovery
+/// display name equals [pickedName], from the live
+/// discovery list (v0.6.61), or null when it is not there.
+/// NSD renames on conflict (the renamed service's display
+/// name gains a suffix and simply never matches), so a
+/// miss is safe: the caller keeps the address it had.
+String? resolveDiscoveredAddress(
+    Iterable<Map<String, dynamic>> devices, String pickedName) {
+  for (final d in devices) {
+    if (discoveryDisplayName((d['name'] as String?) ?? '') == pickedName) {
+      final host = d['host'] as String?;
+      if (host != null && host.isNotEmpty) return host;
+    }
+  }
+  return null;
+}
+
 /// Join-page discovery status line (v0.6.29). The bridge
 /// retries a failed discovery a bounded number of times and
 /// then settles into 'failedFinal'; the line must stop
