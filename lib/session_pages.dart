@@ -193,6 +193,51 @@ class _ReceivedTextCard extends StatelessWidget {
   }
 }
 
+/// Self-ticking session elapsed time (v0.5.1). Starts when the
+/// session page opens; a reconnect does not reset it.
+class _SessionElapsed extends StatefulWidget {
+  const _SessionElapsed({this.style, this.compact = false});
+
+  final TextStyle? style;
+  final bool compact;
+
+  @override
+  State<_SessionElapsed> createState() => _SessionElapsedState();
+}
+
+class _SessionElapsedState extends State<_SessionElapsed> {
+  final DateTime _start = DateTime.now();
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = formatDuration(DateTime.now().difference(_start).inSeconds);
+    if (widget.compact) return Text(text, style: widget.style);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.timer_outlined, size: 16),
+        const SizedBox(width: 6),
+        Text('已进行 $text', style: widget.style),
+      ],
+    );
+  }
+}
+
 /// Card shown after a received in-session file was saved (v0.4.8).
 class _ReceivedFileCard extends StatelessWidget {
   const _ReceivedFileCard({
@@ -1753,6 +1798,9 @@ class _HostSessionPageState extends State<HostSessionPage>
                   ),
                   const SizedBox(height: 8),
                   const Text('通知栏有“停止共享”，随时可断开。'),
+                  const SizedBox(height: 4),
+                  _SessionElapsed(
+                      style: Theme.of(context).textTheme.bodySmall),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
@@ -2191,16 +2239,26 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                     ),
                   ),
                 ),
-                if (_image != null && !_peerGone)
-                  TweenAnimationBuilder<double>(
-                    tween: Tween<double>(end: _fps),
-                    duration: const Duration(milliseconds: 600),
-                    curve: kEmphasizedDecelerate,
-                    builder: (context, value, _) => Text(
-                      '约 ${value.toStringAsFixed(1)} 帧/秒',
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_image != null && !_peerGone) ...[
+                      TweenAnimationBuilder<double>(
+                        tween: Tween<double>(end: _fps),
+                        duration: const Duration(milliseconds: 600),
+                        curve: kEmphasizedDecelerate,
+                        builder: (context, value, _) => Text(
+                          '约 ${value.toStringAsFixed(1)} 帧/秒 · ',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
+                    _SessionElapsed(
+                      compact: true,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                  ),
+                  ],
+                ),
               ],
             ),
           ),
