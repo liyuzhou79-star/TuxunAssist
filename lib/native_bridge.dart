@@ -236,13 +236,19 @@ class NativeBridge {
     }
   }
 
-  static Future<void> requestShizukuPermission() async {
+  /// Ask Shizuku for permission; returns the native result code
+  /// (v0.6.9): granted / requested / denied / notRunning /
+  /// notInstalled / unsupported / unavailable. Use
+  /// [shizukuRequestHint] to turn a code into a user hint.
+  static Future<String> requestShizukuPermission() async {
     try {
-      await _channel.invokeMethod<void>('requestShizukuPermission');
+      return await _channel.invokeMethod<String>(
+              'requestShizukuPermission') ??
+          'unavailable';
     } on PlatformException {
-      // ignore
+      return 'unavailable';
     } on MissingPluginException {
-      // ignore
+      return 'unavailable';
     }
   }
 
@@ -438,6 +444,26 @@ class NativeBridge {
     return _nsdChannel
         .receiveBroadcastStream()
         .map((e) => Map<String, dynamic>.from(e as Map));
+  }
+}
+
+/// One-line user hint for a Shizuku permission-request result
+/// code (v0.6.9), or null when there is nothing to explain (the
+/// dialog was shown, or permission is already granted).
+String? shizukuRequestHint(String code) {
+  switch (code) {
+    case 'denied':
+      return '之前拒绝过授权，请在 Shizuku 里给 TuxunAssist 授权。';
+    case 'notRunning':
+      return 'Shizuku 还没启动，先打开 Shizuku 把它启动。';
+    case 'notInstalled':
+      return '这台手机还没装 Shizuku。';
+    case 'unsupported':
+      return 'Shizuku 版本太旧，请先更新 Shizuku。';
+    case 'unavailable':
+      return '暂时连不上 Shizuku，请稍后再试。';
+    default:
+      return null;
   }
 }
 

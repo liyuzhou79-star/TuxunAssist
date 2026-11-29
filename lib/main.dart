@@ -179,9 +179,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
     );
     if (connect == true) {
-      await NativeBridge.requestShizukuPermission();
+      final code = await NativeBridge.requestShizukuPermission();
       await Future<void>.delayed(const Duration(seconds: 1));
       await ShizukuStatusService.instance.refresh();
+      final hint = shizukuRequestHint(code);
+      if (hint != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(hint)),
+        );
+      }
     }
   }
 
@@ -997,10 +1003,18 @@ class _PermissionsPageState extends State<PermissionsPage>
                   trailing: _shizuku == 'notAuthorized'
                       ? FilledButton.tonal(
                           onPressed: () async {
-                            await NativeBridge.requestShizukuPermission();
+                            final messenger = ScaffoldMessenger.of(context);
+                            final code =
+                                await NativeBridge.requestShizukuPermission();
                             await Future<void>.delayed(
                                 const Duration(seconds: 1));
                             await _refresh();
+                            final hint = shizukuRequestHint(code);
+                            if (hint != null) {
+                              messenger.showSnackBar(
+                                SnackBar(content: Text(hint)),
+                              );
+                            }
                           },
                           child: const Text('请求授权'),
                         )

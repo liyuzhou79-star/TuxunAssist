@@ -755,6 +755,50 @@ v0.6.7 两边都有记录卡后，把管理动作也补成双向对齐：
 - **动画**：无新增动画；按钮出现/消失随卡片内容静态切换，
   与主机侧现状一致。
 
+## Shizuku 接入修复设计（v0.6.9，先审计后实现）
+
+用户真机实报：Shizuku 的已授权应用列表里没有 TuxunAssist、
+点请求授权不弹授权窗、启动时的连接询问从没出现。逐项对着
+Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
+断点在第一环：
+
+- **真凶：Manifest 漏了 ShizukuProvider 声明**。Shizuku 官方
+  demo 里写明「This provider is required by Shizuku」：服务端
+  是通过这个 ContentProvider 把 Binder 递进应用进程的。我们
+  从 v0.4.0 起就没声明它 → `Shizuku.pingBinder()` 永远 false
+  → 状态永远报「未运行」（不是 Shizuku 没启动，是我们根本
+  没等到回应）；请求授权的桥方法以 pingBinder 为前置条件，
+  `Shizuku.requestPermission` 从未真正被调用 → 不弹窗；
+  服务端没有本应用的任何记录 → 授权列表里不出现；启动询问
+  的触发条件（状态 == 未授权）永远达不到 → 从没弹过。
+- **权限与 meta-data 不缺**：解开官方 provider 组件包核过，
+  `moe.shizuku.manager.permission.API_V23` 的 uses-permission
+  与 `moe.shizuku.client.V3_SUPPORT` meta-data 由组件库的
+  清单合并自动带入，官方 demo 本身也不手写这两项。
+- **修法（照官方示例逐行对齐）**：
+  1. Manifest 在 application 内补 ShizukuProvider 声明，
+     属性与官方 demo 完全一致（authorities=
+     ${applicationId}.shizuku、enabled、exported、
+     multiprocess=false、permission=
+     INTERACT_ACROSS_USERS_FULL）。
+  2. 补 Binder 生命周期监听（官方指南要求）：sticky 的
+     Binder 到达监听（到达且已授权时绑定输入服务）、Binder
+     断开监听（清掉失效的输入代理，不再拿着死代理硬试）。
+  3. 请求授权改按官方 checkPermission 流程走，桥方法返回
+     结果码：granted / requested / denied（曾拒绝、官方流程
+     不再弹窗）/ notRunning / notInstalled / unsupported
+     （pre-v11）/ unavailable。界面按结果码给一句提示
+     （纯函数 shizukuRequestHint 进单测）：denied 时提示去
+     Shizuku 里授权，其余如实说。启动询问与权限页按钮两个
+     调用点都接这个提示。
+  4. 四态判定口径不变（pingBinder / checkSelfPermission
+     都是官方 API 的真实返回）；之前的问题不在判定逻辑，
+     在 Binder 根本没递进来。
+- **验收口径（如实）**：代码与 CI 只能证明声明与调用链对齐
+  官方示例；最终验收在真机——Shizuku 列表里出现
+  TuxunAssist、点请求授权弹出 Shizuku 授权窗、授权后状态
+  变已授权且注入生效。
+
 ---
 
 ## 落地对照（每版交付时更新）
@@ -797,6 +841,16 @@ v0.6.7 两边都有记录卡后，把管理动作也补成双向对齐：
   失败自动退回无障碍；权限页新增 Shizuku 卡（未授权时有请求授权按钮），
   设置页 Shizuku 行显示真实状态。采集仍走 MediaProjection 不变。
   顺带补回 requestNearbyPermissions 的调用点（v0.3.0 合并时漏掉）。
+
+- v0.6.9：Shizuku 接入修复落地——对照「Shizuku 接入修复
+  设计」一节：Manifest 补 ShizukuProvider 声明（属性与官方
+  demo 逐项一致；API_V23 权限与 V3_SUPPORT meta-data 经解包
+  核对由 provider 组件库清单合并带入）；MainActivity 补
+  sticky Binder 到达监听（到达且已授权时绑定输入）与 Binder
+  断开监听（清输入代理）；请求授权改官方 checkPermission
+  流程并返回结果码，界面按 shizukuRequestHint 给一句提示
+  （纯函数 + 4 例单测）。真机验收口径写进发布说明（列表
+  出现 + 授权窗能弹 + 状态变已授权）。
 
 - v0.6.8：协助记录双向管理落地——对照「协助记录双向管理
   设计」一节：协助别人页记录卡补分享（只含 guest 记录）与

@@ -52,6 +52,20 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Required by Shizuku (per the official demo): the Shizuku
+             server delivers its binder into this app through this
+             provider. Without it Shizuku cannot see the app at all:
+             no binder, no permission dialog, no entry in Shizuku's
+             authorized-apps list. The API_V23 uses-permission and
+             the V3_SUPPORT meta-data come from the shizuku provider
+             library's own manifest via manifest merger. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
         <!-- Shares in-session received files (app-specific received/
              folder only) through the system share sheet. -->
         <provider

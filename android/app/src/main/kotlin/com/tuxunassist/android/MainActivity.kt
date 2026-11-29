@@ -262,6 +262,26 @@ class MainActivity : FlutterActivity() {
                     ensureShizukuInputBound()
                 }
             }
+            // Official lifecycle pattern (v0.6.9): track the binder
+            // itself. It reaches this process through the
+            // ShizukuProvider declared in the manifest; the sticky
+            // listener fires at once if it is already here, and again
+            // if Shizuku starts after us. On death, drop the input
+            // proxy instead of calling into a dead binder.
+            Shizuku.addBinderReceivedListenerSticky {
+                try {
+                    if (Shizuku.checkSelfPermission() ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                    ) {
+                        ensureShizukuInputBound()
+                    }
+                } catch (e: Exception) {
+                    // Binder raced us; the status call reports truth.
+                }
+            }
+            Shizuku.addBinderDeadListener {
+                shizukuInput = null
+            }
         } catch (e: Exception) {
             // Shizuku absent: enhancement stays off, app works as before.
         }
@@ -316,17 +336,7 @@ class MainActivity : FlutterActivity() {
                     }
                     "shizukuStatus" -> result.success(shizukuStatusCode())
                     "requestShizukuPermission" -> {
-                        try {
-                            if (Shizuku.pingBinder() &&
-                                Shizuku.checkSelfPermission() !=
-                                android.content.pm.PackageManager.PERMISSION_GRANTED
-                            ) {
-                                Shizuku.requestPermission(4712)
-                            }
-                        } catch (e: Exception) {
-                            // ignore: status call will report the state
-                        }
-                        result.success(true)
+                        result.success(shizukuRequestPermission())
                     }
                     // Injection tiers (v0.6.4): Root > Shizuku >
                     // accessibility, each falling back to the next.
@@ -711,6 +721,38 @@ class MainActivity : FlutterActivity() {
         if (!granted) return "notAuthorized"
         ensureShizukuInputBound()
         return "authorized"
+    }
+
+    /** Permission request following the official checkPermission
+     *  flow (v0.6.9). Returns a result code so the UI can say what
+     *  actually happened instead of silently doing nothing:
+     *  granted / requested (dialog shown) / denied (refused before,
+     *  the official flow will not show the dialog again — grant it
+     *  inside Shizuku) / notRunning / notInstalled / unsupported
+     *  (pre-v11 server) / unavailable. */
+    private fun shizukuRequestPermission(): String {
+        if (!shizukuInstalled()) return "notInstalled"
+        val alive = try {
+            Shizuku.pingBinder()
+        } catch (e: Exception) {
+            false
+        }
+        if (!alive) return "notRunning"
+        return try {
+            when {
+                Shizuku.isPreV11() -> "unsupported"
+                Shizuku.checkSelfPermission() ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED ->
+                    "granted"
+                Shizuku.shouldShowRequestPermissionRationale() -> "denied"
+                else -> {
+                    Shizuku.requestPermission(4712)
+                    "requested"
+                }
+            }
+        } catch (e: Exception) {
+            "unavailable"
+        }
     }
 
     private fun ensureShizukuInputBound() {
