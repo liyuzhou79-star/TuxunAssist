@@ -1089,6 +1089,13 @@ class _HostSessionPageState extends State<HostSessionPage> {
         _end('ended');
         return;
       }
+      if (msg['t'] == 'key') {
+        final ok =
+            await NativeBridge.dispatchKey((msg['key'] as String?) ?? '');
+        await widget.secure
+            .sendJson(<String, dynamic>{'t': 'keyResult', 'ok': ok});
+        return;
+      }
       final size = await NativeBridge.screenSize();
       final w = (size['width'] ?? 0).toDouble();
       final h = (size['height'] ?? 0).toDouble();
@@ -1409,6 +1416,15 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
           setState(() => _sensitivePaused = msg['on'] == true);
           return;
         }
+        if (msg['t'] == 'keyResult') {
+          if (msg['ok'] != true && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                  content: Text('对方未开启无障碍或 Shizuku，快捷键没生效。')),
+            );
+          }
+          return;
+        }
         if (msg['t'] == 'frame') {
           final jpg = msg['jpg'] as String?;
           if (jpg != null) {
@@ -1512,6 +1528,15 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
     }
     await secure.frames.destroy();
     if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _sendKey(String key) async {
+    HapticFeedback.selectionClick();
+    try {
+      await secure.sendJson(<String, dynamic>{'t': 'key', 'key': key});
+    } catch (_) {
+      // A dead channel is handled by the watchdog; never fake success.
+    }
   }
 
   bool get _frameStale =>
@@ -1664,6 +1689,36 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
                         );
                       },
                     ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _sendKey('back'),
+                    icon: const Icon(Icons.arrow_back),
+                    label: const Text('返回'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _sendKey('home'),
+                    icon: const Icon(Icons.home_outlined),
+                    label: const Text('桌面'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _sendKey('recents'),
+                    icon: const Icon(Icons.layers_outlined),
+                    label: const Text('最近'),
+                  ),
+                ),
+              ],
             ),
           ),
           Padding(

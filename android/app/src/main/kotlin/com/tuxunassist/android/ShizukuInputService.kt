@@ -22,6 +22,7 @@ object ShizukuInputProtocol {
     const val DESCRIPTOR = "com.tuxunassist.android.IShizukuInput"
     const val TRANSACTION_TAP = IBinder.FIRST_CALL_TRANSACTION + 0
     const val TRANSACTION_SWIPE = IBinder.FIRST_CALL_TRANSACTION + 1
+    const val TRANSACTION_KEY = IBinder.FIRST_CALL_TRANSACTION + 2
 
     /** Shizuku calls this transaction code to tear the service down. */
     const val TRANSACTION_DESTROY = 16777114
@@ -38,6 +39,23 @@ class ShizukuInputProxy(private val remote: IBinder) {
             data.writeFloat(x)
             data.writeFloat(y)
             remote.transact(ShizukuInputProtocol.TRANSACTION_TAP, data, reply, 0)
+            reply.readException()
+            reply.readInt() != 0
+        } catch (e: Exception) {
+            false
+        } finally {
+            data.recycle()
+            reply.recycle()
+        }
+    }
+
+    fun key(keyCode: Int): Boolean {
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        return try {
+            data.writeInterfaceToken(ShizukuInputProtocol.DESCRIPTOR)
+            data.writeInt(keyCode)
+            remote.transact(ShizukuInputProtocol.TRANSACTION_KEY, data, reply, 0)
             reply.readException()
             reply.readInt() != 0
         } catch (e: Exception) {
@@ -114,6 +132,13 @@ class ShizukuInputService : Binder() {
                 reply?.writeInt(if (ok) 1 else 0)
                 true
             }
+            ShizukuInputProtocol.TRANSACTION_KEY -> {
+                data.enforceInterface(ShizukuInputProtocol.DESCRIPTOR)
+                val ok = keyEvent(data.readInt())
+                reply?.writeNoException()
+                reply?.writeInt(if (ok) 1 else 0)
+                true
+            }
             ShizukuInputProtocol.TRANSACTION_DESTROY -> {
                 exitProcess(0)
                 true
@@ -122,7 +147,7 @@ class ShizukuInputService : Binder() {
         }
     }
 
-    private fun inject(event: MotionEvent): Boolean {
+    private fun inject(event: android.view.InputEvent): Boolean {
         return try {
             val getService = Class.forName("android.os.ServiceManager")
                 .getMethod("getService", String::class.java)
@@ -131,15 +156,30 @@ class ShizukuInputService : Binder() {
             val manager = stub
                 .getMethod("asInterface", IBinder::class.java)
                 .invoke(null, binder)
+            // The declared parameter type is InputEvent; looking the
+            // method up with MotionEvent::class.java finds nothing and
+            // every injection silently failed (latent v0.4.0 bug, fixed
+            // in v0.4.5 while adding key injection).
             val injectMethod = manager.javaClass.getMethod(
                 "injectInputEvent",
-                MotionEvent::class.java,
+                android.view.InputEvent::class.java,
                 Integer.TYPE
             )
             injectMethod.invoke(manager, event, 0) as? Boolean ?: false
         } catch (e: Exception) {
             false
         }
+    }
+
+    private fun keyEvent(keyCode: Int): Boolean {
+        val now = SystemClock.uptimeMillis()
+        val down = android.view.KeyEvent(
+            now, now, android.view.KeyEvent.ACTION_DOWN, keyCode, 0
+        ).apply { source = InputDevice.SOURCE_KEYBOARD }
+        val up = android.view.KeyEvent(
+            now, now + 40, android.view.KeyEvent.ACTION_UP, keyCode, 0
+        ).apply { source = InputDevice.SOURCE_KEYBOARD }
+        return inject(down) && inject(up)
     }
 
     private fun event(time: Long, action: Int, x: Float, y: Float): MotionEvent {

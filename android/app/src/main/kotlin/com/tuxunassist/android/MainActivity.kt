@@ -247,6 +247,15 @@ class MainActivity : FlutterActivity() {
                             result.success(svc?.dispatchSwipe(x1, y1, x2, y2, dur) ?: false)
                         }
                     }
+                    "dispatchKey" -> {
+                        val key = call.argument<String>("key") ?: ""
+                        if (shizukuKey(key)) {
+                            result.success(true)
+                        } else {
+                            val svc = AssistAccessibilityService.instance
+                            result.success(svc?.dispatchKey(key) ?: false)
+                        }
+                    }
                     "setStreamWidth" -> {
                         val w = (call.argument<Number>("width"))?.toInt() ?: 540
                         CaptureService.targetWidth = w
@@ -389,6 +398,21 @@ class MainActivity : FlutterActivity() {
             Shizuku.bindUserService(args, shizukuConnection)
         } catch (e: Exception) {
             // Binding is best-effort; accessibility fallback covers us.
+        }
+    }
+
+    private fun shizukuKey(key: String): Boolean {
+        val code = when (key) {
+            "back" -> android.view.KeyEvent.KEYCODE_BACK
+            "home" -> android.view.KeyEvent.KEYCODE_HOME
+            "recents" -> android.view.KeyEvent.KEYCODE_APP_SWITCH
+            else -> return false
+        }
+        val svc = shizukuInput ?: return false
+        return try {
+            svc.key(code)
+        } catch (e: Exception) {
+            false
         }
     }
 

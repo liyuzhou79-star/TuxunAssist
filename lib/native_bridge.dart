@@ -114,6 +114,21 @@ class NativeBridge {
     }
   }
 
+  /// System key for the controller quick-action bar (v0.4.5):
+  /// 'back' / 'home' / 'recents'. Shizuku injection first when
+  /// authorized, accessibility global action as the fallback.
+  static Future<bool> dispatchKey(String key) async {
+    try {
+      return await _channel.invokeMethod<bool>(
+              'dispatchKey', <String, dynamic>{'key': key}) ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   /// Set the streamed frame width (Settings: 480 / 540 / 720).
   static Future<void> setStreamWidth(int width) async {
     try {

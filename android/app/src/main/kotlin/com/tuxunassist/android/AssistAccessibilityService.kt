@@ -40,6 +40,17 @@ class AssistAccessibilityService : AccessibilityService() {
         )
     }
 
+    /** System keys for the controller quick-action bar (v0.4.5). */
+    fun dispatchKey(key: String): Boolean {
+        val action = when (key) {
+            "back" -> GLOBAL_ACTION_BACK
+            "home" -> GLOBAL_ACTION_HOME
+            "recents" -> GLOBAL_ACTION_RECENTS
+            else -> return false
+        }
+        return performGlobalAction(action)
+    }
+
     /** Tap at absolute pixel coordinates. */
     fun dispatchTap(x: Float, y: Float): Boolean {
         val path = Path().apply { moveTo(x, y) }
