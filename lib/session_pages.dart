@@ -735,7 +735,7 @@ class _HostPageState extends State<HostPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('清除协助记录？'),
-        content: const Text('只清除这台手机上的记录。'),
+        content: const Text('只清除这台手机上「别人协助你」的记录。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -749,8 +749,10 @@ class _HostPageState extends State<HostPage> {
       ),
     );
     if (ok != true) return;
-    await SessionHistory.clear();
-    if (mounted) setState(() => _history = <SessionRecord>[]);
+    // Per-direction clear (v0.6.8): guest records stay in storage,
+    // so reload the full list instead of blanking the state.
+    await SessionHistory.clearRole('host');
+    await _reloadHistory();
   }
 
   /// Delete one history record, with undo (v0.6.5) — same pattern
@@ -1198,6 +1200,44 @@ class _JoinPageState extends State<JoinPage> {
     if (mounted) {
       setState(() => _guestHistory = h.where((r) => r.isGuest).toList());
     }
+  }
+
+  /// Share the guest-side history as plain text (v0.6.8). Names,
+  /// dates and durations only — no addresses, no codes.
+  Future<void> _shareGuestHistory() async {
+    final lines = <String>['TuxunAssist 协助记录'];
+    for (final r in _guestHistory) {
+      var line =
+          '${r.peerName} · ${formatSessionTime(r.startedUnix)} · ${formatDuration(r.durationSeconds)}';
+      if (r.fps != null && r.fps! > 0) line += ' · ${formatFps(r.fps!)}';
+      lines.add(line);
+    }
+    await NativeBridge.shareText(lines.join('\n'));
+  }
+
+  /// Clear only the guest-side records (v0.6.8); host records on
+  /// the other card are untouched.
+  Future<void> _clearGuestHistory() async {
+    final ok = await showM3Dialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('清除协助记录？'),
+        content: const Text('只清除这台手机上「你协助别人」的记录。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('清除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await SessionHistory.clearRole('guest');
+    await _reloadGuestHistory();
   }
 
   /// Delete one guest record, with undo (v0.6.7) — same spec as
@@ -1723,6 +1763,19 @@ class _JoinPageState extends State<JoinPage> {
                       const SizedBox(width: 8),
                       Text('协助记录',
                           style: Theme.of(context).textTheme.titleMedium),
+                      const Spacer(),
+                      if (_guestHistory.isNotEmpty)
+                        IconButton(
+                          onPressed: _shareGuestHistory,
+                          icon: const Icon(Icons.share_outlined),
+                          tooltip: '分享记录',
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      if (_guestHistory.isNotEmpty)
+                        TextButton(
+                          onPressed: _clearGuestHistory,
+                          child: const Text('清除'),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 4),

@@ -256,6 +256,19 @@ class SessionHistory {
     await prefs.setString(_key, encode(without(list, record)));
   }
 
+  /// The list with every record of [role] dropped (v0.6.8): each
+  /// side's history card clears only its own direction.
+  static List<SessionRecord> withoutRole(
+          List<SessionRecord> list, String role) =>
+      list.where((r) => r.role != role).toList();
+
+  /// Clear only one direction's records, keeping the other side's.
+  static Future<void> clearRole(String role) async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = parse(prefs.getString(_key));
+    await prefs.setString(_key, encode(withoutRole(list, role)));
+  }
+
   /// Replace the whole list (undo restore, v0.6.5).
   static Future<void> saveAll(List<SessionRecord> list) async {
     final prefs = await SharedPreferences.getInstance();

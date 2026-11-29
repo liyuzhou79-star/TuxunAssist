@@ -66,6 +66,21 @@ void main() {
       expect(SessionHistory.without(list, rec('甲', 30, 60)).length, 1);
     });
 
+    test('withoutRole drops only that direction, keeps order', () {
+      SessionRecord grec(String peer, int at) => SessionRecord(
+          peerName: peer, startedUnix: at, durationSeconds: 10, role: 'guest');
+      final list = <SessionRecord>[
+        grec('甲', 40),
+        rec('乙', 30, 60),
+        grec('丙', 20),
+        rec('丁', 10, 30),
+      ];
+      final guestsGone = SessionHistory.withoutRole(list, 'guest');
+      expect(guestsGone.map((r) => r.peerName), ['乙', '丁']);
+      final hostsGone = SessionHistory.withoutRole(list, 'host');
+      expect(hostsGone.map((r) => r.peerName), ['甲', '丙']);
+    });
+
     test('role is part of the match: guest delete keeps the host twin', () {
       SessionRecord grec(String peer, int at, int dur) => SessionRecord(
           peerName: peer, startedUnix: at, durationSeconds: dur, role: 'guest');
