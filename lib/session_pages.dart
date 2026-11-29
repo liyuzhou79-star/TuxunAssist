@@ -2769,6 +2769,15 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
     return _frameTimes.length / 4.0;
   }
 
+  /// Whether session controls can actually reach the peer
+  /// (v0.6.35). Once the peer is gone (said bye, or the
+  /// resume window ran out) or while a reconnect is still
+  /// pointing at the destroyed old channel, every send is a
+  /// silent no-op — so the controls disable instead of
+  /// faking success (the quick keys even fired a haptic).
+  /// The disconnect actions stay live: they are the exit.
+  bool get _controlsLive => !_peerGone && !_reconnecting;
+
   String get _statusCategory {
     if (_peerGone) return 'gone';
     if (_reconnecting) return 'reconnecting';
@@ -2804,12 +2813,12 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
         ),
         actions: [
           IconButton(
-            onPressed: fileBusy ? null : sendFile,
+            onPressed: (fileBusy || !_controlsLive) ? null : sendFile,
             icon: const Icon(Icons.attach_file),
             tooltip: '发文件',
           ),
           IconButton(
-            onPressed: _sendText,
+            onPressed: _controlsLive ? _sendText : null,
             icon: const Icon(Icons.chat_bubble_outline),
             tooltip: '发文字',
           ),
@@ -2910,6 +2919,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                         }
                         return GestureDetector(
                           onTapUp: (details) async {
+                            if (!_controlsLive) return;
                             final local = details.localPosition;
                             await secure.sendJson(<String, dynamic>{
                               't': 'tap',
@@ -2918,10 +2928,12 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                             });
                           },
                           onPanStart: (details) {
+                            if (!_controlsLive) return;
                             _panStart = details.localPosition;
                             _panStartAt = DateTime.now();
                           },
                           onPanEnd: (details) async {
+                            if (!_controlsLive) return;
                             final start = _panStart;
                             if (start == null) return;
                             final end = details.localPosition;
@@ -3008,7 +3020,8 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: () => _sendKey('back'),
+                    onPressed:
+                        _controlsLive ? () => _sendKey('back') : null,
                     icon: const Icon(Icons.arrow_back),
                     label: const Text('返回'),
                   ),
@@ -3016,7 +3029,8 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                 const SizedBox(width: 8),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: () => _sendKey('home'),
+                    onPressed:
+                        _controlsLive ? () => _sendKey('home') : null,
                     icon: const Icon(Icons.home_outlined),
                     label: const Text('桌面'),
                   ),
@@ -3024,7 +3038,8 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                 const SizedBox(width: 8),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: () => _sendKey('recents'),
+                    onPressed:
+                        _controlsLive ? () => _sendKey('recents') : null,
                     icon: const Icon(Icons.layers_outlined),
                     label: const Text('最近'),
                   ),
