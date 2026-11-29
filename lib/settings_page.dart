@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app_settings.dart';
+import 'history.dart';
 import 'main.dart';
 import 'native_bridge.dart';
 import 'security_core.dart';
@@ -88,6 +89,11 @@ class _SettingsPageState extends State<SettingsPage> {
     await ShizukuStatusService.instance.refresh();
     await RootStatusService.instance.refresh();
     final nsd = await NativeBridge.nsdStatus();
+    // Record counts only (v0.6.10): how many sessions each way,
+    // no peer names or times — still own-device state only.
+    final history = await SessionHistory.load();
+    final hostCount = history.where((r) => !r.isGuest).length;
+    final guestCount = history.where((r) => r.isGuest).length;
     final lines = <String>[
       'TuxunAssist 诊断信息',
       '版本：$kAppVersion',
@@ -98,6 +104,7 @@ class _SettingsPageState extends State<SettingsPage> {
       'Root：${rootStatusLabel(RootStatusService.instance.status)}',
       '注入档位：${effectiveTierLabel(RootStatusService.instance.status, ShizukuStatusService.instance.status)}',
       '广播状态：${nsd['hostState'] ?? '未知'}',
+      '协助记录：被协助 $hostCount 条 · 协助别人 $guestCount 条',
       '安全核心：${SecurityCore.instance.backendName}',
     ];
     await Clipboard.setData(ClipboardData(text: lines.join('\n')));

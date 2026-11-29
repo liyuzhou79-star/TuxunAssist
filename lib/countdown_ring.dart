@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'motion.dart';
 import 'native_bridge.dart';
@@ -28,6 +29,18 @@ Future<void> showBigCodeDialog(BuildContext context, String code,
     builder: (ctx) => AlertDialog(
       content: _BigCodeContent(code: code, expiresAtUnix: expiresAtUnix),
       actions: [
+        TextButton.icon(
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: code));
+            if (ctx.mounted) {
+              ScaffoldMessenger.of(ctx).showSnackBar(
+                const SnackBar(content: Text('配对码已复制。')),
+              );
+            }
+          },
+          icon: const Icon(Icons.content_copy),
+          label: const Text('复制'),
+        ),
         TextButton.icon(
           onPressed: () => speakPairingCode(ctx, code),
           icon: const Icon(Icons.volume_up_outlined),
