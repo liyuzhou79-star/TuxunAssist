@@ -231,6 +231,21 @@ class NativeBridge {
     }
   }
 
+  /// Share a received in-session file through the system share
+  /// sheet (v0.5.3). The native side only shares files inside the
+  /// app-specific received/ folder.
+  static Future<bool> shareFile(String path) async {
+    try {
+      return await _channel.invokeMethod<bool>(
+              'shareFile', <String, dynamic>{'path': path}) ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   /// Open the system share sheet with plain text (pairing code share).
   /// The user picks the target in the system UI; the app never sends
   /// anything itself.

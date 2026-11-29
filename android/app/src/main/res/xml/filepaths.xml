@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- In-session received files live in the app-specific folder;
+         only this subfolder is exposed for sharing. -->
+    <external-files-path name="received" path="received/" />
+</paths>

@@ -244,11 +244,15 @@ class _ReceivedFileCard extends StatelessWidget {
     required this.name,
     required this.size,
     required this.onClose,
+    this.onShare,
   });
 
   final String name;
   final int size;
   final VoidCallback onClose;
+
+  /// Share the saved file (v0.5.3); null hides the button.
+  final VoidCallback? onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -272,6 +276,13 @@ class _ReceivedFileCard extends StatelessWidget {
                 ],
               ),
             ),
+            if (onShare != null)
+              IconButton(
+                icon: const Icon(Icons.share_outlined),
+                tooltip: '分享文件',
+                visualDensity: VisualDensity.compact,
+                onPressed: onShare,
+              ),
             IconButton(
               icon: const Icon(Icons.close),
               tooltip: '关闭',
@@ -298,6 +309,7 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
   int _pendingFileSize = 0;
   String? _receivedFileName;
   int _receivedFileSize = 0;
+  String? _receivedFilePath;
 
   bool get fileBusy => _fileBusy;
 
@@ -419,6 +431,7 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
       setState(() {
         _receivedFileName = name;
         _receivedFileSize = _pendingFileSize;
+        _receivedFilePath = path;
       });
     } else {
       _snack('文件保存失败。');
@@ -439,7 +452,13 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
               child: _ReceivedFileCard(
                 name: _receivedFileName!,
                 size: _receivedFileSize,
-                onClose: () => setState(() => _receivedFileName = null),
+                onShare: _receivedFilePath == null
+                    ? null
+                    : () => NativeBridge.shareFile(_receivedFilePath!),
+                onClose: () => setState(() {
+                  _receivedFileName = null;
+                  _receivedFilePath = null;
+                }),
               ),
             ),
     );

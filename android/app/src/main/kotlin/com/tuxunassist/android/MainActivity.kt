@@ -103,6 +103,38 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** Share a received file through the system share sheet. Only
+     *  files inside the app-specific received/ folder are shared;
+     *  FileProvider hands out a temporary read-only URI. */
+    private fun shareFile(path: String): Boolean {
+        return try {
+            val dir = java.io.File(getExternalFilesDir(null), "received")
+            val file = java.io.File(path)
+            val inside = file.canonicalPath.startsWith(
+                dir.canonicalPath + java.io.File.separator
+            )
+            if (!file.isFile || !inside) {
+                false
+            } else {
+                val uri = androidx.core.content.FileProvider.getUriForFile(
+                    this, "$packageName.fileprovider", file
+                )
+                val type = android.webkit.MimeTypeMap.getSingleton()
+                    .getMimeTypeFromExtension(file.extension.lowercase())
+                    ?: "*/*"
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    this.type = type
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(Intent.createChooser(send, null))
+                true
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     private fun deviceName(): String {
         val name = try {
             Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)
@@ -329,6 +361,10 @@ class MainActivity : FlutterActivity() {
                         val name = call.argument<String>("name") ?: "file"
                         val data = call.argument<String>("data") ?: ""
                         result.success(saveReceivedFile(name, data))
+                    }
+                    "shareFile" -> {
+                        val path = call.argument<String>("path") ?: ""
+                        result.success(shareFile(path))
                     }
                     "shareText" -> {
                         val text = call.argument<String>("text") ?: ""
