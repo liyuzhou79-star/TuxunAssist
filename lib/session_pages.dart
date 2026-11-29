@@ -1605,6 +1605,17 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
       final reply =
           await channel.messages.first.timeout(const Duration(seconds: 120));
       final msg = jsonDecode(utf8.decode(reply)) as Map<String, dynamic>;
+      // If the user left this page while waiting for the
+      // reply, the connection belongs to nobody (v0.6.43):
+      // close it instead of acting on the reply — no state
+      // updates on a dead page, no recent-device record, no
+      // session page — and the host's pending request is
+      // settled at once by the channel closing, instead of
+      // the host waiting out a phantom session.
+      if (!mounted) {
+        await channel.destroy();
+        return;
+      }
       if (msg['t'] == 'reject') {
         final why = (msg['why'] as String?) ?? '';
         setState(() {
@@ -1634,7 +1645,12 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
         host: host,
       );
       final secure = SecureChannel(channel, crypto);
-      if (!mounted) return;
+      // Left during the derive/record awaits above: same
+      // cleanup as the reply check (v0.6.43).
+      if (!mounted) {
+        await channel.destroy();
+        return;
+      }
       setState(() => _connecting = false);
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
