@@ -94,6 +94,11 @@ class _SettingsPageState extends State<SettingsPage> {
     final history = await SessionHistory.load();
     final hostCount = history.where((r) => !r.isGuest).length;
     final guestCount = history.where((r) => r.isGuest).length;
+    // The user's own session settings (v0.6.27), read fresh
+    // like everything else in this snapshot.
+    final widthNow = await AppSettings.streamWidth();
+    final keepOnNow = await AppSettings.keepScreenOn();
+    final promptNow = await AppSettings.shizukuPromptOnLaunch();
     final lines = <String>[
       'TuxunAssist 诊断信息',
       '版本：$kAppVersion',
@@ -104,6 +109,9 @@ class _SettingsPageState extends State<SettingsPage> {
       'Root：${rootStatusLabel(RootStatusService.instance.status)}',
       '注入档位：${effectiveTierLabel(RootStatusService.instance.status, ShizukuStatusService.instance.status)}',
       '广播状态：${nsd['hostState'] ?? '未知'}',
+      '画面清晰度：${AppSettings.streamQualityLabel(widthNow)}',
+      '会话时保持屏幕常亮：${keepOnNow ? '已开启' : '未开启'}',
+      '启动时提醒连接 Shizuku：${promptNow ? '已开启' : '未开启'}',
       '协助记录：被协助 $hostCount 条 · 协助别人 $guestCount 条',
       '安全核心：${SecurityCore.instance.backendName}',
     ];

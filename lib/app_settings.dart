@@ -53,6 +53,22 @@ class AppSettings {
     await prefs.setBool(_kShizukuPrompt, value);
   }
 
+  /// Settings-page label for a stream width (v0.6.27, used by
+  /// the diagnostics snapshot): the segment name plus the px
+  /// value; unknown widths fall back to the raw value.
+  static String streamQualityLabel(int width) {
+    switch (width) {
+      case 480:
+        return '流畅（480）';
+      case 540:
+        return '标准（540）';
+      case 720:
+        return '清晰（720）';
+      default:
+        return '$width';
+    }
+  }
+
   /// Effective display name: custom name if set, else [systemName].
   static Future<String> effectiveDeviceName(String systemName) async {
     final custom = await deviceName();
