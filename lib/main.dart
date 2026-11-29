@@ -14,7 +14,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.16';
+const String kAppVersion = '0.6.17';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -602,6 +602,23 @@ class _PairingPageState extends State<PairingPage> {
     _verifyMessage = '';
   }
 
+  // Copy / share mirror the host pairing card (v0.6.17 parity);
+  // the demo page has no address, so the share text omits it.
+  void _copyCode() {
+    final pairing = AppState.lastPairing;
+    if (pairing == null) return;
+    Clipboard.setData(ClipboardData(text: pairing.code));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('配对码已复制。')),
+    );
+  }
+
+  void _shareCode() {
+    final pairing = AppState.lastPairing;
+    if (pairing == null) return;
+    NativeBridge.shareText('TuxunAssist 配对码 ${pairing.code}，5 分钟内有效');
+  }
+
   void _verify() {
     final limiter = AppState.lastLimiter;
     if (limiter == null) return;
@@ -644,7 +661,7 @@ class _PairingPageState extends State<PairingPage> {
                   const SizedBox(height: 12),
                   Center(
                     child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 300),
+                      duration: motionDuration(context, 300),
                       transitionBuilder: (child, animation) => FadeTransition(
                         opacity: CurvedAnimation(
                             parent: animation, curve: kEmphasizedDecelerate),
@@ -688,6 +705,18 @@ class _PairingPageState extends State<PairingPage> {
                           onPressed: () => setState(_generate),
                           icon: const Icon(Icons.refresh),
                           label: const Text('重新生成'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed:
+                              expired || pairing == null ? null : _copyCode,
+                          icon: const Icon(Icons.content_copy),
+                          label: const Text('复制'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed:
+                              expired || pairing == null ? null : _shareCode,
+                          icon: const Icon(Icons.share),
+                          label: const Text('分享'),
                         ),
                         OutlinedButton.icon(
                           onPressed: expired || pairing == null
