@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -554,7 +555,9 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     });
     _nsdTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
       final s = await NativeBridge.nsdStatus();
-      if (mounted) setState(() => _nsd = s);
+      // Identical polls skip the rebuild (v0.6.47): _nsd holds
+      // only scalars, and every reader depends on the values.
+      if (mounted && !mapEquals(_nsd, s)) setState(() => _nsd = s);
     });
   }
 
@@ -1456,7 +1459,9 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
     NativeBridge.startDiscovery();
     _nsdTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
       final s = await NativeBridge.nsdStatus();
-      if (mounted) setState(() => _nsd = s);
+      // Identical polls skip the rebuild (v0.6.47), same guard
+      // as the host page's poll.
+      if (mounted && !mapEquals(_nsd, s)) setState(() => _nsd = s);
     });
     _nsdSub = NativeBridge.nsdEvents.listen((event) {
       if (!mounted) return;
