@@ -176,6 +176,34 @@ class NativeBridge {
   /// Special permissions (Permissions page group). The app only detects
   /// and deep-links; the user flips every switch in system settings.
   static Future<bool> overlayGranted() => _boolMethod('overlayGranted');
+
+  /// Necessary-permission states for the permissions page (v0.6.3).
+  static Future<bool> notificationsEnabled() =>
+      _boolMethod('notificationsEnabled');
+  static Future<bool> nearbyGranted() => _boolMethod('nearbyGranted');
+  static Future<bool> cameraGranted() => _boolMethod('cameraGranted');
+
+  static Future<void> openNotificationSettings() async {
+    try {
+      await _channel.invokeMethod<void>('openNotificationSettings');
+    } on PlatformException {
+      // ignore
+    } on MissingPluginException {
+      // ignore
+    }
+  }
+
+  /// This app's system details page (where runtime permissions for
+  /// nearby devices / camera are managed).
+  static Future<void> openAppSettings() async {
+    try {
+      await _channel.invokeMethod<void>('openAppSettings');
+    } on PlatformException {
+      // ignore
+    } on MissingPluginException {
+      // ignore
+    }
+  }
   static Future<void> openOverlaySettings() =>
       _voidMethod('openOverlaySettings');
   static Future<bool> batteryOptIgnored() => _boolMethod('batteryOptIgnored');

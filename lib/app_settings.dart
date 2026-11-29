@@ -6,6 +6,7 @@ class AppSettings {
   static const String _kDeviceName = 'device_name';
   static const String _kStreamWidth = 'stream_width';
   static const String _kKeepScreenOn = 'keep_screen_on';
+  static const String _kShizukuPrompt = 'shizuku_prompt_on_launch';
 
   /// Display name shown to the other side. Empty = system device name.
   static Future<String> deviceName() async {
@@ -38,6 +39,18 @@ class AppSettings {
   static Future<void> setKeepScreenOn(bool value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kKeepScreenOn, value);
+  }
+
+  /// Ask at app launch whether to connect Shizuku, when it is
+  /// running but this app is not authorized yet (v0.6.3).
+  static Future<bool> shizukuPromptOnLaunch() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_kShizukuPrompt) ?? true;
+  }
+
+  static Future<void> setShizukuPromptOnLaunch(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kShizukuPrompt, value);
   }
 
   /// Effective display name: custom name if set, else [systemName].

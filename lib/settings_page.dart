@@ -5,6 +5,7 @@ import 'app_settings.dart';
 import 'main.dart';
 import 'native_bridge.dart';
 import 'security_core.dart';
+import 'shizuku_status.dart';
 
 /// Settings page. Only settings that change real behaviour live here.
 class SettingsPage extends StatefulWidget {
@@ -22,14 +23,23 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _loaded = false;
   int _streamWidth = 540;
   bool _keepOn = false;
+  bool _shizukuPrompt = true;
 
   @override
   void initState() {
     super.initState();
     _load();
-    NativeBridge.shizukuStatus().then((s) {
-      if (mounted) setState(() => _shizuku = s);
-    });
+    // Shizuku status comes from the shared service (v0.6.3):
+    // refresh on entry, then follow every change while open.
+    _shizuku = ShizukuStatusService.instance.status;
+    ShizukuStatusService.instance.addListener(_onShizukuChanged);
+    ShizukuStatusService.instance.refresh();
+  }
+
+  void _onShizukuChanged() {
+    if (mounted) {
+      setState(() => _shizuku = ShizukuStatusService.instance.status);
+    }
   }
 
   Future<void> _load() async {
@@ -37,18 +47,21 @@ class _SettingsPageState extends State<SettingsPage> {
     final system = await NativeBridge.deviceName();
     final width = await AppSettings.streamWidth();
     final keepOn = await AppSettings.keepScreenOn();
+    final prompt = await AppSettings.shizukuPromptOnLaunch();
     if (!mounted) return;
     setState(() {
       _nameInput.text = custom;
       _systemName = system;
       _streamWidth = width;
       _keepOn = keepOn;
+      _shizukuPrompt = prompt;
       _loaded = true;
     });
   }
 
   @override
   void dispose() {
+    ShizukuStatusService.instance.removeListener(_onShizukuChanged);
     _nameInput.dispose();
     super.dispose();
   }
@@ -60,6 +73,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final name = await AppSettings.effectiveDeviceName(_systemName);
     final ip = await NativeBridge.localIp();
     final a11y = await NativeBridge.accessibilityEnabled();
+    await ShizukuStatusService.instance.refresh();
     final nsd = await NativeBridge.nsdStatus();
     final lines = <String>[
       'TuxunAssist 诊断信息',
@@ -67,7 +81,7 @@ class _SettingsPageState extends State<SettingsPage> {
       '本机名称：$name',
       '局域网地址：${ip ?? '无'}',
       '无障碍：${a11y ? '已开启' : '未开启'}',
-      'Shizuku：${shizukuStatusLabel(_shizuku)}',
+      'Shizuku：${shizukuStatusLabel(ShizukuStatusService.instance.status)}',
       '广播状态：${nsd['hostState'] ?? '未知'}',
       '安全核心：${SecurityCore.instance.backendName}',
     ];
@@ -188,6 +202,18 @@ class _SettingsPageState extends State<SettingsPage> {
                     MaterialPageRoute<void>(
                         builder: (_) => const PermissionsPage()),
                   ),
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                SwitchListTile(
+                  secondary: const Icon(Icons.notifications_outlined),
+                  title: const Text('启动时提醒连接 Shizuku'),
+                  subtitle: const Text('检测到 Shizuku 在运行时问一句。'),
+                  value: _shizukuPrompt,
+                  onChanged: (value) async {
+                    HapticFeedback.selectionClick();
+                    setState(() => _shizukuPrompt = value);
+                    await AppSettings.setShizukuPromptOnLaunch(value);
+                  },
                 ),
               ],
             ),

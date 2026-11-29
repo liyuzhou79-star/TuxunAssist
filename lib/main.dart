@@ -10,8 +10,9 @@ import 'security_core.dart';
 import 'session_pages.dart';
 import 'motion.dart';
 import 'settings_page.dart';
+import 'shizuku_status.dart';
 
-const String kAppVersion = '0.6.2';
+const String kAppVersion = '0.6.3';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -107,8 +108,79 @@ class TuxunAssistApp extends StatelessWidget {
   }
 }
 
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
+  bool _shizukuPromptChecked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Keep the shared Shizuku status fresh (v0.6.3) and, after the
+    // first frame, offer to connect Shizuku if it is running.
+    ShizukuStatusService.instance.refresh();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybePromptShizuku();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Back in the foreground: statuses may have changed in system
+    // settings or in the Shizuku app; re-check proactively.
+    if (state == AppLifecycleState.resumed) {
+      ShizukuStatusService.instance.refresh();
+    }
+  }
+
+  /// Launch prompt (v0.6.3): at most once per process, only when
+  /// Shizuku is running but this app is not authorized, and only
+  /// when the user left the settings switch on. Never shown during
+  /// a session or on any other page.
+  Future<void> _maybePromptShizuku() async {
+    if (_shizukuPromptChecked) return;
+    _shizukuPromptChecked = true;
+    await ShizukuStatusService.instance.refresh();
+    if (!mounted) return;
+    if (ShizukuStatusService.instance.status != 'notAuthorized') return;
+    if (!await AppSettings.shizukuPromptOnLaunch()) return;
+    if (!mounted) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    final connect = await showM3Dialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('检测到 Shizuku 正在运行'),
+        content: const Text('连接后，远程点击和按键会更稳。是否现在连接？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('暂不'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('连接'),
+          ),
+        ],
+      ),
+    );
+    if (connect == true) {
+      await NativeBridge.requestShizukuPermission();
+      await Future<void>.delayed(const Duration(seconds: 1));
+      await ShizukuStatusService.instance.refresh();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -605,6 +677,9 @@ class _PermissionsPageState extends State<PermissionsPage>
   bool _overlay = false;
   bool _battery = false;
   bool _usage = false;
+  bool _notifications = false;
+  bool _nearby = false;
+  bool _camera = false;
   String _shizuku = 'unavailable';
   String _message = '';
 
@@ -612,13 +687,24 @@ class _PermissionsPageState extends State<PermissionsPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Shizuku status is shared app-wide (v0.6.3): follow the service
+    // and refresh it on entry instead of caching a private copy.
+    _shizuku = ShizukuStatusService.instance.status;
+    ShizukuStatusService.instance.addListener(_onShizukuChanged);
     _refresh();
   }
 
   @override
   void dispose() {
+    ShizukuStatusService.instance.removeListener(_onShizukuChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _onShizukuChanged() {
+    if (mounted) {
+      setState(() => _shizuku = ShizukuStatusService.instance.status);
+    }
   }
 
   @override
@@ -633,7 +719,10 @@ class _PermissionsPageState extends State<PermissionsPage>
     final overlay = await NativeBridge.overlayGranted();
     final battery = await NativeBridge.batteryOptIgnored();
     final usage = await NativeBridge.usageAccessGranted();
-    final shizuku = await NativeBridge.shizukuStatus();
+    final notifications = await NativeBridge.notificationsEnabled();
+    final nearby = await NativeBridge.nearbyGranted();
+    final camera = await NativeBridge.cameraGranted();
+    await ShizukuStatusService.instance.refresh();
     if (!mounted) return;
     setState(() {
       _captureRunning = status['running'] == true;
@@ -642,8 +731,25 @@ class _PermissionsPageState extends State<PermissionsPage>
       _overlay = overlay;
       _battery = battery;
       _usage = usage;
-      _shizuku = shizuku;
+      _notifications = notifications;
+      _nearby = nearby;
+      _camera = camera;
+      _shizuku = ShizukuStatusService.instance.status;
     });
+  }
+
+  /// Group header for the two permission sections (v0.6.3).
+  Widget _sectionHeader(String title, String note) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          Text(note, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
   }
 
   Widget _specialRow({
@@ -692,6 +798,7 @@ class _PermissionsPageState extends State<PermissionsPage>
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          _sectionHeader('必要权限', '不开，核心功能用不了。'),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -788,51 +895,42 @@ class _PermissionsPageState extends State<PermissionsPage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.admin_panel_settings_outlined),
-                      const SizedBox(width: 8),
-                      Text('特殊权限',
-                          style: Theme.of(context).textTheme.titleMedium),
-                    ],
-                  ),
-                ),
+                const SizedBox(height: 8),
                 _specialRow(
-                  icon: Icons.layers_outlined,
-                  title: '悬浮窗',
-                  subtitle: '会话时显示悬浮停止条。',
-                  granted: _overlay,
+                  icon: Icons.notifications_outlined,
+                  title: '通知',
+                  subtitle: '会话提示和停止通知。',
+                  granted: _notifications,
                   onTap: () async {
-                    await NativeBridge.openOverlaySettings();
+                    await NativeBridge.openNotificationSettings();
                   },
                 ),
                 const Divider(height: 1, indent: 16, endIndent: 16),
                 _specialRow(
-                  icon: Icons.battery_saver_outlined,
-                  title: '忽略电池优化',
-                  subtitle: '减少会话被系统中断。',
-                  granted: _battery,
+                  icon: Icons.wifi_find,
+                  title: '附近设备',
+                  subtitle: '发现局域网里的对方设备。',
+                  granted: _nearby,
                   onTap: () async {
-                    await NativeBridge.openBatterySettings();
+                    await NativeBridge.openAppSettings();
                   },
                 ),
                 const Divider(height: 1, indent: 16, endIndent: 16),
                 _specialRow(
-                  icon: Icons.visibility_outlined,
-                  title: '使用情况访问',
-                  subtitle: '敏感应用自动暂停共享。',
-                  granted: _usage,
+                  icon: Icons.photo_camera_outlined,
+                  title: '相机',
+                  subtitle: '扫码连接时用。',
+                  granted: _camera,
                   onTap: () async {
-                    await NativeBridge.openUsageSettings();
+                    await NativeBridge.openAppSettings();
                   },
                 ),
                 const SizedBox(height: 8),
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
+          _sectionHeader('可选增强', '不开也能用，开了更稳。'),
           Card(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -850,7 +948,7 @@ class _PermissionsPageState extends State<PermissionsPage>
                 ),
                 ListTile(
                   title: const Text('注入方式'),
-                  subtitle: const Text('授权后点按、滑动走系统级注入。'),
+                  subtitle: const Text('不开也能用，授权后走系统级注入。'),
                   trailing: _shizuku == 'notAuthorized'
                       ? FilledButton.tonal(
                           onPressed: () async {
@@ -874,6 +972,45 @@ class _PermissionsPageState extends State<PermissionsPage>
                             ),
                           ),
                         ),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 8),
+                _specialRow(
+                  icon: Icons.layers_outlined,
+                  title: '悬浮窗',
+                  subtitle: '不开也能用，开了多一个悬浮停止条。',
+                  granted: _overlay,
+                  onTap: () async {
+                    await NativeBridge.openOverlaySettings();
+                  },
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                _specialRow(
+                  icon: Icons.battery_saver_outlined,
+                  title: '忽略电池优化',
+                  subtitle: '不开也能用，开了会话更不易被中断。',
+                  granted: _battery,
+                  onTap: () async {
+                    await NativeBridge.openBatterySettings();
+                  },
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                _specialRow(
+                  icon: Icons.visibility_outlined,
+                  title: '使用情况访问',
+                  subtitle: '不开也能用，开了敏感应用自动暂停。',
+                  granted: _usage,
+                  onTap: () async {
+                    await NativeBridge.openUsageSettings();
+                  },
                 ),
                 const SizedBox(height: 8),
               ],

@@ -391,9 +391,50 @@ class MainActivity : FlutterActivity() {
                         result.success(pm.isIgnoringBatteryOptimizations(packageName))
                     }
                     "openBatterySettings" -> {
+                        // Straight to this app's own battery-optimization
+                        // prompt (v0.6.3); some ROMs refuse it, so fall
+                        // back to the optimization list page.
+                        try {
+                            startActivity(
+                                Intent(
+                                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                    android.net.Uri.parse("package:$packageName")
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (e: Exception) {
+                            startActivity(
+                                Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                        result.success(true)
+                    }
+                    "notificationsEnabled" -> result.success(
+                        androidx.core.app.NotificationManagerCompat
+                            .from(this).areNotificationsEnabled()
+                    )
+                    "openNotificationSettings" -> {
                         startActivity(
-                            Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(
+                                    android.provider.Settings.EXTRA_APP_PACKAGE,
+                                    packageName
+                                )
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                        result.success(true)
+                    }
+                    "nearbyGranted" -> result.success(nearbyGranted())
+                    "cameraGranted" -> result.success(
+                        checkSelfPermission(android.Manifest.permission.CAMERA) ==
+                            android.content.pm.PackageManager.PERMISSION_GRANTED
+                    )
+                    "openAppSettings" -> {
+                        startActivity(
+                            Intent(
+                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.parse("package:$packageName")
+                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
                         result.success(true)
                     }
@@ -574,6 +615,25 @@ class MainActivity : FlutterActivity() {
     private var discoveryState = "idle"
     private var discoveryError = 0
     private val foundNames = mutableSetOf<String>()
+
+    /** Nearby-discovery permission state (v0.6.3): NEARBY_WIFI_DEVICES
+     *  on API 33+, ACCESS_FINE_LOCATION below that (same split as the
+     *  request in requestNearbyPermissions). */
+    private fun nearbyGranted(): Boolean {
+        return try {
+            val perm = when {
+                Build.VERSION.SDK_INT >= 33 ->
+                    android.Manifest.permission.NEARBY_WIFI_DEVICES
+                Build.VERSION.SDK_INT >= 23 ->
+                    android.Manifest.permission.ACCESS_FINE_LOCATION
+                else -> return true
+            }
+            checkSelfPermission(perm) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        } catch (e: Exception) {
+            false
+        }
+    }
 
     private fun requestNearbyPermissions() {
         try {
