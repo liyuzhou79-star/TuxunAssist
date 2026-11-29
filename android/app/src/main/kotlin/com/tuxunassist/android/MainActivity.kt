@@ -85,16 +85,6 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    override fun onDestroy() {
-        try {
-            tts?.shutdown()
-        } catch (e: Exception) {
-            // already gone
-        }
-        tts = null
-        super.onDestroy()
-    }
-
     private fun usageAccessGranted(): Boolean {
         return try {
             val appOps = getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
@@ -796,6 +786,12 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         stopNsdHost()
         stopDiscovery()
+        try {
+            tts?.shutdown()
+        } catch (e: Exception) {
+            // already gone
+        }
+        tts = null
         super.onDestroy()
     }
 
