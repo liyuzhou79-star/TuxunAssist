@@ -27,6 +27,17 @@ void main() {
     await server.close();
   });
 
+  test('formatBytes and sanitizeFileName', () {
+    expect(formatBytes(512), '512 B');
+    expect(formatBytes(23 * 1024), '23.0 KB');
+    expect(formatBytes(3 * 1024 * 1024 + 200 * 1024), '3.2 MB');
+    expect(sanitizeFileName('photo.jpg'), 'photo.jpg');
+    expect(sanitizeFileName('/sdcard/secret/photo.jpg'), 'photo.jpg');
+    expect(sanitizeFileName('..\\..\\win.txt'), 'win.txt');
+    expect(sanitizeFileName('..'), 'file');
+    expect(sanitizeFileName(''), 'file');
+  });
+
   test('send after destroy is a silent no-op, never throws', () async {
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((_) {});

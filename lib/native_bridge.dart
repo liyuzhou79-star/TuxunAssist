@@ -218,6 +218,19 @@ class NativeBridge {
     }
   }
 
+  /// Save a received in-session file (base64) into the app-specific
+  /// received/ folder (v0.4.8). Returns the saved path, or null.
+  static Future<String?> saveReceivedFile(String name, String data) async {
+    try {
+      return await _channel.invokeMethod<String>(
+          'saveReceivedFile', <String, dynamic>{'name': name, 'data': data});
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   /// Open the system share sheet with plain text (pairing code share).
   /// The user picks the target in the system UI; the app never sends
   /// anything itself.

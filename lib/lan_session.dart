@@ -33,8 +33,27 @@ import 'security_core.dart';
 /// just-ended session, then both sides keep using the same key.
 const int sessionPort = 47810;
 
+/// Max size of one in-session file transfer (v0.4.8). The frame cap in
+/// [FrameChannel] is 8 MiB; a 4 MiB file base64-encodes to ~5.5 MiB,
+/// comfortably inside it even after JSON + encryption overhead.
+const int kMaxFileBytes = 4 * 1024 * 1024;
+
 String b64(Uint8List bytes) => base64Encode(bytes);
 Uint8List unb64(String s) => base64Decode(s);
+
+/// '512 B' / '23.0 KB' / '3.2 MB' for transfer dialogs and cards.
+String formatBytes(int bytes) {
+  if (bytes < 1024) return '$bytes B';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+  return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+}
+
+/// Strip any path components from a peer-supplied file name.
+String sanitizeFileName(String name) {
+  final base = name.replaceAll('\\', '/').split('/').last.trim();
+  if (base.isEmpty || base == '.' || base == '..') return 'file';
+  return base;
+}
 
 /// Length-prefixed frame writer/reader over a [Socket].
 class FrameChannel {

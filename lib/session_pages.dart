@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -142,6 +143,214 @@ class _ReceivedTextCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Card shown after a received in-session file was saved (v0.4.8).
+class _ReceivedFileCard extends StatelessWidget {
+  const _ReceivedFileCard({
+    required this.name,
+    required this.size,
+    required this.onClose,
+  });
+
+  final String name;
+  final int size;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            const Icon(Icons.insert_drive_file_outlined),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name),
+                  Text(
+                    '${formatBytes(size)} · 已保存到应用文件夹',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: '关闭',
+              visualDensity: VisualDensity.compact,
+              onPressed: onClose,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// In-session file transfer (v0.4.8), shared by both session pages:
+/// offer -> receiver confirms in a dialog -> data -> saved locally.
+/// One pending transfer at a time; every transfer needs the receiver's
+/// explicit tap, nothing is ever received silently.
+mixin _FileTransfer<T extends StatefulWidget> on State<T> {
+  SecureChannel get activeSecure;
+
+  bool _fileBusy = false;
+  Completer<bool>? _fileAnswer;
+  bool _expectFile = false;
+  int _pendingFileSize = 0;
+  String? _receivedFileName;
+  int _receivedFileSize = 0;
+
+  bool get fileBusy => _fileBusy;
+
+  void _snack(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> sendFile() async {
+    if (_fileBusy) return;
+    final picked = await FilePicker.platform.pickFiles(withData: true);
+    final file = picked?.files.single;
+    if (file == null || !mounted) return;
+    final bytes = file.bytes;
+    if (bytes == null) {
+      _snack('读不到这个文件。');
+      return;
+    }
+    if (bytes.length > kMaxFileBytes) {
+      _snack('文件超过 4 MB，发不了。');
+      return;
+    }
+    setState(() => _fileBusy = true);
+    final completer = Completer<bool>();
+    _fileAnswer = completer;
+    try {
+      await activeSecure.sendJson(<String, dynamic>{
+        't': 'fileOffer',
+        'name': file.name,
+        'size': bytes.length,
+      });
+      final ok = await completer.future
+          .timeout(const Duration(seconds: 60), onTimeout: () => false);
+      if (ok) {
+        await activeSecure.sendJson(<String, dynamic>{
+          't': 'fileData',
+          'name': file.name,
+          'data': base64Encode(bytes),
+        });
+        _snack('文件已发送。');
+      } else {
+        _snack('文件没发出去：对方没确认或拒绝了。');
+      }
+    } catch (_) {
+      _snack('文件没发出去：连接有问题。');
+    }
+    _fileAnswer = null;
+    if (mounted) setState(() => _fileBusy = false);
+  }
+
+  /// Route a file-transfer message; returns true when handled.
+  Future<bool> handleFileMessage(Map<String, dynamic> msg) async {
+    switch (msg['t']) {
+      case 'fileAnswer':
+        _fileAnswer?.complete(msg['ok'] == true);
+        return true;
+      case 'fileOffer':
+        await _onFileOffer(msg);
+        return true;
+      case 'fileData':
+        await _onFileData(msg);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  Future<void> _answerOffer(bool ok) async {
+    try {
+      await activeSecure
+          .sendJson(<String, dynamic>{'t': 'fileAnswer', 'ok': ok});
+    } catch (_) {
+      // A dead channel is handled by the liveness checks.
+    }
+  }
+
+  Future<void> _onFileOffer(Map<String, dynamic> msg) async {
+    final name = sanitizeFileName((msg['name'] as String?) ?? 'file');
+    final size = (msg['size'] as num?)?.toInt() ?? 0;
+    if (size <= 0 || size > kMaxFileBytes || !mounted) {
+      await _answerOffer(false);
+      return;
+    }
+    final ok = await showM3Dialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('对方想发来文件'),
+        content: Text('$name\n${formatBytes(size)}'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('拒绝'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('接收'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      _expectFile = true;
+      _pendingFileSize = size;
+      await _answerOffer(true);
+    } else {
+      await _answerOffer(false);
+    }
+  }
+
+  Future<void> _onFileData(Map<String, dynamic> msg) async {
+    if (!_expectFile) return;
+    _expectFile = false;
+    final name = sanitizeFileName((msg['name'] as String?) ?? 'file');
+    final data = (msg['data'] as String?) ?? '';
+    final path = await NativeBridge.saveReceivedFile(name, data);
+    if (!mounted) return;
+    if (path != null) {
+      setState(() {
+        _receivedFileName = name;
+        _receivedFileSize = _pendingFileSize;
+      });
+    } else {
+      _snack('文件保存失败。');
+    }
+  }
+
+  /// The received-file card slot (shrinks away when nothing received).
+  Widget receivedFileSlot({
+    EdgeInsets padding = const EdgeInsets.only(top: 16),
+  }) {
+    return AnimatedSize(
+      duration: motionDuration(context, 300),
+      curve: kEmphasizedDecelerate,
+      child: _receivedFileName == null
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: padding,
+              child: _ReceivedFileCard(
+                name: _receivedFileName!,
+                size: _receivedFileSize,
+                onClose: () => setState(() => _receivedFileName = null),
+              ),
+            ),
     );
   }
 }
@@ -1169,7 +1378,11 @@ class HostSessionPage extends StatefulWidget {
   State<HostSessionPage> createState() => _HostSessionPageState();
 }
 
-class _HostSessionPageState extends State<HostSessionPage> {
+class _HostSessionPageState extends State<HostSessionPage>
+    with _FileTransfer<HostSessionPage> {
+  @override
+  SecureChannel get activeSecure => widget.secure;
+
   StreamSubscription<Map<String, dynamic>>? _sub;
   Timer? _pump;
   Timer? _heartbeat;
@@ -1258,6 +1471,12 @@ class _HostSessionPageState extends State<HostSessionPage> {
         if (t.isNotEmpty && mounted) {
           setState(() => _receivedText = _truncateText(t));
         }
+        return;
+      }
+      if (msg['t'] == 'fileAnswer' ||
+          msg['t'] == 'fileOffer' ||
+          msg['t'] == 'fileData') {
+        await handleFileMessage(msg);
         return;
       }
       final size = await NativeBridge.screenSize();
@@ -1434,6 +1653,11 @@ class _HostSessionPageState extends State<HostSessionPage> {
                         icon: const Icon(Icons.chat_bubble_outline),
                         label: const Text('发文字'),
                       ),
+                      OutlinedButton.icon(
+                        onPressed: fileBusy ? null : sendFile,
+                        icon: const Icon(Icons.attach_file),
+                        label: const Text('发文件'),
+                      ),
                     ],
                   ),
                 ],
@@ -1458,6 +1682,7 @@ class _HostSessionPageState extends State<HostSessionPage> {
                     ),
                   ),
           ),
+          receivedFileSlot(),
           const SizedBox(height: 16),
           Card(
             child: Padding(
@@ -1540,7 +1765,11 @@ class ControllerSessionPage extends StatefulWidget {
   State<ControllerSessionPage> createState() => _ControllerSessionPageState();
 }
 
-class _ControllerSessionPageState extends State<ControllerSessionPage> {
+class _ControllerSessionPageState extends State<ControllerSessionPage>
+    with _FileTransfer<ControllerSessionPage> {
+  @override
+  SecureChannel get activeSecure => secure;
+
   SecureChannel? _secure;
   StreamSubscription<Map<String, dynamic>>? _sub;
   Uint8List? _image;
@@ -1634,6 +1863,12 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
           if (t.isNotEmpty && mounted) {
             setState(() => _receivedText = _truncateText(t));
           }
+          return;
+        }
+        if (msg['t'] == 'fileAnswer' ||
+            msg['t'] == 'fileOffer' ||
+            msg['t'] == 'fileData') {
+          handleFileMessage(msg);
           return;
         }
         if (msg['t'] == 'frame') {
@@ -1801,6 +2036,11 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
         title: const Text('正在协助'),
         actions: [
           IconButton(
+            onPressed: fileBusy ? null : sendFile,
+            icon: const Icon(Icons.attach_file),
+            tooltip: '发文件',
+          ),
+          IconButton(
             onPressed: _sendText,
             icon: const Icon(Icons.chat_bubble_outline),
             tooltip: '发文字',
@@ -1935,6 +2175,8 @@ class _ControllerSessionPageState extends State<ControllerSessionPage> {
                     ),
                   ),
           ),
+          receivedFileSlot(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0)),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: Row(

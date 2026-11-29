@@ -80,6 +80,29 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** Save an in-session received file into the app-specific
+     *  received/ folder. The file name is reduced to its basename on
+     *  this side too, and the 4 MiB transfer cap is re-checked. */
+    private fun saveReceivedFile(name: String, data: String): String? {
+        return try {
+            val bytes = android.util.Base64.decode(
+                data, android.util.Base64.NO_WRAP
+            )
+            if (bytes.isEmpty() || bytes.size > 4 * 1024 * 1024) {
+                null
+            } else {
+                val dir = java.io.File(getExternalFilesDir(null), "received")
+                    .apply { mkdirs() }
+                val safe = java.io.File(name).name.ifBlank { "file" }
+                val out = java.io.File(dir, safe)
+                out.writeBytes(bytes)
+                out.absolutePath
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun deviceName(): String {
         val name = try {
             Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)
@@ -302,6 +325,11 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "foregroundPackage" -> result.success(foregroundPackage())
+                    "saveReceivedFile" -> {
+                        val name = call.argument<String>("name") ?: "file"
+                        val data = call.argument<String>("data") ?: ""
+                        result.success(saveReceivedFile(name, data))
+                    }
                     "shareText" -> {
                         val text = call.argument<String>("text") ?: ""
                         val send = Intent(Intent.ACTION_SEND).apply {
