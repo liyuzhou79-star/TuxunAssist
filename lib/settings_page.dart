@@ -6,6 +6,7 @@ import 'main.dart';
 import 'native_bridge.dart';
 import 'security_core.dart';
 import 'shizuku_status.dart';
+import 'root_status.dart';
 
 /// Settings page. Only settings that change real behaviour live here.
 class SettingsPage extends StatefulWidget {
@@ -17,6 +18,7 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   String _shizuku = 'unavailable';
+  String _root = 'unavailable';
 
   final TextEditingController _nameInput = TextEditingController();
   String _systemName = '';
@@ -34,11 +36,20 @@ class _SettingsPageState extends State<SettingsPage> {
     _shizuku = ShizukuStatusService.instance.status;
     ShizukuStatusService.instance.addListener(_onShizukuChanged);
     ShizukuStatusService.instance.refresh();
+    _root = RootStatusService.instance.status;
+    RootStatusService.instance.addListener(_onRootChanged);
+    RootStatusService.instance.refresh();
   }
 
   void _onShizukuChanged() {
     if (mounted) {
       setState(() => _shizuku = ShizukuStatusService.instance.status);
+    }
+  }
+
+  void _onRootChanged() {
+    if (mounted) {
+      setState(() => _root = RootStatusService.instance.status);
     }
   }
 
@@ -62,6 +73,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void dispose() {
     ShizukuStatusService.instance.removeListener(_onShizukuChanged);
+    RootStatusService.instance.removeListener(_onRootChanged);
     _nameInput.dispose();
     super.dispose();
   }
@@ -74,6 +86,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final ip = await NativeBridge.localIp();
     final a11y = await NativeBridge.accessibilityEnabled();
     await ShizukuStatusService.instance.refresh();
+    await RootStatusService.instance.refresh();
     final nsd = await NativeBridge.nsdStatus();
     final lines = <String>[
       'TuxunAssist 诊断信息',
@@ -82,6 +95,8 @@ class _SettingsPageState extends State<SettingsPage> {
       '局域网地址：${ip ?? '无'}',
       '无障碍：${a11y ? '已开启' : '未开启'}',
       'Shizuku：${shizukuStatusLabel(ShizukuStatusService.instance.status)}',
+      'Root：${rootStatusLabel(RootStatusService.instance.status)}',
+      '注入档位：${effectiveTierLabel(RootStatusService.instance.status, ShizukuStatusService.instance.status)}',
       '广播状态：${nsd['hostState'] ?? '未知'}',
       '安全核心：${SecurityCore.instance.backendName}',
     ];
@@ -195,8 +210,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 const Divider(height: 1, indent: 16, endIndent: 16),
                 ListTile(
                   leading: const Icon(Icons.bolt_outlined),
-                  title: const Text('Shizuku 增强'),
-                  subtitle: Text(shizukuStatusLabel(_shizuku)),
+                  title: const Text('注入方式'),
+                  subtitle:
+                      Text('当前档位：${effectiveTierLabel(_root, _shizuku)}'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(

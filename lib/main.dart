@@ -11,8 +11,9 @@ import 'session_pages.dart';
 import 'motion.dart';
 import 'settings_page.dart';
 import 'shizuku_status.dart';
+import 'root_status.dart';
 
-const String kAppVersion = '0.6.3';
+const String kAppVersion = '0.6.4';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -125,6 +126,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // Keep the shared Shizuku status fresh (v0.6.3) and, after the
     // first frame, offer to connect Shizuku if it is running.
     ShizukuStatusService.instance.refresh();
+    RootStatusService.instance.refresh();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _maybePromptShizuku();
     });
@@ -142,6 +144,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // settings or in the Shizuku app; re-check proactively.
     if (state == AppLifecycleState.resumed) {
       ShizukuStatusService.instance.refresh();
+      RootStatusService.instance.refresh();
     }
   }
 
@@ -681,6 +684,7 @@ class _PermissionsPageState extends State<PermissionsPage>
   bool _nearby = false;
   bool _camera = false;
   String _shizuku = 'unavailable';
+  String _root = 'unavailable';
   String _message = '';
 
   @override
@@ -691,12 +695,15 @@ class _PermissionsPageState extends State<PermissionsPage>
     // and refresh it on entry instead of caching a private copy.
     _shizuku = ShizukuStatusService.instance.status;
     ShizukuStatusService.instance.addListener(_onShizukuChanged);
+    _root = RootStatusService.instance.status;
+    RootStatusService.instance.addListener(_onRootChanged);
     _refresh();
   }
 
   @override
   void dispose() {
     ShizukuStatusService.instance.removeListener(_onShizukuChanged);
+    RootStatusService.instance.removeListener(_onRootChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -704,6 +711,34 @@ class _PermissionsPageState extends State<PermissionsPage>
   void _onShizukuChanged() {
     if (mounted) {
       setState(() => _shizuku = ShizukuStatusService.instance.status);
+    }
+  }
+
+  void _onRootChanged() {
+    if (mounted) {
+      setState(() => _root = RootStatusService.instance.status);
+    }
+  }
+
+  /// One-tap special-permission grant via a fixed root command.
+  Future<void> _rootGrant(String which) async {
+    final ok = await NativeBridge.rootGrantSpecial(which);
+    await _refresh();
+    if (!mounted) return;
+    setState(() {
+      _message = ok ? '已用 Root 开启。' : '没开成功，再试一次。';
+    });
+  }
+
+  Future<void> _startShizukuViaRoot() async {
+    final ok = await NativeBridge.startShizukuViaRoot();
+    await ShizukuStatusService.instance.refresh();
+    await _refresh();
+    if (!mounted) return;
+    if (!ok) {
+      setState(() {
+        _message = '没启动成功，可能和 Shizuku 版本有关。';
+      });
     }
   }
 
@@ -723,6 +758,7 @@ class _PermissionsPageState extends State<PermissionsPage>
     final nearby = await NativeBridge.nearbyGranted();
     final camera = await NativeBridge.cameraGranted();
     await ShizukuStatusService.instance.refresh();
+    await RootStatusService.instance.refresh();
     if (!mounted) return;
     setState(() {
       _captureRunning = status['running'] == true;
@@ -735,6 +771,7 @@ class _PermissionsPageState extends State<PermissionsPage>
       _nearby = nearby;
       _camera = camera;
       _shizuku = ShizukuStatusService.instance.status;
+      _root = RootStatusService.instance.status;
     });
   }
 
@@ -973,6 +1010,82 @@ class _PermissionsPageState extends State<PermissionsPage>
                           ),
                         ),
                 ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.security_outlined),
+                      const SizedBox(width: 8),
+                      Text('Root 增强',
+                          style: Theme.of(context).textTheme.titleMedium),
+                    ],
+                  ),
+                ),
+                ListTile(
+                  title: const Text('Root 注入'),
+                  subtitle: const Text('不开也能用，授权后走 Root 注入。'),
+                  trailing: _root == 'notAuthorized'
+                      ? FilledButton.tonal(
+                          onPressed: () async {
+                            await NativeBridge.requestRootAccess();
+                            await RootStatusService.instance.refresh();
+                            await _refresh();
+                          },
+                          child: const Text('请求授权'),
+                        )
+                      : fadeSwitch(
+                          context: context,
+                          ms: 200,
+                          child: Text(
+                            rootStatusLabel(_root),
+                            key: ValueKey<String>('root-$_root'),
+                            style: TextStyle(
+                              color: _root == 'authorized'
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Theme.of(context).colorScheme.outline,
+                            ),
+                          ),
+                        ),
+                ),
+                if (_root == 'authorized')
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (!_overlay)
+                          OutlinedButton(
+                            onPressed: () => _rootGrant('overlay'),
+                            child: const Text('一键开悬浮窗'),
+                          ),
+                        if (!_usage)
+                          OutlinedButton(
+                            onPressed: () => _rootGrant('usage'),
+                            child: const Text('一键开使用情况'),
+                          ),
+                        if (!_battery)
+                          OutlinedButton(
+                            onPressed: () => _rootGrant('battery'),
+                            child: const Text('电池白名单'),
+                          ),
+                        if (_shizuku == 'notRunning')
+                          OutlinedButton(
+                            onPressed: _startShizukuViaRoot,
+                            child: const Text('用 Root 启动 Shizuku'),
+                          ),
+                      ],
+                    ),
+                  ),
                 const SizedBox(height: 8),
               ],
             ),

@@ -328,14 +328,24 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(true)
                     }
+                    // Injection tiers (v0.6.4): Root > Shizuku >
+                    // accessibility, each falling back to the next.
+                    // Runs on rootExecutor because a root attempt can
+                    // block; the reply is posted to the main thread
+                    // exactly once. Order is preserved (single
+                    // thread), matching the old main-thread order.
                     "dispatchTap" -> {
                         val x = (call.argument<Number>("x"))?.toFloat() ?: 0f
                         val y = (call.argument<Number>("y"))?.toFloat() ?: 0f
-                        if (shizukuTap(x, y)) {
-                            result.success(true)
-                        } else {
-                            val svc = AssistAccessibilityService.instance
-                            result.success(svc?.dispatchTap(x, y) ?: false)
+                        rootExecutor.execute {
+                            val ok = try {
+                                rootTap(x, y) || shizukuTap(x, y) ||
+                                    (AssistAccessibilityService.instance
+                                        ?.dispatchTap(x, y) ?: false)
+                            } catch (e: Exception) {
+                                false
+                            }
+                            mainHandler.post { result.success(ok) }
                         }
                     }
                     "dispatchSwipe" -> {
@@ -344,20 +354,107 @@ class MainActivity : FlutterActivity() {
                         val x2 = (call.argument<Number>("x2"))?.toFloat() ?: 0f
                         val y2 = (call.argument<Number>("y2"))?.toFloat() ?: 0f
                         val dur = (call.argument<Number>("durationMs"))?.toLong() ?: 300L
-                        if (shizukuSwipe(x1, y1, x2, y2, dur)) {
-                            result.success(true)
-                        } else {
-                            val svc = AssistAccessibilityService.instance
-                            result.success(svc?.dispatchSwipe(x1, y1, x2, y2, dur) ?: false)
+                        rootExecutor.execute {
+                            val ok = try {
+                                rootSwipe(x1, y1, x2, y2, dur) ||
+                                    shizukuSwipe(x1, y1, x2, y2, dur) ||
+                                    (AssistAccessibilityService.instance
+                                        ?.dispatchSwipe(x1, y1, x2, y2, dur)
+                                        ?: false)
+                            } catch (e: Exception) {
+                                false
+                            }
+                            mainHandler.post { result.success(ok) }
                         }
                     }
                     "dispatchKey" -> {
                         val key = call.argument<String>("key") ?: ""
-                        if (shizukuKey(key)) {
-                            result.success(true)
-                        } else {
-                            val svc = AssistAccessibilityService.instance
-                            result.success(svc?.dispatchKey(key) ?: false)
+                        rootExecutor.execute {
+                            val ok = try {
+                                rootKey(key) || shizukuKey(key) ||
+                                    (AssistAccessibilityService.instance
+                                        ?.dispatchKey(key) ?: false)
+                            } catch (e: Exception) {
+                                false
+                            }
+                            mainHandler.post { result.success(ok) }
+                        }
+                    }
+                    "rootStatus" -> result.success(rootStatusCode())
+                    "requestRootAccess" -> {
+                        // The ONLY place su is executed for a status
+                        // check, and only because the user tapped the
+                        // button: the root manager prompt decides.
+                        rootExecutor.execute {
+                            val (ok, out) = runSu("id", 20000)
+                            val granted = ok && out.contains("uid=0")
+                            if (granted) rootGranted = true
+                            mainHandler.post { result.success(granted) }
+                        }
+                    }
+                    "rootGrantSpecial" -> {
+                        // Fixed whitelist commands, this app only.
+                        val which = call.argument<String>("which") ?: ""
+                        rootExecutor.execute {
+                            val cmd = when (which) {
+                                "overlay" ->
+                                    "appops set $packageName SYSTEM_ALERT_WINDOW allow"
+                                "usage" ->
+                                    "appops set $packageName GET_USAGE_STATS allow"
+                                "battery" ->
+                                    "dumpsys deviceidle whitelist +$packageName"
+                                else -> null
+                            }
+                            val ok = cmd != null && rootGranted &&
+                                runSu(cmd, 6000).first
+                            mainHandler.post { result.success(ok) }
+                        }
+                    }
+                    "startShizukuViaRoot" -> {
+                        rootExecutor.execute {
+                            var alive = false
+                            if (rootGranted) {
+                                val script =
+                                    "/data/data/moe.shizuku.privileged.api/start.sh"
+                                val hasScript = runSu(
+                                    "test -f $script", 4000
+                                ).first
+                                if (hasScript) {
+                                    runSu("sh $script", 8000)
+                                } else {
+                                    val libDir = try {
+                                        packageManager.getApplicationInfo(
+                                            "moe.shizuku.privileged.api", 0
+                                        ).nativeLibraryDir
+                                    } catch (e: Exception) {
+                                        null
+                                    }
+                                    if (libDir != null) {
+                                        runSu(
+                                            "cp $libDir/libshizuku.so " +
+                                                "/data/local/tmp/tuxunassist_shizuku_starter " +
+                                                "&& chmod 755 /data/local/tmp/tuxunassist_shizuku_starter " +
+                                                "&& /data/local/tmp/tuxunassist_shizuku_starter",
+                                            8000
+                                        )
+                                    }
+                                }
+                                // Success = the service actually
+                                // answers, not the command's exit code.
+                                for (i in 0 until 10) {
+                                    val ping = try {
+                                        Shizuku.pingBinder()
+                                    } catch (e: Exception) {
+                                        false
+                                    }
+                                    if (ping) {
+                                        alive = true
+                                        break
+                                    }
+                                    Thread.sleep(500)
+                                }
+                            }
+                            mainHandler.post { result.success(alive) }
                         }
                     }
                     "setStreamWidth" -> {
@@ -504,6 +601,79 @@ class MainActivity : FlutterActivity() {
     // Shizuku; when authorized, taps/swipes are injected through a
     // Shizuku user service (IInputManager as shell) and the
     // accessibility path stays as the automatic fallback.
+    // ---- Root tier (v0.6.4) ----
+    // rootGranted is set ONLY after a user-tapped `su -c id` check
+    // returns uid=0 in this process. Passive status checks never
+    // execute su (no surprise root-manager prompts). All su work
+    // runs on rootExecutor; MethodChannel replies are posted back
+    // to the main thread.
+    @Volatile private var rootGranted = false
+    private val rootExecutor =
+        java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val mainHandler =
+        android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun suAvailable(): Boolean {
+        val paths = arrayOf(
+            "/system/bin/su", "/system/xbin/su", "/sbin/su",
+            "/system/sbin/su", "/vendor/bin/su", "/su/bin/su",
+            "/data/adb/magisk/su"
+        )
+        return paths.any { java.io.File(it).exists() }
+    }
+
+    /** Passive three-state root status; never executes su. */
+    private fun rootStatusCode(): String {
+        if (rootGranted) return "authorized"
+        if (!suAvailable()) return "notRooted"
+        return "notAuthorized"
+    }
+
+    /** Runs one fixed root command; returns (exitOk, stdout). The
+     *  command string is always built from hardcoded templates in
+     *  this file — never from peer/session input. */
+    private fun runSu(cmd: String, timeoutMs: Long): Pair<Boolean, String> {
+        return try {
+            val p = ProcessBuilder("su", "-c", cmd)
+                .redirectErrorStream(true)
+                .start()
+            val done = p.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (!done) {
+                p.destroy()
+                return Pair(false, "")
+            }
+            val out = p.inputStream.bufferedReader().readText()
+            Pair(p.exitValue() == 0, out)
+        } catch (e: Exception) {
+            Pair(false, "")
+        }
+    }
+
+    private fun rootCommand(cmd: String): Boolean {
+        if (!rootGranted) return false
+        return runSu(cmd, 4000).first
+    }
+
+    private fun rootTap(x: Float, y: Float): Boolean =
+        rootCommand("input tap ${x.toInt()} ${y.toInt()}")
+
+    private fun rootSwipe(
+        x1: Float, y1: Float, x2: Float, y2: Float, dur: Long
+    ): Boolean = rootCommand(
+        "input swipe ${x1.toInt()} ${y1.toInt()} ${x2.toInt()} " +
+            "${y2.toInt()} ${dur.coerceIn(50L, 2000L)}"
+    )
+
+    private fun rootKey(key: String): Boolean {
+        val code = when (key) {
+            "back" -> 4
+            "home" -> 3
+            "recents" -> 187
+            else -> return false
+        }
+        return rootCommand("input keyevent $code")
+    }
+
     private var shizukuInput: ShizukuInputProxy? = null
     private val shizukuConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {

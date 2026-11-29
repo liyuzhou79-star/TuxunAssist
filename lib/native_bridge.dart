@@ -246,6 +246,44 @@ class NativeBridge {
     }
   }
 
+  /// Root tier status code (v0.6.4): notRooted / notAuthorized /
+  /// authorized / unavailable. Passive: never executes su natively.
+  static Future<String> rootStatus() async {
+    try {
+      return await _channel.invokeMethod<String>('rootStatus') ??
+          'unavailable';
+    } on PlatformException {
+      return 'unavailable';
+    } on MissingPluginException {
+      return 'unavailable';
+    }
+  }
+
+  /// Runs the one user-tapped `su -c id` verification natively.
+  /// True only when the root manager granted it (uid=0).
+  static Future<bool> requestRootAccess() => _boolMethod('requestRootAccess');
+
+  /// One-tap grant of a special permission via a fixed root command
+  /// (which: overlay / usage / battery). Permissions page only.
+  static Future<bool> rootGrantSpecial(String which) async {
+    try {
+      return await _channel.invokeMethod<bool>(
+            'rootGrantSpecial',
+            <String, Object>{'which': which},
+          ) ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// Starts Shizuku via root (fixed starter candidates natively).
+  /// True only when the Shizuku service actually answers after.
+  static Future<bool> startShizukuViaRoot() =>
+      _boolMethod('startShizukuViaRoot');
+
   /// Save a received in-session file (base64) into the app-specific
   /// received/ folder (v0.4.8). Returns the saved path, or null.
   static Future<String?> saveReceivedFile(String name, String data) async {
