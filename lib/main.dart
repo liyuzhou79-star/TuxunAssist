@@ -15,7 +15,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.102';
+const String kAppVersion = '0.6.103';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -830,6 +830,7 @@ class PermissionsPage extends StatefulWidget {
 class _PermissionsPageState extends State<PermissionsPage>
     with WidgetsBindingObserver {
   bool _captureRunning = false;
+  bool _captureBusy = false;
   int _frames = 0;
   bool _a11yEnabled = false;
   bool _overlay = false;
@@ -886,6 +887,36 @@ class _PermissionsPageState extends State<PermissionsPage>
       _captureRunning = running;
       _frames = frames;
     });
+  }
+
+  /// Start the permissions-page capture check (v0.6.103):
+  /// the second capture-start caller in the app, held to
+  /// the same rules as the session page's start (v0.6.68).
+  /// The busy flag is set synchronously so a double tap
+  /// cannot run two flows (the second one's native busy
+  /// rejection used to land as a false '启动失败' over a
+  /// capture that was in fact running); a page left during
+  /// the awaits never asks for consent at all, and a grant
+  /// that lands after the page is gone stops the capture
+  /// nobody is watching instead of orphaning it.
+  Future<void> _startCaptureCheck() async {
+    if (_captureBusy) return;
+    setState(() => _captureBusy = true);
+    try {
+      await NativeBridge.setStreamWidth(await AppSettings.streamWidth());
+      if (!mounted) return;
+      final ok = await NativeBridge.requestCapture();
+      if (!mounted) {
+        if (ok) await NativeBridge.stopCapture();
+        return;
+      }
+      setState(() {
+        _message = ok ? '采集已启动。' : '未同意或启动失败。';
+      });
+      await _refresh();
+    } finally {
+      if (mounted) setState(() => _captureBusy = false);
+    }
   }
 
   void _onShizukuChanged() {
@@ -1052,15 +1083,8 @@ class _PermissionsPageState extends State<PermissionsPage>
                     spacing: 8,
                     children: [
                       FilledButton(
-                        onPressed: () async {
-                          await NativeBridge.setStreamWidth(
-                              await AppSettings.streamWidth());
-                          final ok = await NativeBridge.requestCapture();
-                          setState(() {
-                            _message = ok ? '采集已启动。' : '未同意或启动失败。';
-                          });
-                          await _refresh();
-                        },
+                        onPressed:
+                            _captureBusy ? null : _startCaptureCheck,
                         child: const Text('开始投屏验证'),
                       ),
                       OutlinedButton(
