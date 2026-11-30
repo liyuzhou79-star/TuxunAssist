@@ -565,4 +565,14 @@ void main() {
     expect(nsdSelfHosting(null), isFalse);
     expect(nsdSelfHosting(3), isFalse);
   });
+
+  group('b64/unb64', () {
+    test('known vector, empty input and full-range roundtrip', () {
+      expect(b64(Uint8List.fromList('hello'.codeUnits)), 'aGVsbG8=');
+      expect(unb64('aGVsbG8='), 'hello'.codeUnits);
+      expect(b64(Uint8List(0)), '');
+      final bytes = Uint8List.fromList(List<int>.generate(256, (i) => i));
+      expect(unb64(b64(bytes)), bytes);
+    });
+  });
 }

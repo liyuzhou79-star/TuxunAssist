@@ -27,4 +27,15 @@ void main() {
     expect(scannerActionsLive(isInitialized: true, hasError: false),
         isTrue);
   });
+
+  test('truncateTextMessage enforces the 500-char receive cap', () {
+    final under = 'a' * 499;
+    final exact = 'a' * 500;
+    final over = 'a' * 501;
+    expect(truncateTextMessage(under), under);
+    expect(truncateTextMessage(exact), exact);
+    expect(truncateTextMessage(over), exact);
+    expect(truncateTextMessage(over).length, kTextMessageMax);
+    expect(truncateTextMessage(''), '');
+  });
 }

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tuxunassist/history.dart';
 
 void main() {
@@ -305,6 +306,48 @@ void main() {
           role: 'guest');
       expect(latestRecord(const [older, hostNew], const [older]), hostNew);
       expect(latestRecord(const [hostNew], const [guestTie]), guestTie);
+    });
+  });
+
+  group('RecentDevices.setAlias (stored)', () {
+    setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
+    test('alias lands on the matching host only and survives reload',
+        () async {
+      await RecentDevices.saveAll([
+        const RecentDevice(name: '甲机', host: '1.1.1.1', lastConnectedUnix: 10),
+        const RecentDevice(name: '乙机', host: '2.2.2.2', lastConnectedUnix: 20),
+      ]);
+      await RecentDevices.setAlias('2.2.2.2', '卧室手机');
+      final back = await RecentDevices.load();
+      expect(back.firstWhere((d) => d.host == '1.1.1.1').displayName, '甲机');
+      expect(
+          back.firstWhere((d) => d.host == '2.2.2.2').displayName, '卧室手机');
+    });
+
+    test('unknown host leaves the stored list untouched', () async {
+      await RecentDevices.saveAll([
+        const RecentDevice(name: '甲机', host: '1.1.1.1', lastConnectedUnix: 10),
+      ]);
+      await RecentDevices.setAlias('9.9.9.9', '不存在');
+      final back = await RecentDevices.load();
+      expect(back.single.displayName, '甲机');
+    });
+  });
+
+  group('SessionHistory.clearRole (stored)', () {
+    setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
+    test('clears only that direction, the other side survives reload',
+        () async {
+      SessionRecord rec(String peer, String role) => SessionRecord(
+          peerName: peer, startedUnix: 100, durationSeconds: 30, role: role);
+      await SessionHistory.saveAll([rec('甲', 'host'), rec('乙', 'guest')]);
+      await SessionHistory.clearRole('host');
+      final back = await SessionHistory.load();
+      expect(back.single.role, 'guest');
+      await SessionHistory.clearRole('guest');
+      expect(await SessionHistory.load(), isEmpty);
     });
   });
 }

@@ -6717,8 +6717,74 @@ rust/src/lib.rs），结论如下：
   与 kAppVersion 成对 bump，v0.6.75 的成对单测钉着）外零行
   为变化、零界面变化；本节即设计卡。
 
+## 纯函数与单元测试覆盖面记账审计（v0.6.139，先审计后实现）
+
+把 lib/ 里抽出来的纯逻辑（顶层函数与无状态变换）逐个对
+test/ 的钉法：谁有单测钉着、谁只被页面间接盖住、谁没人钉。
+逐文件枚举后结论：
+
+- **已钉（不动）**：lan_session.dart 的判定与文案函数全套
+  （lan_test 28 例：解析/状态行/忙碌门/输入门/失联文案等）、
+  线消息三个解码器（wire_decode_test 7 例）、桥映射两个解码
+  器（bridge_decode_test 6 例）、history.dart 的格式化与变
+  换（history_test 22 例：upsert/without/withoutRole/
+  prepend/parse-encode 往返）、HostPairing/ResumeGuard/
+  FrameChannel（session_test 12 例）、FFI 跨实现向量
+  （ffi_vector_test 2 例）、Shizuku 三个纯函数与状态标签
+  （shizuku_hint_test 9 例）、captureStopReasonLabel
+  （capture_label_test 3 例）、bigCodeExpired
+  （countdown_test 4 例）、streamQualityLabel 与
+  effectiveDeviceName（app_settings_test 3 例，用 mock 存储）、
+  SensitiveApps.isSensitive（session_test）、扫码页两个纯函
+  数（scanner_error_test 2 例）、版本号成对（version_
+  consistency_test 1 例）。合计 100 例的钉法分布与上面一一
+  对应，没有虚报。
+- **缺口（本版补测，均为纯逻辑、零行为变化）**：
+  (1) root_status.dart 的 rootStatusLabel 与
+  effectiveTierLabel 无人钉——与它们同族的 shizukuStatusLabel
+  早有钉，这是设置页「注入方式」行与权限页 Root 卡的实际文
+  案来源，补全真值表（状态码三档 + 未知码落点；档位优先序
+  Root > Shizuku > 无障碍、未授权不算数）；
+  (2) lan_session.dart 的 b64/unb64 无人钉——全协议的编解码
+  地基，补已知向量 + 往返；
+  (3) 两个存储包装无人钉：RecentDevices.setAlias 与
+  SessionHistory.clearRole——它们委托的纯变换（withAlias /
+  withoutRole）都有钉，包装本身（读存储→变换→写回→重读）
+  按 app_settings_test 已立的 mock 存储样式补钉，两家的包装
+  模式自此各有一个代表被钉住；
+  (4) HostPairing.secondsLeft 与 PairingCode.secondsLeft 无
+  人钉——一行减法但读墙钟，只能钉边界（新鲜码落在
+  (299, 300]、过期后 ≤ 0），按边界补；
+  (5) 接收端文字截断 _truncateText 是文件私有函数，测试够
+  不着——500 字上限的接收侧执行面不能成为唯一没人钉的纯规
+  则：改名为公开的 truncateTextMessage（定义与两个调用点
+  同在一个文件，纯改名），补上限真值表（499/500 原样、
+  501 截到 500、空串原样）。
+- **保留裁定（记录不强钉）**：需要 BuildContext 的表现层
+  （motionDuration / fadeSwitch）归 widget 层，由页面级
+  widget_test 覆盖；speakPairingCode、两个状态服务、
+  NativeBridge 方法都是平台绑定面，它们的纯表面（标签、提
+  示、解码器）才是被钉的部分；其余存储包装（load / record /
+  remove / clear / saveAll）与 (3) 同一模式，代表已钉、委
+  托的变换全钉，不逐个重复。
+- **写作口径**：本版只加测试与一处纯改名，行为零变化；若补
+  测时发现任何真值与实现不符，那才是本版的实修，须如实写
+  进发布说明，不许把测试改成迁就实现。本节即设计卡。
+
 ## 落地对照（每版交付时更新）
 
+- v0.6.139：纯函数与单元测试覆盖面记账审计落地——对照「纯函
+  数与单元测试覆盖面记账审计」一节：lib/ 纯逻辑逐个对 test/
+  枚举，已钉的大宗（协议判定与文案、线/桥解码器、历史变换、
+  配对与重连规则、FFI 向量、Shizuku 纯函数、设置标签等，
+  100 例的分布逐项对得上）不动；五处缺口全补——Root 标签
+  与档位标签真值表（新 test/root_status_test.dart）、
+  b64/unb64 已知向量与往返、setAlias 与
+  clearRole 按 mock 存储样式钉住包装模式、两个 secondsLeft
+  钉边界、私有 _truncateText 改名公开的 truncateTextMessage
+  并钉 500 字上限真值表。保留裁定（表现层与平台绑定面、其
+  余同模式存储包装）记在设计卡。本版只加测试与一处纯改名，
+  行为零变化。
 - v0.6.138：开发说明全面准确性刷新落地——对照「开发说明全面
   准确性刷新」一节：DEV_NOTES 语言分工节按代码补齐（桥的 43
   个方法按功能组、四个 Kotlin 组件具名、配对规则的权威实现

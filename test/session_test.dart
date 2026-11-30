@@ -132,4 +132,20 @@ void main() {
       expect(await b.decrypt(tampered), isNull);
     });
   });
+
+  group('secondsLeft bounds', () {
+    test('fresh expiry reads within the last second of the window', () {
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      expect(HostPairing('123456', now + 300).secondsLeft,
+          inInclusiveRange(299, 300));
+      expect(PairingCode('123456', now + 300).secondsLeft,
+          inInclusiveRange(299, 300));
+    });
+
+    test('past expiry reads zero or negative, never positive', () {
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      expect(HostPairing('123456', now - 5).secondsLeft, lessThanOrEqualTo(0));
+      expect(PairingCode('123456', now - 5).secondsLeft, lessThanOrEqualTo(0));
+    });
+  });
 }

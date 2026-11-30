@@ -22,7 +22,12 @@ import 'security_core.dart';
 /// Cap for in-session text messages (v0.4.6), enforced on both sides.
 const int kTextMessageMax = 500;
 
-String _truncateText(String s) =>
+/// Receiver-side enforcement of the [kTextMessageMax] cap
+/// (v0.4.6): a peer that ignores the sender-side limit still
+/// cannot make this side display or store more than the cap.
+/// Public (not file-private) since v0.6.139 so the cap's truth
+/// table is pinned by unit tests like every other pure rule.
+String truncateTextMessage(String s) =>
     s.length <= kTextMessageMax ? s : s.substring(0, kTextMessageMax);
 
 /// Input dialog for an outgoing in-session text message. Returns the
@@ -2976,7 +2981,7 @@ class _HostSessionPageState extends State<HostSessionPage>
         if (msg['t'] == 'text') {
           final t = (msg['text'] as String?) ?? '';
           if (t.isNotEmpty && mounted) {
-            setState(() => _receivedText = _truncateText(t));
+            setState(() => _receivedText = truncateTextMessage(t));
           }
           return;
         }
@@ -3558,7 +3563,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
           if (msg['t'] == 'text') {
             final t = (msg['text'] as String?) ?? '';
             if (t.isNotEmpty && mounted) {
-              setState(() => _receivedText = _truncateText(t));
+              setState(() => _receivedText = truncateTextMessage(t));
             }
             return;
           }
