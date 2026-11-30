@@ -324,9 +324,8 @@ class MainActivity : FlutterActivity() {
                     "captureFrame" -> result.success(CaptureService.latestFrameInfo())
                     "accessibilityEnabled" -> result.success(AssistAccessibilityService.instance != null)
                     "openAccessibilitySettings" -> {
-                        startActivity(
+                        openSettingsPage(
                             Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
                         result.success(true)
                     }
@@ -486,11 +485,11 @@ class MainActivity : FlutterActivity() {
                         android.provider.Settings.canDrawOverlays(this)
                     )
                     "openOverlaySettings" -> {
-                        startActivity(
+                        openSettingsPage(
                             Intent(
                                 android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                                 android.net.Uri.parse("package:$packageName")
-                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
                         )
                         result.success(true)
                     }
@@ -522,13 +521,12 @@ class MainActivity : FlutterActivity() {
                             .from(this).areNotificationsEnabled()
                     )
                     "openNotificationSettings" -> {
-                        startActivity(
+                        openSettingsPage(
                             Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                                 .putExtra(
                                     android.provider.Settings.EXTRA_APP_PACKAGE,
                                     packageName
                                 )
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
                         result.success(true)
                     }
@@ -538,19 +536,18 @@ class MainActivity : FlutterActivity() {
                             android.content.pm.PackageManager.PERMISSION_GRANTED
                     )
                     "openAppSettings" -> {
-                        startActivity(
+                        openSettingsPage(
                             Intent(
                                 android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                                 android.net.Uri.parse("package:$packageName")
-                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
                         )
                         result.success(true)
                     }
                     "usageAccessGranted" -> result.success(usageAccessGranted())
                     "openUsageSettings" -> {
-                        startActivity(
+                        openSettingsPage(
                             Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
                         result.success(true)
                     }
@@ -702,6 +699,35 @@ class MainActivity : FlutterActivity() {
             true
         } catch (e: Exception) {
             false
+        }
+    }
+
+    /** Opens a system settings page for one permission row
+     *  (v0.6.119): if the exact page does not exist on this
+     *  ROM, fall back to this app's details page, then to the
+     *  settings home — the same specific-to-general shape as
+     *  the battery row's fallback. Never throws: a row tap
+     *  must land somewhere deliberate instead of dying
+     *  silently on an OEM ROM that lacks the exact page. */
+    private fun openSettingsPage(primary: Intent) {
+        val attempts = listOf(
+            primary,
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:$packageName")
+            ),
+            Intent(Settings.ACTION_SETTINGS),
+        )
+        for (intent in attempts) {
+            try {
+                startActivity(
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                return
+            } catch (e: Exception) {
+                // This ROM lacks that page; try the next,
+                // more general one.
+            }
         }
     }
 
