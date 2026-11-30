@@ -1979,7 +1979,15 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
           // generic text, where that advice is correct.
           _message = (e is TimeoutException && awaitingDecision)
               ? '对方没有回应：请让对方在请求卡上点“同意”，然后再试一次。'
-              : '连接失败：请确认两台手机在同一个局域网，对方正停留在“请求协助”页面。';
+              : (e is StateError && awaitingDecision)
+                  // The reply stream closed with no reply
+                  // while the host was deciding (v0.6.78):
+                  // the phones demonstrably reached each
+                  // other, so this is a vanished peer, not
+                  // a network problem. Classification is
+                  // by type + phase, never by error text.
+                  ? '对方已断开连接。'
+                  : '连接失败：请确认两台手机在同一个局域网，对方正停留在“请求协助”页面。';
         });
       }
     }
