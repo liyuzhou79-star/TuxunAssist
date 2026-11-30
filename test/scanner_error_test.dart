@@ -12,4 +12,19 @@ void main() {
     expect(scannerErrorText(MobileScannerErrorCode.unsupported),
         '相机打不开，可以先返回手动输入。');
   });
+
+  test('scannerActionsLive only when initialized and error-free', () {
+    // Start-up window: the camera has not settled yet, the
+    // controller would throw if called.
+    expect(scannerActionsLive(isInitialized: false, hasError: false),
+        isFalse);
+    expect(scannerActionsLive(isInitialized: false, hasError: true),
+        isFalse);
+    // Error state: recovery is leave-and-re-enter, actions rest.
+    expect(scannerActionsLive(isInitialized: true, hasError: true),
+        isFalse);
+    // Live camera: actions work exactly as before.
+    expect(scannerActionsLive(isInitialized: true, hasError: false),
+        isTrue);
+  });
 }

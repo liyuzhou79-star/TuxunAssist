@@ -2545,6 +2545,20 @@ String scannerErrorText(MobileScannerErrorCode code) {
   return '相机打不开，可以先返回手动输入。';
 }
 
+/// Whether the scanner AppBar actions may call into the
+/// controller (v0.6.101): switchCamera/toggleTorch throw
+/// MobileScannerException(controllerUninitialized) while
+/// the camera is still starting, and the buttons discard
+/// the returned futures, so a tap in that window escaped
+/// as an uncaught async error. Live means initialized
+/// with no error standing; in the error state the page's
+/// recovery is leave-and-re-enter, so both actions rest.
+bool scannerActionsLive({
+  required bool isInitialized,
+  required bool hasError,
+}) =>
+    isInitialized && !hasError;
+
 class ScannerPage extends StatefulWidget {
   const ScannerPage({super.key});
 
@@ -2568,29 +2582,44 @@ class _ScannerPageState extends State<ScannerPage> {
       appBar: AppBar(
         title: const Text('扫描配对二维码'),
         actions: [
-          // Torch state comes from the controller, so the icon
-          // always shows the real state (v0.6.0).
+          // Both actions are driven by the controller state:
+          // the icons always show the real state (v0.6.0), and
+          // the buttons only call into the controller while it
+          // is live — during start-up and in the error state
+          // switchCamera/toggleTorch would throw the library's
+          // uninitialized exception into a discarded future
+          // (v0.6.101).
           ValueListenableBuilder<MobileScannerState>(
             valueListenable: _controller,
             builder: (context, state, _) {
+              final live = scannerActionsLive(
+                isInitialized: state.isInitialized,
+                hasError: state.error != null,
+              );
               final torch = state.torchState;
-              return IconButton(
-                icon: Icon(
-                  torch == TorchState.on
-                      ? Icons.flashlight_on
-                      : Icons.flashlight_off,
-                ),
-                tooltip: '手电筒',
-                onPressed: torch == TorchState.unavailable
-                    ? null
-                    : () => _controller.toggleTorch(),
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: Icon(
+                      torch == TorchState.on
+                          ? Icons.flashlight_on
+                          : Icons.flashlight_off,
+                    ),
+                    tooltip: '手电筒',
+                    onPressed: !live || torch == TorchState.unavailable
+                        ? null
+                        : () => _controller.toggleTorch(),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.cameraswitch_outlined),
+                    tooltip: '切换摄像头',
+                    onPressed:
+                        live ? () => _controller.switchCamera() : null,
+                  ),
+                ],
               );
             },
-          ),
-          IconButton(
-            icon: const Icon(Icons.cameraswitch_outlined),
-            tooltip: '切换摄像头',
-            onPressed: () => _controller.switchCamera(),
           ),
         ],
       ),
