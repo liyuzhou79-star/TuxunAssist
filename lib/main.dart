@@ -15,7 +15,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.95';
+const String kAppVersion = '0.6.96';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -120,6 +120,26 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _shizukuPromptChecked = false;
+  bool _navInFlight = false;
+
+  /// One home navigation at a time (v0.6.96): the entries used
+  /// to push bare, so a second tap inside the transition
+  /// window stacked a second copy of the target page — two
+  /// host pages would each open a listener and mint different
+  /// pairing codes, two demo pages would fight over the
+  /// shared demo state. The flag is set synchronously before
+  /// the first await and cleared when the pushed route
+  /// returns — the same re-entry shape the join page's
+  /// connect flow uses (v0.6.90).
+  Future<void> _guardedNav(Future<void> Function() go) async {
+    if (_navInFlight) return;
+    _navInFlight = true;
+    try {
+      await go();
+    } finally {
+      _navInFlight = false;
+    }
+  }
 
   /// Newest session across both directions (v0.6.16); null hides
   /// the home latest-session card entirely.
@@ -152,27 +172,27 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// The 请求协助 entry path (v0.6.16: shared by the hero card and
   /// the latest-session card): fraud warning first when it has not
   /// been acknowledged yet, then the host page.
-  Future<void> _openHost() async {
-    if (!AppState.warningAcknowledged) {
-      final ok = await Navigator.of(context).push<bool>(
-        MaterialPageRoute<bool>(builder: (_) => const FraudWarningPage()),
-      );
-      if (ok != true || !mounted) return;
-      AppState.warningAcknowledged = true;
-    }
-    if (!mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const HostPage()),
-    );
-    _reloadLatest();
-  }
+  Future<void> _openHost() => _guardedNav(() async {
+        if (!AppState.warningAcknowledged) {
+          final ok = await Navigator.of(context).push<bool>(
+            MaterialPageRoute<bool>(builder: (_) => const FraudWarningPage()),
+          );
+          if (ok != true || !mounted) return;
+          AppState.warningAcknowledged = true;
+        }
+        if (!mounted) return;
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const HostPage()),
+        );
+        _reloadLatest();
+      });
 
-  Future<void> _openJoin() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const JoinPage()),
-    );
-    _reloadLatest();
-  }
+  Future<void> _openJoin() => _guardedNav(() async {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const JoinPage()),
+        );
+        _reloadLatest();
+      });
 
   @override
   void dispose() {
@@ -286,8 +306,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               delayMs: 120,
               child: _LatestSessionCard(
                 record: _latest!,
-                onTap: () =>
-                    _latest!.isGuest ? _openJoin() : _openHost(),
+                onTap: () => _latest!.isGuest ? _openJoin() : _openHost(),
               ),
             ),
           ],
@@ -302,40 +321,48 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     leading: const Icon(Icons.verified_user),
                     title: const Text('权限检查'),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                          builder: (_) => const PermissionsPage()),
-                    ),
+                    onTap: () => _guardedNav(() async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                            builder: (_) => const PermissionsPage()),
+                      );
+                    }),
                   ),
                   const Divider(height: 1, indent: 16, endIndent: 16),
                   ListTile(
                     leading: const Icon(Icons.pin),
                     title: const Text('本机配对演示'),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                          builder: (_) => const PairingPage()),
-                    ),
+                    onTap: () => _guardedNav(() async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                            builder: (_) => const PairingPage()),
+                      );
+                    }),
                   ),
                   const Divider(height: 1, indent: 16, endIndent: 16),
                   ListTile(
                     leading: const Icon(Icons.info_outline),
                     title: const Text('关于'),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                          builder: (_) => const AboutPage()),
-                    ),
+                    onTap: () => _guardedNav(() async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                            builder: (_) => const AboutPage()),
+                      );
+                    }),
                   ),
                   const Divider(height: 1, indent: 16, endIndent: 16),
                   ListTile(
                     leading: const Icon(Icons.settings),
                     title: const Text('设置'),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                          builder: (_) => const SettingsPage()),
-                    ),
+                    onTap: () => _guardedNav(() async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                            builder: (_) => const SettingsPage()),
+                      );
+                    }),
                   ),
                 ],
               ),
