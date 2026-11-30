@@ -2827,6 +2827,11 @@ class _HostSessionPageState extends State<HostSessionPage>
   DateTime _lastActivity = DateTime.now();
   bool _sensitivePaused = false;
   bool _sharing = false;
+
+  /// _startSharing in-flight gate (v0.6.108): set synchronously
+  /// at entry, cleared in a mounted-guarded finally; the start
+  /// buttons disable while it is set.
+  bool _startBusy = false;
   bool _captureRevoked = false;
   int _sentFrames = 0;
   int _lastFrameCount = -1;
@@ -3004,6 +3009,23 @@ class _HostSessionPageState extends State<HostSessionPage>
   }
 
   Future<void> _startSharing() async {
+    // In-flight gate (v0.6.108): this was the page's only
+    // unguarded async flow — a fast double tap put two flows
+    // in flight side by side; the bridge folded the loser's
+    // request to false (its busy rejection) and the loser's
+    // setState then flipped _sharing back off over a pump
+    // that was already running and sending. Same spec as the
+    // permissions page's capture check (v0.6.103).
+    if (_startBusy) return;
+    _startBusy = true;
+    try {
+      await _startSharingInner();
+    } finally {
+      if (mounted) _startBusy = false;
+    }
+  }
+
+  Future<void> _startSharingInner() async {
     HapticFeedback.lightImpact();
     final wasRevoked = _captureRevoked;
     await NativeBridge.setStreamWidth(await AppSettings.streamWidth());
@@ -3038,6 +3060,12 @@ class _HostSessionPageState extends State<HostSessionPage>
     _pump?.cancel();
     _pump = Timer.periodic(const Duration(milliseconds: 250), (_) async {
       final status = await NativeBridge.captureStatus();
+      // _end cancels this pump, but a tick already in flight
+      // lives across _end's first await (v0.6.108): it must
+      // not act on a session that has already ended. Same
+      // guard as the start flow (v0.6.68) and the message
+      // handler (v0.6.76); the pump was the last one without.
+      if (_ended) return;
       if (status['running'] != true) {
         if (status['stopReason'] == 'revoked') {
           // System revoked the projection: keep the session alive and
@@ -3063,6 +3091,7 @@ class _HostSessionPageState extends State<HostSessionPage>
       }
       if (_sensitivePaused) return;
       final frame = await NativeBridge.captureFrame();
+      if (_ended) return;
       final count = (frame['frames'] as num?)?.toInt() ?? 0;
       final jpg = frame['jpeg'] as String?;
       if (jpg == null || count == _lastFrameCount) return;
@@ -3073,13 +3102,20 @@ class _HostSessionPageState extends State<HostSessionPage>
       // Static screen: the JPEG is identical, do not waste LAN bandwidth.
       if (jpg == _lastJpg) return;
       _lastJpg = jpg;
-      await widget.secure.sendJson(<String, dynamic>{
-        't': 'frame',
-        'seq': count,
-        'w': frame['width'],
-        'h': frame['height'],
-        'jpg': jpg,
-      });
+      try {
+        await widget.secure.sendJson(<String, dynamic>{
+          't': 'frame',
+          'seq': count,
+          'w': frame['width'],
+          'h': frame['height'],
+          'jpg': jpg,
+        });
+      } catch (_) {
+        // A dead channel is handled by the heartbeat check;
+        // this was the page's only unwrapped send (v0.6.108),
+        // and a failed send must not count as sent.
+        return;
+      }
       if (mounted) setState(() => _sentFrames += 1);
     });
   }
@@ -3246,7 +3282,7 @@ class _HostSessionPageState extends State<HostSessionPage>
                                   const Text('共享已被系统停止，点按钮重新开始。'),
                                   const SizedBox(height: 12),
                                   FilledButton(
-                                    onPressed: _startSharing,
+                                    onPressed: _startBusy ? null : _startSharing,
                                     child: const Text('开始共享屏幕'),
                                   ),
                                 ],
@@ -3264,7 +3300,7 @@ class _HostSessionPageState extends State<HostSessionPage>
                                   const Text('点按钮开始共享，系统会弹窗确认。'),
                                   const SizedBox(height: 12),
                                   FilledButton(
-                                    onPressed: _startSharing,
+                                    onPressed: _startBusy ? null : _startSharing,
                                     child: const Text('开始共享屏幕'),
                                   ),
                                 ],
