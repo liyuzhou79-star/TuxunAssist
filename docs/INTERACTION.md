@@ -2871,6 +2871,47 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
 
 ---
 
+## 会话页异步回调跨收尾审计（v0.6.83，先审计后实现）
+
+- **审计（两个会话页全部周期 / 异步回调的跨收尾安全）**：
+  v0.6.76（输入窗口）、v0.6.77（bye 竞速）、v0.6.82
+  （文件生命周期）都是点修；本版把两个会话页上能在
+  页面结束（_end / _disconnect）或销毁时仍在飞的回调
+  整表清点一遍：
+  - 控制端消息回调全同步（v0.6.80 起刻意保持同步回
+    调、消息顺序不变）：单个事件的处理在一次事件循
+    环里走完，dispose 插不进回调中途，全部 setState
+    都发生在状态必然存活时；onDone 只写字段、不
+    setState。✓
+  - 主机消息回调是 async，但逐分支核对 setState 的
+    位置：stats 与 text 分支的 setState 在本分支第一
+    个 await 之前、且带 mounted 把关；key / tap /
+    swipe 分支在 await 之后没有 setState；tap/swipe
+    在 screenSize await 之后有 v0.6.76 的 _ended 复
+    查，把关点在原生分发之前。✓
+  - 双页 _sendText：对话框 await 后先判 null 与
+    mounted 才 sendJson（try/catch 兜底），全程无
+    setState；会话结束时对话框被 popSelfAsSessionEnd
+    关掉、future 以 null 完成，走的是同一条返回。✓
+  - 主机敏感轮询：await 前台包名之后，先判变化与
+    mounted 才 setState；计时器在 dispose 取消；在
+    飞的一 tick 跨过 _end 时页面仍 mounted，剩下只
+    有在收尾中通道上的 sendJson，安全降级。✓
+  - 主机帧泵：帧计数 setState 带 mounted 把关；
+    「停止后在飞 tick 还可能多发一帧」已在 v0.6.76
+    定性为纯出站、保持现状，本版复核不变。✓
+  - 控制端 1 秒 ticker 先判 mounted 再 setState 与
+    看门狗；双页心跳均无 setState、发送全有
+    try/catch。✓
+- **结论**：本版为审计版，无行为变化。「异步回调跨
+  收尾」一族至此整表闭环：点修在 v0.6.76 / v0.6.77 /
+  v0.6.82，本版确认其余回调（消息、轮询、帧泵、
+  ticker、心跳、发文字）没有同类未守卫的 await 后
+  setState 或发送。
+- **交互与动画**：无界面变化，无动画变化。
+
+---
+
 ## 落地对照（每版交付时更新）
 
 - v0.2.0：全局 Zoom 转场主题、紫色种子 + 大圆角主题、主页设计卡（图标标题行/双主卡/
@@ -2911,6 +2952,19 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
   失败自动退回无障碍；权限页新增 Shizuku 卡（未授权时有请求授权按钮），
   设置页 Shizuku 行显示真实状态。采集仍走 MediaProjection 不变。
   顺带补回 requestNearbyPermissions 的调用点（v0.3.0 合并时漏掉）。
+
+- v0.6.83：会话页异步回调跨收尾审计落地（审计版，
+  无行为变化）——对照「会话页异步回调跨收尾审计」
+  一节：两个会话页全部周期 / 异步回调整表清点——
+  控制端消息回调全同步、dispose 插不进中途；主机
+  消息回调的 setState 全在首个 await 之前且带
+  mounted 把关（tap/swipe 另有 _ended 复查）；
+  双页发文字对话框 await 后先判空与 mounted、无
+  setState；敏感轮询 await 后变化 + mounted 双
+  把关；帧泵计数 setState 带 mounted（停止后多
+  发一帧维持 v0.6.76 的纯出站定性）；ticker 先
+  判 mounted、心跳无 setState。无新纯函数，单测
+  57 全绿。
 
 - v0.6.82：发送文件途中退出会话页的收尾审计落地（审计版，
   无行为变化）——对照「发送文件途中退出会话页的收尾审计」
