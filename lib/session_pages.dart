@@ -2714,7 +2714,10 @@ class _HostSessionPageState extends State<HostSessionPage>
   void initState() {
     super.initState();
     AppSettings.keepScreenOn().then((on) {
-      if (on) NativeBridge.setKeepScreenOn(true);
+      // The mounted guard keeps dispose the last writer (v0.6.100):
+      // a page closed before this read lands must not raise a flag
+      // nothing will ever lower again.
+      if (on && mounted) NativeBridge.setKeepScreenOn(true);
     });
     // The sensitive-app poll runs unconditionally (v0.6.63):
     // the native foregroundPackage self-guards — without the
@@ -3271,7 +3274,10 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
     // one light tap confirms "we're in" without watching the screen.
     HapticFeedback.lightImpact();
     AppSettings.keepScreenOn().then((on) {
-      if (on) NativeBridge.setKeepScreenOn(true);
+      // The mounted guard keeps dispose the last writer (v0.6.100):
+      // a page closed before this read lands must not raise a flag
+      // nothing will ever lower again.
+      if (on && mounted) NativeBridge.setKeepScreenOn(true);
     });
     _attach(widget.secure);
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
