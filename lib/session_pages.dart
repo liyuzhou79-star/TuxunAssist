@@ -3236,6 +3236,21 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
             await channel.messages.first.timeout(const Duration(seconds: 5));
         final msg = jsonDecode(utf8.decode(reply)) as Map<String, dynamic>;
         if (msg['t'] == 'accept') {
+          // The user may have tapped disconnect while this
+          // attempt was in flight (v0.6.74): _disconnect
+          // has already recorded the session and is popping
+          // the page, and dispose() skips its channel
+          // teardown because _disconnected is set — so
+          // attaching here would resurrect the session and
+          // leave the fresh channel open with nobody owning
+          // it, while the host sits in a ghost session
+          // until its heartbeat gives up (~10 s). Refuse
+          // the attach and close the fresh channel instead;
+          // the host sees it drop at once.
+          if (_disconnected || !mounted) {
+            await channel.destroy();
+            return;
+          }
           // Resume accepts from v0.6.59+ hosts re-report the
           // input-path state (it may have been toggled during
           // the break); older hosts omit the field and the
