@@ -2818,6 +2818,59 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
 
 ---
 
+## 发送文件途中退出会话页的收尾审计（v0.6.82，先审计后实现）
+
+- **审计（发送侧：sendFile 在飞时页面被销毁）**：逐条
+  走完 sendFile 的每个 await 点：
+  - 选择器 await 的续体有 mounted 把关
+    （file == null || !mounted 直接返回）；两处失败
+    _snack 都过 mounted 门；置忙 setState 与 mounted
+    检查之间没有 await（同一同步段），不存在在已销
+    毁状态上 setState 的路径。
+  - activeSecure 在两个会话页都恒非空：两页都以
+    final 字段持有 widget 传入的 SecureChannel（控
+    制端 getter 还回退到 widget.secure），混入层的通
+    道契约自始成立，没有空通道时刻。
+  - 页面销毁后，应答 completer 只剩 60 秒超时一条
+    完成路：两个会话页的 dispose 都取消消息订阅，
+    迟到的 fileAnswer 再也进不来；超时续体只调用
+    带 mounted 把关的 _snack、写字段、带 mounted
+    把关的 setState，全程守卫。
+  - 销毁后乃至会话收尾后的 sendJson 安全降级：
+    SecureChannel 在仍存活的加密对象上加密，
+    FrameChannel.send 在通道关闭后为空操作
+    （v0.4.3「destroy 后发送」单测钉死）；应答先于
+    销毁到达、数据发送跨过收尾窗口的情形同理。
+  - _fileBusy 是单个 State 的实例字段，无静态 /
+    共享状态；已销毁状态上卡住的 true 没有回到可
+    见的路径（状态连同按钮一起不存在了）。
+- **审计（接收侧孪生：会话结束时 offer 对话框还开着）**：
+  - v0.6.67 的 popSelfAsSessionEnd 先关对话框再退
+    页，对话框 future 以 null 完成 → 走
+    _answerOffer(false)：其 sendJson 在已销毁通道
+    上安全降级、内部自带 catch；_offerOpen 在
+    finally 中复位，不会把「有 offer 开着」带进任何
+    后续状态。
+  - _onFileData 在保存 await 之前先解除期望（期
+    望先落、数据后存），保存返回后先判 mounted 再
+    setState；期望计时器由混入层 dispose 取消
+    （v0.6.52），接收许可不跨页存活。
+  - 一处如实记录的残余：若对话框 future 恰在页面
+    销毁之后才以 true 完成（本 App 的导航结构里
+    对话框总是先于页面退场，实际不可达），
+    _armFileExpectation 会在已销毁状态上布防一个
+    60 秒计时器——它只响一次、只调用带 mounted
+    把关的 _snack 并清两个字段，无 setState、无
+    可见效果；为不可达路径再加一层销毁标记属于加
+    状态换空气，不做。
+- **结论**：本版为审计版，无行为变化。发送与接收
+  两条文件路径跨页面销毁的每条续体都已有把关或
+  安全降级，文件传输的收尾与 v0.6.76–v0.6.79 的
+  会话收尾审计同族闭环。
+- **交互与动画**：无界面变化，无动画变化。
+
+---
+
 ## 落地对照（每版交付时更新）
 
 - v0.2.0：全局 Zoom 转场主题、紫色种子 + 大圆角主题、主页设计卡（图标标题行/双主卡/
@@ -2858,6 +2911,18 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
   失败自动退回无障碍；权限页新增 Shizuku 卡（未授权时有请求授权按钮），
   设置页 Shizuku 行显示真实状态。采集仍走 MediaProjection 不变。
   顺带补回 requestNearbyPermissions 的调用点（v0.3.0 合并时漏掉）。
+
+- v0.6.82：发送文件途中退出会话页的收尾审计落地（审计版，
+  无行为变化）——对照「发送文件途中退出会话页的收尾审计」
+  一节：发送侧逐条核对（选择器续体 mounted 把关、置忙
+  setState 在同步段、activeSecure 两页恒非空、销毁后应答
+  只剩 60 秒超时一条完成路且续体全守卫、销毁后 sendJson
+  安全降级、_fileBusy 纯实例状态无共享）；接收侧孪生核对
+  （会话结束先关 offer 对话框再退页、应答在已销毁通道上
+  安全降级、保存前先解除期望、期望计时器随 dispose 取消）。
+  一处不可达残余如实记档（对话框 future 在销毁后以 true
+  完成时布防的计时器只响一次且无可见效果）。无新纯函数，
+  单测 57 全绿。
 
 - v0.6.81：栈下配对页周期任务审计落地（审计版，
   无行为变化）——对照「栈下配对页周期任务审计」
