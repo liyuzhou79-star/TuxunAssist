@@ -448,4 +448,136 @@ mod tests {
         assert!(verify_message_tag(&key, b"swipe", &tag));
         assert!(!verify_message_tag(&key, b"tap", &tag));
     }
+
+    // ---- Shared pairing transition cases (v0.6.140) ----
+    // The SAME case set as test/pairing_transitions_test.dart on
+    // the Dart side (HostPairing), case IDs identical: the pairing
+    // state machine exists twice (this crate is authoritative,
+    // HostPairing enforces the same rules live because the FFI
+    // surface exposes no verify state) and the two must transition
+    // identically — the state-machine twin of the v0.6.117 byte
+    // vectors. Canonical setup: code "123456" created at t=1000,
+    // expires at 1300; wrong input "000000". Result mapping:
+    // Ok<->ok, WrongCode<->wrong, Expired<->expired,
+    // Locked<->locked, AlreadyUsed<->used. Every case also pins
+    // the end state (attempts / locked / used).
+
+    fn shared_session() -> PairingSession {
+        PairingSession::with_code("123456", 1000)
+    }
+
+    #[test]
+    fn shared_t01_correct_code_consumed_exactly_once() {
+        let mut s = shared_session();
+        assert_eq!(s.verify("123456", 1010), VerifyResult::Ok);
+        assert_eq!(s.verify("123456", 1011), VerifyResult::AlreadyUsed);
+        assert_eq!(s.attempts(), 0);
+        assert!(!s.locked);
+        assert!(s.used);
+    }
+
+    #[test]
+    fn shared_t02_wrong_tries_do_not_block_a_later_correct() {
+        let mut s = shared_session();
+        assert_eq!(s.verify("000000", 1010), VerifyResult::WrongCode);
+        assert_eq!(s.verify("000000", 1011), VerifyResult::WrongCode);
+        assert_eq!(s.verify("123456", 1012), VerifyResult::Ok);
+        assert_eq!(s.attempts(), 2);
+        assert!(!s.locked);
+        assert!(s.used);
+    }
+
+    #[test]
+    fn shared_t03_four_wrong_then_correct_still_opens() {
+        let mut s = shared_session();
+        for _ in 0..4 {
+            assert_eq!(s.verify("000000", 1010), VerifyResult::WrongCode);
+        }
+        assert_eq!(s.verify("123456", 1011), VerifyResult::Ok);
+        assert_eq!(s.attempts(), 4);
+        assert!(!s.locked);
+        assert!(s.used);
+    }
+
+    #[test]
+    fn shared_t04_fifth_wrong_locks_and_reports_locked() {
+        let mut s = shared_session();
+        for _ in 0..4 {
+            assert_eq!(s.verify("000000", 1010), VerifyResult::WrongCode);
+        }
+        assert_eq!(s.verify("000000", 1014), VerifyResult::Locked);
+        assert_eq!(s.attempts(), 5);
+        assert!(s.locked);
+        assert!(!s.used);
+    }
+
+    #[test]
+    fn shared_t05_after_lock_everything_is_locked() {
+        let mut s = shared_session();
+        for _ in 0..5 {
+            s.verify("000000", 1010);
+        }
+        assert_eq!(s.verify("123456", 1015), VerifyResult::Locked);
+        assert_eq!(s.verify("000000", 1016), VerifyResult::Locked);
+        // The lock check precedes expiry: still Locked past it.
+        assert_eq!(s.verify("123456", 1301), VerifyResult::Locked);
+        assert_eq!(s.attempts(), 5);
+        assert!(s.locked);
+        assert!(!s.used);
+    }
+
+    #[test]
+    fn shared_t06_expiry_second_itself_still_valid() {
+        let mut s = shared_session();
+        assert_eq!(s.verify("123456", 1300), VerifyResult::Ok);
+        assert!(s.used);
+    }
+
+    #[test]
+    fn shared_t07_past_expiry_everything_expired_and_uncounted() {
+        let mut s = shared_session();
+        assert_eq!(s.verify("000000", 1301), VerifyResult::Expired);
+        assert_eq!(s.verify("123456", 1302), VerifyResult::Expired);
+        assert_eq!(s.attempts(), 0);
+        assert!(!s.locked);
+        assert!(!s.used);
+    }
+
+    #[test]
+    fn shared_t08_wrong_at_boundary_counts_past_expiry_does_not() {
+        let mut s = shared_session();
+        assert_eq!(s.verify("000000", 1300), VerifyResult::WrongCode);
+        assert_eq!(s.verify("000000", 1301), VerifyResult::Expired);
+        assert_eq!(s.verify("123456", 1301), VerifyResult::Expired);
+        assert_eq!(s.attempts(), 1);
+        assert!(!s.locked);
+        assert!(!s.used);
+    }
+
+    #[test]
+    fn shared_t09_after_use_wrong_is_used_never_counted() {
+        let mut s = shared_session();
+        assert_eq!(s.verify("123456", 1010), VerifyResult::Ok);
+        for i in 0..6 {
+            assert_eq!(
+                s.verify("000000", 1011 + i),
+                VerifyResult::AlreadyUsed
+            );
+        }
+        // Expiry precedes used: past the deadline the answer flips.
+        assert_eq!(s.verify("123456", 1301), VerifyResult::Expired);
+        assert_eq!(s.attempts(), 0);
+        assert!(!s.locked);
+        assert!(s.used);
+    }
+
+    #[test]
+    fn shared_t10_generation_contract() {
+        let s = PairingSession::new(1000);
+        assert_eq!(s.code().len(), 6);
+        assert!(s.code().chars().all(|c| c.is_ascii_digit()));
+        let n: u32 = s.code().parse().unwrap();
+        assert!((100_000..=999_999).contains(&n));
+        assert_eq!(s.expires_at_unix(), 1000 + CODE_TTL_SECONDS);
+    }
 }
