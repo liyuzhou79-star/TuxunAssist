@@ -251,16 +251,30 @@ class CaptureService : Service() {
         // ever removes the latest view, so an overwritten bar
         // would stay on screen after capture stopped.
         if (overlayView != null) return
+        // Sizes are specified in dp and converted here
+        // (v0.6.134): the bar previously used raw pixels
+        // (36/18 padding, 48 radius, 72 offset), which
+        // rendered at about a third of the intended size on
+        // ~3x-density screens - the residual v0.6.123
+        // recorded but did not ride an audit version to fix.
+        // Spec: 24dp horizontal / 14dp vertical padding
+        // (with the 14sp line, a ~48dp tall tap target), a
+        // full pill corner, 24dp top offset. textSize was
+        // already in sp and is unchanged.
+        val density = resources.displayMetrics.density
         try {
             val wm = getSystemService(WINDOW_SERVICE) as WindowManager
             val label = TextView(this).apply {
                 text = "正在共享 · 点此断开"
                 setTextColor(Color.WHITE)
                 textSize = 14f
-                setPadding(36, 18, 36, 18)
+                setPadding(
+                    (24 * density).toInt(), (14 * density).toInt(),
+                    (24 * density).toInt(), (14 * density).toInt()
+                )
                 background = GradientDrawable().apply {
                     setColor(Color.rgb(179, 38, 30))
-                    cornerRadius = 48f
+                    cornerRadius = 999f * density
                 }
                 setOnClickListener {
                     // Route through ACTION_STOP so the stop counts as a
@@ -281,7 +295,7 @@ class CaptureService : Service() {
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                y = 72
+                y = (24 * density).toInt()
             }
             wm.addView(label, params)
             overlayView = label
