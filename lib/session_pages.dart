@@ -2443,16 +2443,21 @@ class _HostSessionPageState extends State<HostSessionPage>
     AppSettings.keepScreenOn().then((on) {
       if (on) NativeBridge.setKeepScreenOn(true);
     });
-    NativeBridge.usageAccessGranted().then((ok) {
-      if (!ok || !mounted) return;
-      _sensitiveTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
-        final pkg = await NativeBridge.foregroundPackage();
-        final sensitive = SensitiveApps.isSensitive(pkg);
-        if (sensitive == _sensitivePaused || !mounted) return;
-        setState(() => _sensitivePaused = sensitive);
-        await widget.secure
-            .sendJson(<String, dynamic>{'t': 'sensitive', 'on': sensitive});
-      });
+    // The sensitive-app poll runs unconditionally (v0.6.63):
+    // the native foregroundPackage self-guards — without the
+    // usage-access grant it returns null, which reads as not
+    // sensitive. Gating the timer on the grant at page open
+    // (the pre-v0.6.63 shape) froze the feature for the whole
+    // leg when the host granted access mid-session; now a
+    // grant arms the pause within one tick and a revocation
+    // clears it through the same path.
+    _sensitiveTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
+      final pkg = await NativeBridge.foregroundPackage();
+      final sensitive = SensitiveApps.isSensitive(pkg);
+      if (sensitive == _sensitivePaused || !mounted) return;
+      setState(() => _sensitivePaused = sensitive);
+      await widget.secure
+          .sendJson(<String, dynamic>{'t': 'sensitive', 'on': sensitive});
     });
     _heartbeat = Timer.periodic(const Duration(seconds: 3), (_) async {
       try {
