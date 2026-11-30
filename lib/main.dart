@@ -15,7 +15,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.94';
+const String kAppVersion = '0.6.95';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -814,6 +814,7 @@ class _PermissionsPageState extends State<PermissionsPage>
   String _shizuku = 'unavailable';
   String _root = 'unavailable';
   String _message = '';
+  Timer? _capturePoll;
 
   @override
   void initState() {
@@ -826,14 +827,38 @@ class _PermissionsPageState extends State<PermissionsPage>
     _root = RootStatusService.instance.status;
     RootStatusService.instance.addListener(_onRootChanged);
     _refresh();
+    // Keep the capture card live while a verification capture
+    // runs (v0.6.95): it can also stop away from this page
+    // (notification / floating bar / system revoke), and the
+    // full-refresh triggers never fire for that.
+    _capturePoll =
+        Timer.periodic(const Duration(seconds: 2), (_) => _pollCapture());
   }
 
   @override
   void dispose() {
+    _capturePoll?.cancel();
     ShizukuStatusService.instance.removeListener(_onShizukuChanged);
     RootStatusService.instance.removeListener(_onRootChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  /// The capture card's own tick (v0.6.95): one bridge read
+  /// every 2 s, only while capture is running, applied only
+  /// on change — the pairing pages' poll discipline. Idle
+  /// ticks cost one boolean check.
+  Future<void> _pollCapture() async {
+    if (!_captureRunning || !mounted) return;
+    final status = await NativeBridge.captureStatus();
+    if (!mounted) return;
+    final running = status['running'] == true;
+    final frames = (status['frames'] as num?)?.toInt() ?? 0;
+    if (running == _captureRunning && frames == _frames) return;
+    setState(() {
+      _captureRunning = running;
+      _frames = frames;
+    });
   }
 
   void _onShizukuChanged() {
