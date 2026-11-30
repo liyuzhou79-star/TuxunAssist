@@ -3015,7 +3015,10 @@ class _HostSessionPageState extends State<HostSessionPage>
         }
         if (msg['t'] == 'pong') return;
         if (msg['t'] == 'stats') {
-          final f = (msg['fps'] as num?)?.toDouble();
+          // Total decode (v0.6.147): a wrong-typed fps reads
+          // as absent instead of throwing into the guard —
+          // same posture as the text branch (v0.6.146).
+          final f = msgNum(msg, 'fps')?.toDouble();
           if (f != null && f > 0 && mounted) {
             // Same value that lands in the session record; the host
             // page also shows it live (v0.6.1).
@@ -3663,7 +3666,10 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
             return;
           }
           if (msg['t'] == 'frame') {
-            final jpg = msg['jpg'] as String?;
+            // Total decode (v0.6.147): a wrong-typed jpg
+            // reads as absent instead of throwing into the
+            // guard — twin of the host stats read.
+            final jpg = msgString(msg, 'jpg');
             if (jpg != null) {
               setState(() {
                 _image = base64Decode(jpg);
