@@ -121,6 +121,19 @@ void main() {
         '搜索失败（错误 3），已停止重试，点「重新搜索」再试。');
   });
 
+  test('hostBroadcastText covers every broadcast state', () {
+    expect(hostBroadcastText('registered', null, '192.168.1.9'),
+        '广播中 · 本机 IP 192.168.1.9');
+    // No address yet: an ellipsis, never a stale address.
+    expect(hostBroadcastText('registered', null, null), '广播中 · 本机 IP …');
+    expect(hostBroadcastText('registering', null, null), '正在开启广播…');
+    expect(hostBroadcastText('failed', 3, null), '广播失败（错误 3），正在重试…');
+    expect(hostBroadcastText('failedFinal', 3, null),
+        '广播失败（错误 3），已停止重试，可点「重新广播」再试。');
+    expect(hostBroadcastText('idle', null, null), '广播未开启');
+    expect(hostBroadcastText(null, null, null), '广播未开启');
+  });
+
   test('discoveryEmptyText mirrors the discovery state', () {
     expect(discoveryEmptyText('searching'), '正在搜索附近设备，也可在下面填地址。');
     expect(discoveryEmptyText(null), '正在搜索附近设备，也可在下面填地址。');

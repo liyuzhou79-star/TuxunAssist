@@ -239,6 +239,27 @@ String discoveryStatusText(String? state, Object? error, int foundCount) {
   return '正在搜索 · 已发现 $foundCount 台';
 }
 
+/// Host-page broadcast status line (extracted as a pure
+/// function in v0.6.92, twin of [discoveryStatusText]):
+/// 'failed' still has retries coming, 'failedFinal' is
+/// the terminal state (v0.6.29) whose copy names the
+/// manual way back. A missing IP while registered shows
+/// the ellipsis rather than a stale or empty address.
+String hostBroadcastText(String? state, Object? error, String? ip) {
+  switch (state) {
+    case 'registered':
+      return '广播中 · 本机 IP ${ip ?? '…'}';
+    case 'registering':
+      return '正在开启广播…';
+    case 'failed':
+      return '广播失败（错误 $error），正在重试…';
+    case 'failedFinal':
+      return '广播失败（错误 $error），已停止重试，可点「重新广播」再试。';
+    default:
+      return '广播未开启';
+  }
+}
+
 /// Join-page empty-device line (v0.6.29): mirrors the
 /// discovery state instead of always claiming a search is
 /// running.

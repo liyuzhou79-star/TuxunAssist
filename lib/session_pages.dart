@@ -676,20 +676,10 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     });
   }
 
-  String get _broadcastText {
-    switch (_nsd['hostState']) {
-      case 'registered':
-        return '广播中 · 本机 IP ${_ip ?? '…'}';
-      case 'registering':
-        return '正在开启广播…';
-      case 'failed':
-        return '广播失败（错误 ${_nsd['hostError']}），正在重试…';
-      case 'failedFinal':
-        return '广播失败（错误 ${_nsd['hostError']}），已停止重试，可点「重新广播」再试。';
-      default:
-        return '广播未开启';
-    }
-  }
+  // Pure copy table lives in lan_session.dart (v0.6.92),
+  // next to its joiner-side twin discoveryStatusText.
+  String get _broadcastText => hostBroadcastText(
+      _nsd['hostState'] as String?, _nsd['hostError'], _ip);
 
   Future<void> _setup() async {
     _ip = await NativeBridge.localIp();
