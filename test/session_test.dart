@@ -26,6 +26,30 @@ void main() {
       expect(hp.verify('000000', 10), 'locked');
       expect(hp.verify('123456', 10), 'locked');
     });
+
+    test('verify precedence and the boundary second', () {
+      // Valid THROUGH the expiry second; expired only
+      // after it (v0.6.91 audit: the card's countdown
+      // reaches zero in that same second, so the display
+      // errs conservative, never the reverse).
+      final edge = HostPairing('123456', 100);
+      expect(edge.verify('123456', 100), 'ok');
+      // Expiry is reported before 'used' for a consumed
+      // code past its deadline.
+      expect(edge.verify('123456', 101), 'expired');
+      // A locked generation stays 'locked' even past
+      // expiry — the lock check comes first.
+      final locked = HostPairing('123456', 100);
+      for (var i = 0; i < 5; i++) {
+        locked.verify('000000', 10);
+      }
+      expect(locked.verify('123456', 101), 'locked');
+      // Wrong tries against an expired code do not count
+      // toward the lock — expiry returns first.
+      final dead = HostPairing('123456', 100);
+      expect(dead.verify('000000', 101), 'expired');
+      expect(dead.attempts, 0);
+    });
   });
 
   group('ResumeGuard', () {
