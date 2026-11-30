@@ -71,6 +71,24 @@ void main() {
     expect(looksLikeBrokenIpv4(''), isFalse);
   });
 
+  test('frameDimOr only believes positive dimensions', () {
+    // A fresh size is taken as-is (ints and doubles alike).
+    expect(frameDimOr(540, 0), 540);
+    expect(frameDimOr(1152.0, 540), 1152);
+    expect(frameDimOr(1, 540), 1);
+    // Missing, zero or negative values keep the last good size,
+    // so a buggy or foreign host cannot poison the badge or the
+    // letterbox gesture mapping (v0.6.107).
+    expect(frameDimOr(null, 540), 540);
+    expect(frameDimOr(0, 540), 540);
+    expect(frameDimOr(-12, 540), 540);
+    expect(frameDimOr(0.5, 540), 540);
+    // With no good size yet, junk leaves the 0 sentinel that
+    // selects the fallback aspect and hides the badge.
+    expect(frameDimOr(null, 0), 0);
+    expect(frameDimOr(0, 0), 0);
+  });
+
   test('reconnectStatusText counts down only with a sane value', () {
     expect(reconnectStatusText(30), '连接中断，正在重连…（还剩 30 秒）');
     expect(reconnectStatusText(1), '连接中断，正在重连…（还剩 1 秒）');

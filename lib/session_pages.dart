@@ -3503,8 +3503,12 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
             if (jpg != null) {
               setState(() {
                 _image = base64Decode(jpg);
-                _frameW = (msg['w'] as num?)?.toInt() ?? _frameW;
-                _frameH = (msg['h'] as num?)?.toInt() ?? _frameH;
+                // Only positive dimensions are believable
+                // (v0.6.107): a literal 0 from a buggy or
+                // foreign host must not poison the badge or
+                // the letterbox gesture mapping.
+                _frameW = frameDimOr(msg['w'] as num?, _frameW);
+                _frameH = frameDimOr(msg['h'] as num?, _frameH);
                 _lastFrameAt = DateTime.now();
                 _frameTimes.add(DateTime.now());
                 _totalFrames += 1;

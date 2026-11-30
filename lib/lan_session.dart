@@ -134,6 +134,20 @@ String reconnectStatusText(int? secondsLeft) {
   return '连接中断，正在重连…（还剩 $secondsLeft 秒）';
 }
 
+/// One dimension (width or height) of an incoming frame message
+/// (v0.6.107). The controller's resolution badge and letterbox
+/// gesture mapping both derive from these two values, so only a
+/// positive number is believable: a zero or negative dimension
+/// from a buggy or foreign host keeps the last good size instead
+/// of overwriting it. The pre-v0.6.107 rule only fell back on
+/// null, which let a literal 0 poison the aspect (badge hidden,
+/// mapping squeezed to the 9/16 fallback) for as long as the
+/// peer kept sending it.
+int frameDimOr(num? v, int prev) {
+  final n = v?.toInt() ?? 0;
+  return n > 0 ? n : prev;
+}
+
 /// Join-page connect failure copy (v0.6.70; extracted as
 /// a pure function in v0.6.90 so the truth table is
 /// pinned by tests). Classification is by error TYPE

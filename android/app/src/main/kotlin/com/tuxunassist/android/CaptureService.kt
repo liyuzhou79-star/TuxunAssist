@@ -55,15 +55,25 @@ class CaptureService : Service() {
         @Volatile
         var targetWidth = 540
 
-        /** Latest captured frame as JPEG bytes (downscaled), or null. */
-        @Volatile
-        var latestJpeg: ByteArray? = null
+        /** One converted frame, published atomically (v0.6.107):
+         *  the JPEG bytes and their dimensions travel as a single
+         *  immutable object, so a reader can never pair a frame
+         *  with another frame's size. The previous publication
+         *  (three separate volatile fields) was only consistent
+         *  because the image callback and the bridge read happened
+         *  to share the main looper — an assumption nothing stated
+         *  or enforced. [frames] is the conversion-time frame
+         *  count, which is what the Dart pump's dedupe wants. */
+        class FrameData(
+            val jpeg: ByteArray,
+            val width: Int,
+            val height: Int,
+            val frames: Int
+        )
 
+        /** Latest converted frame, or null before the first one. */
         @Volatile
-        var latestWidth = 0
-
-        @Volatile
-        var latestHeight = 0
+        var latestFrame: FrameData? = null
 
         const val ACTION_STOP = "com.tuxunassist.STOP_CAPTURE"
 
@@ -73,11 +83,12 @@ class CaptureService : Service() {
 
         /** Info map of the latest JPEG frame, for the Dart session layer. */
         fun latestFrameInfo(): Map<String, Any?> {
+            val f = latestFrame
             return mapOf(
-                "jpeg" to (latestJpeg?.let { Base64.encodeToString(it, Base64.NO_WRAP) }),
-                "width" to latestWidth,
-                "height" to latestHeight,
-                "frames" to frameCount
+                "jpeg" to (f?.let { Base64.encodeToString(it.jpeg, Base64.NO_WRAP) }),
+                "width" to (f?.width ?: 0),
+                "height" to (f?.height ?: 0),
+                "frames" to (f?.frames ?: frameCount)
             )
         }
     }
@@ -153,9 +164,9 @@ class CaptureService : Service() {
                         )
                         val baos = ByteArrayOutputStream()
                         scaled.compress(Bitmap.CompressFormat.JPEG, 55, baos)
-                        latestJpeg = baos.toByteArray()
-                        latestWidth = scaled.width
-                        latestHeight = scaled.height
+                        latestFrame = FrameData(
+                            baos.toByteArray(), scaled.width, scaled.height, frameCount
+                        )
                         if (scaled !== cropped) scaled.recycle()
                         if (cropped !== full) cropped.recycle()
                         full.recycle()
@@ -240,7 +251,7 @@ class CaptureService : Service() {
     override fun onDestroy() {
         hideStopOverlay()
         running = false
-        latestJpeg = null
+        latestFrame = null
         display?.release()
         reader?.close()
         projection?.stop()
