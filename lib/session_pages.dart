@@ -3898,6 +3898,16 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
               ],
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '密钥指纹：${widget.fingerprint}（与对方一致才对）',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ),
           if (!_hostA11y && !_peerGone)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
