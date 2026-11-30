@@ -2489,6 +2489,29 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
 
 ---
 
+## 版本号双写一致性守卫设计（v0.6.75，先审计后实现）
+
+- **审计（版本号写在两个地方）**：构建与发布认
+  pubspec.yaml 的 version，关于页与诊断信息显示
+  的是 lib/main.dart 里手写的 kAppVersion。两处
+  靠发版时手动同步，已经漂移过一次：v0.6.7–
+  v0.6.10 的关于页一直写着 0.6.6，v0.6.11 才修。
+  这类错不影响功能，但用户报问题时报出的版本号
+  是假的，排查会被带偏。
+- **修法**：新增 test/version_consistency_test.dart，
+  从包根目录读两个文件（本地与 CI 的 flutter
+  test 步骤工作目录都是包根，工作流无覆盖，已核
+  对），断言 pubspec 的版本名与 kAppVersion 字
+  面量相等，不等就红并同时报出两个值。不改工作
+  流、不加新依赖。
+- **先证明守卫会咬人**：先只升 pubspec、对着旧
+  kAppVersion 跑一次新测试，必须红；再升
+  kAppVersion，才允许全绿发版。
+- **交互与动画**：无界面变化。这一版的「用户」是
+  发版流程本身：版本号从此对不上就发不出去。
+
+---
+
 ## 落地对照（每版交付时更新）
 
 - v0.2.0：全局 Zoom 转场主题、紫色种子 + 大圆角主题、主页设计卡（图标标题行/双主卡/
@@ -2529,6 +2552,15 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
   失败自动退回无障碍；权限页新增 Shizuku 卡（未授权时有请求授权按钮），
   设置页 Shizuku 行显示真实状态。采集仍走 MediaProjection 不变。
   顺带补回 requestNearbyPermissions 的调用点（v0.3.0 合并时漏掉）。
+
+- v0.6.75：版本号双写一致性守卫落地——对照
+  「版本号双写一致性守卫设计」一节：新增
+  test/version_consistency_test.dart，从包根读
+  pubspec.yaml 与 lib/main.dart，断言版本名与
+  kAppVersion 相等；发版前已实证守卫会咬人
+  （只升 pubspec 时新测试对旧值报红，Expected
+  0.6.75 / Actual 0.6.74），双升后全绿。单测
+  56 → 57。
 
 - v0.6.74：重连成功前先看断开标记落地——对照
   「重连成功前先看断开标记设计」一节：控制端
