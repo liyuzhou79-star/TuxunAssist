@@ -398,8 +398,24 @@ class MainActivity : FlutterActivity() {
                     // exactly once. Order is preserved (single
                     // thread), matching the old main-thread order.
                     "dispatchTap" -> {
-                        val x = (call.argument<Number>("x"))?.toFloat() ?: 0f
-                        val y = (call.argument<Number>("y"))?.toFloat() ?: 0f
+                        // Coordinates are read WITHOUT a default
+                        // (v0.6.133): a missing key must not become
+                        // 0, because normalized (0,0) is the top-left
+                        // corner - defaulting it would inject a real
+                        // tap nobody asked for, the same ruling the
+                        // wire side took in v0.6.132. The Dart bridge
+                        // always sends both keys (v0.6.114); absence
+                        // means a broken caller and is answered with
+                        // an honest false, no dispatch. (A wrong TYPE
+                        // still throws at the cast, inside the
+                        // framework's error envelope - see the
+                        // v0.6.133 ledger in INTERACTION.md.)
+                        val x = (call.argument<Number>("x"))?.toFloat()
+                        val y = (call.argument<Number>("y"))?.toFloat()
+                        if (x == null || y == null) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
                         rootExecutor.execute {
                             val ok = try {
                                 rootTap(x, y) || shizukuTap(x, y) ||
@@ -412,11 +428,23 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "dispatchSwipe" -> {
-                        val x1 = (call.argument<Number>("x1"))?.toFloat() ?: 0f
-                        val y1 = (call.argument<Number>("y1"))?.toFloat() ?: 0f
-                        val x2 = (call.argument<Number>("x2"))?.toFloat() ?: 0f
-                        val y2 = (call.argument<Number>("y2"))?.toFloat() ?: 0f
+                        // Same coordinate ruling as dispatchTap
+                        // (v0.6.133): no 0 default for a missing
+                        // endpoint. durationMs keeps its 300 default
+                        // by ruling: a duration only sets how fast
+                        // the stroke runs, never where it lands, 300
+                        // sits inside every tier's 50-2000 clamp
+                        // domain, and it is the pre-parameter
+                        // behaviour.
+                        val x1 = (call.argument<Number>("x1"))?.toFloat()
+                        val y1 = (call.argument<Number>("y1"))?.toFloat()
+                        val x2 = (call.argument<Number>("x2"))?.toFloat()
+                        val y2 = (call.argument<Number>("y2"))?.toFloat()
                         val dur = (call.argument<Number>("durationMs"))?.toLong() ?: 300L
+                        if (x1 == null || y1 == null || x2 == null || y2 == null) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
                         rootExecutor.execute {
                             val ok = try {
                                 rootSwipe(x1, y1, x2, y2, dur) ||

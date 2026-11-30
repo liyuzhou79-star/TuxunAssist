@@ -6364,8 +6364,115 @@ v0.6.131 桥侧 bridgeMapString/bridgeMapInt 同纪律、
 换；单测钉三件真值表。无 UI、无交互、无动画变化。
 本地闸门 = analyze + 单测全绿。
 
+## MethodChannel 参数读取（Kotlin 侧）记账审计（v0.6.133，先审计后实现）
+
+桥的三个方向里最后没记账的一面：v0.6.114 记了
+Dart→Kotlin 的方法名与 Dart 侧参数键，v0.6.131 记
+了 Kotlin→Dart 的结果映射；Kotlin handler 自己用
+`call.argument<T>(key)` 读参数的这一面从未成套记
+账。全表范围：MainActivity 里 18 处读取（11 个带参
+方法）+ CaptureService 的 2 处 intent extras 读取
+（同族：外部给入的键值、类型化读取、缺失带默认）。
+生产方是本应用自己的 Dart 桥（同 APK、版本锁定，
+v0.6.131 的信任域），逐项要回答的是：读哪些键、期
+望什么类型、缺键落什么默认、错型抛在哪、框架的错
+误信封兜不兜得住。
+
+- 收容结构（成立，且实物核对而非凭记忆）：18 处读
+  取全部同步发生在 handler 主体里——dispatch 家族
+  是先把值读进局部变量、再进 rootExecutor 的
+  lambda，没有一处读取发生在 executor lambda、
+  onActivityResult 或其他没有错误信封的上下文里。
+  `MethodCall.argument` 本体不做类型检查（对本项目
+  工具链 Flutter 3.24.5 嵌入层 flutter.jar 的字节
+  码核对：直接 Map.get 返回原值），类型强制只在
+  Kotlin 调用点的 checkcast——错型必然抛
+  ClassCastException，且必然抛在 handler 的同步段
+  里。嵌入层 IncomingMethodCallHandler 的字节码异
+  常表捕获 RuntimeException 并回 error 信封（同样
+  javap 核对）→ Dart 侧 PlatformException →
+  native_bridge.dart 每个包装都同时 catch
+  PlatformException 与 MissingPluginException、落
+  各自文档化的安全默认。错型链闭合：抛得出来、兜
+  得住、落点是「这次调用失败」而不是崩溃或假成功。
+- 逐项裁定（保留）：dispatchKey 的 key ?: ""——
+  空串在三档的固定 when 之外一律 false，缺键与未
+  知键同结局；rootGrantSpecial 的 which ?: ""——
+  when 的 else 不拼命令回 false；setStreamWidth
+  的 width ?: 540——540 是全系统单一默认（
+  CaptureService 字段默认、设置标准档、v0.6.116
+  记账），缺键回落标准档不是语义偷换；setKeep-
+  ScreenOn 的 on ?: false——缺参即撤常亮旗，安全
+  方向（v0.6.100 已记）；saveReceivedFile 的
+  name ?: "file"、data ?: ""——接收方本体对空名
+  同样回落 "file"、空 data 解码为空即回 null 不
+  落盘，桥默认与本体回落一致；speakText /
+  shareText 的 text ?: ""、shareFile 的 path ?:
+  ""——本体全程 try/catch 且空值无副作用（空路径
+  过不了 received/ 目录校验回 false）；startNsd-
+  Host 的 name 无默认、可空直传——null 即用系统设
+  备名，是设计语义（v0.6.116）。以上默认要么落安
+  全方向、要么与被调用方的自身回落相同，记账保留。
+- CaptureService extras（保留）：getIntExtra /
+  getParcelableExtra 是 Bundle 的类型化读取，平台
+  契约本身即全函数——异型只记一条类型警告、回默
+  认值 / null，不抛。缺失与异型都落到同一个
+  invalid-grant 分支 stopSelf（v0.6.124 / v0.6.127
+  的账）；生产方是本应用 onActivityResult 同包写
+  入的 (Int, Intent)，类型由构造保证。EventChannel
+  onListen 的 arguments 从不读取，记账关闭。
+- 唯一缺口（修）：dispatchTap / dispatchSwipe 的
+  坐标 ?: 0f。错型是安全的（抛错→信封→false），
+  但缺键会把坐标默认成 0——归一化坐标 (0,0) 就是
+  屏幕左上角，等于替一个坏调用方往角落里注入一
+  次真实的点击 / 滑动。这正是 v0.6.132 在线侧立的
+  裁定（坐标绝不默认值，(0,0) 是真注入）换了触发
+  方式的同形问题：那边怕异型，这边漏的是缺键。
+  Dart 桥恒发全键（v0.6.114 逐键核对过），今天不
+  可达；但这个默认值的语义是「往角落点一下」，没
+  有任何调用方想要它。修法：坐标改可空读取，任一
+  缺失 → result.success(false) 直接回复、不进
+  executor、不派发（与 requestCapture 分支同形的
+  return@setMethodCallHandler）。durationMs ?:
+  300L 保留并记账：时长只决定滑动快慢、不决定落
+  点，300 落在三档共同的 clamp 域（50–2000）内，
+  且是该参数存在之前的历史行为——与坐标的「落点
+  默认」有本质区别。
+
+修复面（以审计结论为准）：MainActivity.kt 的
+dispatchTap / dispatchSwipe 两处分支坐标读取改可
+空 + 缺失即 false，注释写明裁定与出处；其余 16 处
+读取与 2 处 extras 全部记账保留、无改动。无 UI、
+无交互、无动画变化。本地闸门 = analyze + 单测全
+绿（Kotlin 改动由 CI 编译把关，与既往同）。
+
 ## 落地对照（每版交付时更新）
 
+- v0.6.133：MethodChannel 参数读取（Kotlin 侧）记
+  账审计落地——对照「MethodChannel 参数读取
+  （Kotlin 侧）记账审计」一节：18 处 argument 读取
+  与 2 处 CaptureService extras 全表核对。收容链实
+  物钉死：全部读取同步在 handler 主体（先读进局部
+  变量再进 executor lambda，无一处在无信封上下文）；
+  argument 本体不查类型（Flutter 3.24.5 嵌入层字
+  节码核对），错型在 Kotlin 调用点抛 ClassCast-
+  Exception，嵌入层异常表捕获 RuntimeException 回
+  error 信封，Dart 每个包装 catch PlatformExcep-
+  tion 落文档化默认——错型抛得出、兜得住、落点是
+  调用失败而非崩溃或假成功。记账保留 16 处读取与
+  extras：key/which 空串落固定 when 之外回 false、
+  width 缺键回落全系统单一默认 540、常亮缺参撤旗
+  （安全方向）、文件名/数据默认与接收方本体回落一
+  致、朗读/分享空值无副作用、NSD 名字可空直传即
+  系统名设计语义；Bundle 类型化读取平台契约即全
+  函数，缺失/异型同落 invalid-grant 停止分支。
+  实修一处：dispatchTap / dispatchSwipe 坐标缺键
+  此前 ?: 0f——归一化 (0,0) 是屏幕左上角，缺键等
+  于往角落注入一次真点击（v0.6.132 线侧裁定的同
+  形问题、换了触发方式）；改可空读取，任一坐标缺
+  失直接回 false 不派发。durationMs ?: 300L 裁定
+  保留（只决定快慢不决定落点、在三档 clamp 域
+  内）。无界面与文案变化。
 - v0.6.132：线消息读取方字段类型记账审计落地——对
   照「线消息读取方字段类型记账审计」一节：收容结构
   四层（握手整回调、双端逐条、文件消息自带一层、
