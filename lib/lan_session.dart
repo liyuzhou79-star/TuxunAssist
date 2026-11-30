@@ -191,10 +191,14 @@ String connectFailureText({
 /// (ip, code) pair only when the payload really is one of
 /// ours: a JSON object with a non-empty ip and a code of
 /// exactly 6 digits. Anything else — foreign JSON, missing
-/// or empty fields, plain text — is null, so the caller can
-/// say 'not ours' without touching the form fields (the old
-/// check only asked "does it decode as a Map" and happily
-/// cleared both fields for a foreign QR).
+/// or empty fields, fields of the wrong type, plain text —
+/// is null, so the caller can say 'not ours' without
+/// touching the form fields (the old check only asked "does
+/// it decode as a Map" and happily cleared both fields for
+/// a foreign QR). The field reads are type checks, not
+/// casts (v0.6.130): a cast would throw outside the decode
+/// try/catch on a wrong-typed field and break the null
+/// contract for exactly the foreign-QR class this guards.
 ({String ip, String code})? parsePairingQr(String raw) {
   Object? data;
   try {
@@ -203,8 +207,11 @@ String connectFailureText({
     return null;
   }
   if (data is! Map<String, dynamic>) return null;
-  final ip = (data['ip'] as String?) ?? '';
-  final code = (data['code'] as String?) ?? '';
+  final ipValue = data['ip'];
+  final codeValue = data['code'];
+  if (ipValue is! String || codeValue is! String) return null;
+  final ip = ipValue;
+  final code = codeValue;
   if (ip.isEmpty || code.length != 6) return null;
   if (!code.codeUnits.every((u) => u >= 0x30 && u <= 0x39)) return null;
   return (ip: ip, code: code);

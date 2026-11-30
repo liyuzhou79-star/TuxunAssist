@@ -489,6 +489,51 @@ void main() {
     expect(parsePairingQr('[1,2]'), isNull);
     expect(parsePairingQr('"123456"'), isNull);
     expect(parsePairingQr('hello'), isNull);
+    // Right keys, wrong types (v0.6.130): null, never a throw.
+    expect(parsePairingQr('{"ip":123,"code":"123456"}'), isNull);
+    expect(parsePairingQr('{"ip":"192.168.1.8","code":123456}'), isNull);
+    expect(parsePairingQr('{"ip":null,"code":"123456"}'), isNull);
+    expect(parsePairingQr('{"ip":"192.168.1.8","code":null}'), isNull);
+    // The port is carried but deliberately not read (both ends
+    // share the sessionPort constant): missing or odd-shaped
+    // ports still parse, exactly like unknown extra fields.
+    expect(parsePairingQr('{"ip":"192.168.1.8","code":"123456"}'), isNotNull);
+    expect(
+        parsePairingQr('{"ip":"192.168.1.8","port":"47810","code":"123456"}'),
+        isNotNull);
+    expect(
+        parsePairingQr(
+            '{"ip":"192.168.1.8","port":47810,"code":"123456","v":2}'),
+        isNotNull);
+  });
+
+  test('parsePairingQr roundtrips the producer payload shape', () {
+    // The exact map HostPage._qrData encodes (v0.6.130).
+    final raw = jsonEncode(<String, dynamic>{
+      'ip': '192.168.1.8',
+      'port': sessionPort,
+      'code': '654321',
+    });
+    final parsed = parsePairingQr(raw);
+    expect(parsed, isNotNull);
+    expect(parsed!.ip, '192.168.1.8');
+    expect(parsed.code, '654321');
+    // The producer's not-ready shapes (empty ip / empty code)
+    // are not valid payloads.
+    expect(
+        parsePairingQr(jsonEncode(<String, dynamic>{
+          'ip': '',
+          'port': sessionPort,
+          'code': '654321',
+        })),
+        isNull);
+    expect(
+        parsePairingQr(jsonEncode(<String, dynamic>{
+          'ip': '192.168.1.8',
+          'port': sessionPort,
+          'code': '',
+        })),
+        isNull);
   });
 
   test('send after destroy is a silent no-op, never throws', () async {
