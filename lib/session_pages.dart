@@ -483,6 +483,37 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
     });
   }
 
+  /// Settle both transfer ledgers when a fresh channel leg
+  /// attaches (v0.6.93). The controller page lives across
+  /// reconnect legs while the host page is rebuilt per leg,
+  /// so on the controller the previous leg's transfer state
+  /// would otherwise leak into the new leg:
+  /// - an expectation armed by a 接收 tap on the old leg
+  ///   stays armed (up to its 60 s timer), and a fileData
+  ///   arriving on the new leg would be saved with no tap
+  ///   on THIS leg — the tap covered the file that was
+  ///   about to arrive on that leg (v0.6.52), never the
+  ///   rest of the session, let alone the next leg;
+  /// - a send still waiting for its answer can only ever
+  ///   be answered on the leg that carried the offer, so
+  ///   at a leg change it has already failed: settle it as
+  ///   refused and the send flow takes its normal failure
+  ///   exit now instead of pinning 发文件 disabled until
+  ///   the 60 s timeout lands in the wrong leg.
+  /// The host page never calls this: its mixin state is
+  /// born and dies with its leg. On the first leg both
+  /// ledgers are empty, so the call is a no-op.
+  void resetTransferForNewLeg() {
+    _expectTimer?.cancel();
+    _expectTimer = null;
+    _expectFile = false;
+    _pendingFileSize = 0;
+    final answer = _fileAnswer;
+    if (answer != null && !answer.isCompleted) {
+      answer.complete(false);
+    }
+  }
+
   // This page's own route, captured for popSelfAsSessionEnd
   // (v0.6.67). Same linearization as dispose below: neither
   // session-page state overrides didChangeDependencies, so
@@ -3267,6 +3298,11 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
     // over could otherwise stick forever.
     _capturePaused = false;
     _sensitivePaused = false;
+    // The transfer ledgers settle at the same boundary
+    // (v0.6.93): a receive expectation or an unanswered
+    // send from the previous leg must not live into this
+    // one. See the mixin for the full reasoning.
+    resetTransferForNewLeg();
     _sub?.cancel();
     _sub = channel.messages.listen(
       (msg) {
