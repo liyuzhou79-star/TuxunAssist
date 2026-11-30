@@ -5476,7 +5476,145 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
 
 ---
 
+## 无障碍注入面记账审计（v0.6.122，先审计后实现）
+
+- **审计范围**：三档注入的最后一档——
+  AssistAccessibilityService 全
+  文件 + MainActivity 里的无障碍
+  调用点（accessibilityEnabled /
+  testTap / 分发链的无障碍腿）。
+  v0.6.120 对了 Root 的 su 漏
+  斗、v0.6.121 对了 Shizuku 的
+  Binder 协议，这一档的内部从未
+  成套对过（v0.6.114 只对了桥名
+  与值域）。
+- **结论一（实例生命周期与启用判定）**：
+  instance 是 @Volatile
+  （v0.6.121 的可见性规矩在这一
+  档本来就成立），onServiceCon-
+  nected 置位、onDestroy 带恒等
+  守卫清除（旧实例销毁清不掉新实
+  例）。accessibilityEnabled 读
+  instance != null——它量的是
+  「能不能分发」而不是系统开关本
+  身：刚在设置里开启、服务还没连
+  上时短暂报 false（低估，安全方
+  向，连上即正）；关闭后系统解绑
+  并销毁服务、实例随之清除，中间
+  只有解绑未达的瞬时窗口；进程被
+  杀时字段随进程消失。另一条路
+  （解析系统已启用服务列表）量的
+  是开关不是连接，两信号不一致时
+  以连接为准才对分发诚实。残留记
+  账：服务崩溃而 onDestroy 没
+  跑到的假设窗口里启用位会高估，
+  但那时在断开的服务上分发如实回
+  false（结论二），不会假成功。
+- **结论二（手势构造与返回值语义——本审计的
+  核心口径）**：dispatchTap 是单点路
+  径 + 80ms 笔画；dispatchSwipe
+  是单笔画直线、时长 coerceIn
+  (50, 2000)（与 Root 档同一夹
+  法，见实修）。两者都以
+  dispatchGesture(gesture,
+  null, null) 分发——回调为
+  null 是构造性的：平台返回的布
+  尔只表示「系统接受了这支手
+  势」，完成 / 取消本就无从观
+  察。三档的成功语义在此对齐：
+  Root 看 input 命令退出码、
+  Shizuku 看 injectInputEvent
+  回执、无障碍看 dispatchGest-
+  ure 的接受——三档报的都是「已
+  注入 / 已接受」，没有一档报
+  「在玻璃上完成了」。给无障碍单
+  档加完成回调加闩锁等待，会把单
+  线程分发堵上整支笔画的时长（滑
+  动最长 2 秒），而点按 / 滑动在
+  对端本就没有逐条回执可消费（只
+  有按键有 keyResult），属为没
+  人看的信号改全链语义，不做，记
+  账为口径而非缺口。
+- **结论三（按键与测试点按）**：dispatchKey
+  写死映射 back / home /
+  recents → GLOBAL_ACTION_
+  BACK / HOME / RECENTS，未
+  知回 false，与另两档的
+  4 / 3 / 187 和 KEYCODE_* 是
+  同一组三键的三种表示
+  （v0.6.114 已对名、本版对
+  码）。dispatchTestTap 打屏幕
+  正中心（服务自身 displayMet-
+  rics）走同一条 dispatchTap，
+  是权限页的真机自检：真点按、用
+  户在权限页亲手触发，线协议没有
+  任何类型能映射到它
+  （v0.6.115）。
+- **结论四（服务配置与线程）**：配置 XML：
+  canPerformGestures=true、
+  canRetrieveWindowContent=
+  false——能动手、不能读内容；
+  accessibilityEventTypes=
+  typeAllMask 是平台对可绑定服
+  务的形态要求，onAccessibility-
+  Event 是空实现，事件由平台投
+  递但从不检视、不存、不传。
+  instance 的读点在主线程（桥
+  handler 的 testTap 与启用判
+  定）与 rootExecutor（分发
+  腿），@Volatile 覆盖；
+  dispatchGesture 与 perform-
+  GlobalAction 都是对 system_
+  server 的 binder 调用、可从任
+  一线程发；分发腿的结果经
+  mainHandler 恰好回一次
+  （v0.6.120 已对），testTap 在
+  handler 内同步回一次。
+- **实修（跨档时长值域对齐）**：滑动时长的值
+  域此前只在三处夹：Dart 发送端
+  clamp(50, 2000)（诚实发送
+  端）、Root 档与无障碍档各自
+  coerceIn(50, 2000)；主机消息
+  处理不夹、Shizuku 档也不夹——
+  改过或有 bug 的对端发来极大的
+  ms 时，Shizuku 档会按原值切步
+  睡眠，把单线程分发执行器堵上约
+  0.9 倍时长（分钟级），后续手势
+  全部排队。修法：ShizukuInput-
+  Service.swipe 入口 coerceIn
+  (50, 2000)，与另两档逐字对
+  齐——值域从此靠每档构造、不靠
+  发送端诚实。除此之外无行为改
+  动，无新纯函数，单测数量不变。
+- **UI 与动画**：无界面、文案与动画变化。本
+  版为审计版，仅一处值域收拢。
+
+---
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.122：无障碍注入面记账审计落地——对
+  照「无障碍注入面记账审计」一节：一处
+  实修，其余审计成立。实例生命周期成
+  立（@Volatile 置位 / 恒等守卫清
+  除，启用判定读连接而非开关、低估方
+  向安全）；返回值语义定口径（三档成
+  功均为「已注入 / 已接受」，无障碍
+  的 null 回调是构造性的，不加完成
+  等待）；按键三键三档对码、测试点
+  按只由权限页亲手触发且无线协议映
+  射；配置 canPerformGestures +
+  canRetrieveWindowContent=
+  false、事件空处理。实修：滑动时
+  长值域跨档对齐——ShizukuInput-
+  Service.swipe 入口补 coerceIn
+  (50, 2000)，与 Root / 无障碍两
+  档逐字一致，极大 ms 不再堵单线
+  程分发。残留记账：服务崩溃未走
+  完销毁时启用位短暂高估（分发如
+  实回 false）。无新纯函数，86 单
+  测全绿。无界面与动画变化。
+
 
 - v0.6.121：Shizuku Binder 协议面记账审计
   落地——对照「Shizuku Binder 协议面

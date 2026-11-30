@@ -205,6 +205,11 @@ class ShizukuInputService : Binder() {
         y2: Float,
         durationMs: Long
     ): Boolean {
+        // Same 50..2000 domain as the other two injection tiers
+        // (v0.6.122): an out-of-range duration from the wire must
+        // not stretch the step sleeps and stall the caller's
+        // single dispatch thread.
+        val dur = durationMs.coerceIn(50, 2000)
         val start = SystemClock.uptimeMillis()
         val steps = 10
         var ok = true
@@ -214,16 +219,16 @@ class ShizukuInputService : Binder() {
         for (i in 1 until steps) {
             val t = i.toFloat() / steps
             val move = event(
-                start + durationMs * i / steps,
+                start + dur * i / steps,
                 MotionEvent.ACTION_MOVE,
                 x1 + (x2 - x1) * t,
                 y1 + (y2 - y1) * t
             )
             ok = inject(move) && ok
             move.recycle()
-            SystemClock.sleep((durationMs / steps).coerceAtLeast(1))
+            SystemClock.sleep((dur / steps).coerceAtLeast(1))
         }
-        val up = event(start + durationMs, MotionEvent.ACTION_UP, x2, y2)
+        val up = event(start + dur, MotionEvent.ACTION_UP, x2, y2)
         ok = inject(up) && ok
         up.recycle()
         return ok
