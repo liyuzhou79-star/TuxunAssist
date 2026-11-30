@@ -198,6 +198,13 @@ class CaptureService : Service() {
      *  settings; otherwise the in-app banner + notification remain. */
     private fun showStopOverlay() {
         if (!Settings.canDrawOverlays(this)) return
+        // Idempotent (v0.6.123): a second start on the already
+        // running service (the permissions-page check and a
+        // session share this service) must not stack a second
+        // bar and orphan the first one's reference — hide only
+        // ever removes the latest view, so an overwritten bar
+        // would stay on screen after capture stopped.
+        if (overlayView != null) return
         try {
             val wm = getSystemService(WINDOW_SERVICE) as WindowManager
             val label = TextView(this).apply {

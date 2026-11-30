@@ -5591,7 +5591,129 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
 
 ---
 
+## 悬浮停止条窗口面记账审计（v0.6.123，先审计后实现）
+
+- **审计范围**：CaptureService 的悬浮停止条
+  （v0.3.1）成套对账——窗口的加 /
+  删配对、参数、点按路由，以及它与
+  各停止路径（ACTION_STOP / 系统
+  撤销 / 服务销毁）和 Dart 侧
+  stopReason 发现路径的咬合。
+  v0.6.85 对过服务整体生命周期，
+  但窗口本身从未成套对过。
+- **结论一（加删配对）**：showStopOverlay 只
+  有一个调用点（onStartCommand
+  成功尾部、running = true 之
+  后），hideStopOverlay 也只有一
+  个（onDestroy）；全部停止路径都
+  经 stopSelf 汇入 onDestroy，系
+  统杀进程时窗口随进程消失——正
+  常时序里加删严格配对。
+  canDrawOverlays 先查、addView
+  全程 try/catch、失败置 null：
+  权限在查与加之间被收回的最窄竞
+  态里，采集照常进行、只是没有悬
+  浮条（通知与应用内横幅仍在），
+  是设计好的降级，不是缺口。
+- **实修（show 的幂等）**：showStopOverlay 此
+  前不查 overlayView 是否已有
+  值。服务已在跑时再来一次启动
+  （权限页的投屏验证与会话共享共
+  用一个 CaptureService，
+  v0.6.103 在案），第二次
+  onStartCommand 会再 addView
+  一条并覆盖 overlayView 引用，
+  第一条从此无人能删——采集停了
+  它还浮在屏幕上，写着「正在共
+  享」、点按发一个无对象的
+  ACTION_STOP。修法：show 入口
+  在权限检查后加一行
+  overlayView != null 即返回
+  （已有一条在岗，第二次启动不需
+  要第二条）。只堵窗口面的漏，不
+  动启动语义本身。
+- **残留（指回服务生命周期审计）**：第二次启动
+  时 projection / reader /
+  display 三个字段被直接覆盖、
+  旧的未释放——这是 v0.6.85 启
+  动语义账本的范围，其「单 Dart
+  调用方」防线已被 v0.6.103 的
+  双调用方现实部分侵蚀（两处启动
+  都不先查 captureStatus.
+  running）。本版只如实记下这笔
+  重新打开的账，留给服务生命周期
+  复审处理，不在窗口审计里顺手
+  改启动流程。
+- **结论二（窗口参数）**：TYPE_APPLICATION_
+  OVERLAY + FLAG_NOT_FOCU-
+  SABLE，WRAP_CONTENT——窗口就
+  是条本身大小，不抢焦点、不挡条
+  外的触摸；顶部居中 y=72。它浮
+  在所有应用上方是设计目的（任
+  何应用里都能断开）。一处观察记
+  账：内边距用的是原始像素
+  （36 / 18 px）不是 dp，高密
+  度屏上条会偏小——自 v0.3.1 上
+  线至今的既成外观，改尺寸属界
+  面变更，不在审计版里顺手做。
+- **结论三（点按路由与停止语义）**：条的点按
+  startService(ACTION_STOP)，
+  与通知的「停止共享」按钮是同一
+  个 PendingIntent 目标、同一条
+  分支：先置 stopReason =
+  "user" 再 stopSelf
+  （v0.6.76 的顺序在案）。没有
+  第三套停止语义；点一次恰好走
+  一次，stopSelf 本身幂等。
+  Dart 侧经 captureStatus 轮询
+  读到同一个 "user"，主机会话页
+  按用户主动停止收尾（诊断的
+  captureStopReasonLabel 也读
+  同一个值，v0.6.86）。
+- **结论四（与采集存亡的一致性）**：条在
+  running = true 之后才加、在
+  onDestroy 里随 running =
+  false 一起撤；撤销路径
+  （onStop → stopSelf）与用户
+  路径最终都过 onDestroy。权限
+  页读的也是同一个 running 标
+  志（v0.6.95 的 2 秒轮询），三
+  处呈现（悬浮条 / 通知 / 状态
+  卡）同源。撤销回调置位与
+  stopSelf 之间条还在的瞬时窗
+  口，以毫秒计、随销毁收敛，记
+  账保留。
+- **UI 与动画**：无界面、文案与动画变化。本
+  版为审计版，仅一处窗口幂等收
+  拢。
+
+---
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.123：悬浮停止条窗口面记账审计落地
+  ——对照「悬浮停止条窗口面记账审
+  计」一节：一处实修，其余审计成立。
+  加删配对成立（show / hide 各一
+  个调用点、全停止路径汇入
+  onDestroy、权限竞态下无条降级
+  是设计）；参数成立（应用悬浮窗
+  类型 + 不抢焦点、窗口即条大
+  小）；点按与通知共用 ACTION_
+  STOP 一条路径、stopReason
+  "user" 单一语义；条与 running
+  标志同源、权限页轮询读同一值。
+  实修：showStopOverlay 补幂等
+  （overlayView 非空即返回），共
+  用服务的第二次启动不再叠条并孤
+  儿化第一条。残留记账：第二次启
+  动覆盖 projection / reader /
+  display 不释放旧资源，指回
+  v0.6.85 启动语义账本待复审；
+  内边距原始像素属既成外观不顺手
+  改。无新纯函数，86 单测全绿。
+  无界面与动画变化。
+
 
 - v0.6.122：无障碍注入面记账审计落地——对
   照「无障碍注入面记账审计」一节：一处
