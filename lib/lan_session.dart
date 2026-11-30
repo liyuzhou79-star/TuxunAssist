@@ -57,7 +57,21 @@ import 'security_core.dart';
 /// it costs no resume count); the joiner treats it like any other
 /// refusal — it keeps retrying until its own 30 s deadline and then
 /// ends as peer-gone.
+/// The host closes a socket it has terminally answered (every reject
+/// and every handshake bail destroys the channel after the answer
+/// flushes), and a socket that never sends a hello/resume first
+/// frame is reaped after [kHandshakeTimeout] — a listener must not
+/// hold silent connections forever (v0.6.79).
 const int sessionPort = 47810;
+
+/// How long an accepted socket may take to send its first frame
+/// (hello or resume) before the host destroys it (v0.6.79). Both
+/// legitimate peers send their first frame immediately after
+/// connecting, so this only reaps silent sockets; a request that
+/// HAS greeted and is waiting for the user's decision is not on
+/// this clock (its lifecycle is the decision / peer-gone /
+/// page-dispose settlement).
+const Duration kHandshakeTimeout = Duration(seconds: 30);
 
 /// Max size of one in-session file transfer (v0.4.8). The frame cap in
 /// [FrameChannel] is 8 MiB; a 4 MiB file base64-encodes to ~5.5 MiB,

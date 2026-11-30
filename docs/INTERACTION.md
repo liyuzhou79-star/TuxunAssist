@@ -2664,6 +2664,70 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
 
 ---
 
+## 主机入站 socket 归属审计（v0.6.79，先审计后实现）
+
+- **审计（每条 _onSocket 出口的 socket 归谁）**：请求协助页
+  监听接受的每个 socket 都建一个 FrameChannel，逐条核对：
+  - accept 成功（全新 / 重连两条）：通道随 SecureChannel
+    移交会话页，会话页收尾时销毁（v0.6.76 / v0.6.77 已
+    审）。✓ 归属清晰。
+  - 待决流程：对方先断开由 onDone 按通道身份认领结算
+    （v0.6.42，双完成有守卫）；同意移交会话页；拒绝由
+    决定续体发出（v0.6.40，页面已销毁也送达）。✓ 逻辑
+    在位，但 socket 本身的关闭见缺口二、三。
+  - 第二个 socket 在握手半途到达：逐 socket 闭包隔离，
+    共享状态只有 _pending / _decision / _sessionActive /
+    _hostPairing / _resumeGuard，均为有意共享；校验在
+    返回 ok 的同一刻同步消耗配对码，两个 hello 不可能
+    都通过；v0.6.72 / v0.6.73 的会话位占用都在第一个
+    await 之前同步完成。✓
+  - 超长帧头：FrameChannel 自己关通道。✓
+- **确认的缺口一（静默 socket 无人回收，预审嫌疑属实）**：
+  _onSocket 只对到达的帧反应。对端连上后一帧不发、或只
+  发坏 JSON / 非握手帧（两处都是静默 return），socket
+  永远不被回收——没有首帧期限。每个这样的 socket 在
+  主机上占着一个 Socket + FrameChannel + 订阅，局域网
+  里任何设备都能攒（慢连接式占用）。
+- **确认的缺口二（终局答复后主机不关 socket）**：全部
+  拒绝路径（校验失败各 why / 公钥坏 / 尚无配对码 / 全新
+  忙碌 / 重连忙碌 / 重连守卫拒绝）与全部静默退出（重连
+  输入能力读取抛错 / 全新派生抛错 / 占用会话位后的两处
+  !mounted 返回 / 待决拒绝续体）都只 sendJson 或直接
+  return，socket 留在主机手里等对方关。对方是本 App 时
+  确实会关（协助页收到拒绝即销毁、重连逐次销毁），但
+  主机不能依赖对方守规矩：不守规矩的对端可以把每个被
+  拒的 socket 一直占着，回调还会继续处理它后来的帧
+  （重复 hello 会再进校验——试错计数仍受锁定约束，
+  但这段对话本该已经结束）。
+- **确认的缺口三（页面销毁时待决 socket 不关）**：
+  dispose 完成决定为 false，续体把拒绝发出去
+  （v0.6.40），但没人关这个 socket；_server.close()
+  只关监听、不关已接受的 socket，订阅也活得比页面久。
+- **修法**：
+  - lan_session.dart 加 kHandshakeTimeout = 30 秒（挨着
+    sessionPort）：协助端连上后立刻发 hello、重连立刻
+    发 resume，30 秒远高于任何正当延迟。_onSocket 每
+    socket 起一个定时器，解出 hello / resume 帧即取消
+    （onDone 也取消）；到期仍未问候就 destroy 通道。
+    待决等待不受此限（问候已到达，其生命周期由决定 /
+    onDone / dispose 结算管）。
+  - 每条终局路径在 sendJson 之后（静默退出则直接）
+    await channel.destroy()——destroy 先 flush 再销毁，
+    答复不会被截断（与 v0.6.77 控制端的 bye 先行同型）。
+    待决拒绝续体同样在发拒绝后 destroy：该续体不依赖
+    mounted 运行，缺口三的 dispose 情形被同一行覆盖；
+    握手半途（未及待决）遇 dispose 的 socket 走各自的
+    !mounted 退出 destroy，未问候的由首帧定时器回收
+    （定时器在 socket 闭包里，不绑页面生命周期）。
+  - 协议头注释补一句：首帧期限 + 拒绝后主机关 socket。
+  - 无新纯函数（生命周期胶水，v0.6.70 / v0.6.77 先
+    例），单测保持 57 全绿。
+- **交互与动画**：无界面变化；合法对端的连接、等待、
+  拒绝、重连流程与文案一字不变，只是主机不再把已结束
+  的连接留在手里。
+
+---
+
 ## 落地对照（每版交付时更新）
 
 - v0.2.0：全局 Zoom 转场主题、紫色种子 + 大圆角主题、主页设计卡（图标标题行/双主卡/
@@ -2704,6 +2768,19 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
   失败自动退回无障碍；权限页新增 Shizuku 卡（未授权时有请求授权按钮），
   设置页 Shizuku 行显示真实状态。采集仍走 MediaProjection 不变。
   顺带补回 requestNearbyPermissions 的调用点（v0.3.0 合并时漏掉）。
+
+- v0.6.79：主机入站 socket 归属审计落地——对照
+  「主机入站 socket 归属审计」一节：_onSocket 全
+  部出口逐条核对（accept 移交 / 待决结算 / 半途第
+  二个 socket / 超长帧头，结论在位）；三个确认缺
+  口一并修：连上后从不发首帧（或只发坏帧）的静默
+  socket 加 30 秒首帧期限（kHandshakeTimeout，
+  问候到达即取消、待决与会话不受此限）；全部终局
+  答复与静默退出在 sendJson 后 destroy 通道（先
+  flush 不截断答复），主机不再把结束的连接留手
+  里；待决拒绝续体的同一行 destroy 覆盖了页面销
+  毁时待决 socket 不关的缺口。协议头注释同步。
+  无新纯函数，单测 57 全绿。
 
 - v0.6.78：协助页连接流程通道归属审计落地——对照
   「协助页连接流程通道归属审计」一节：_connect

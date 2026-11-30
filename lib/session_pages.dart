@@ -745,6 +745,21 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
 
   Future<void> _onSocket(Socket socket) async {
     final channel = FrameChannel(socket);
+    // First-frame deadline (v0.6.79): a peer that connects
+    // but never sends a hello/resume — or sends only
+    // undecodable or non-handshake frames, both silently
+    // dropped below — would otherwise hold this socket,
+    // channel and subscription on the host forever; a LAN
+    // listener cannot let silent sockets accumulate. The
+    // timer lives in this socket's closure, not the page's
+    // lifecycle, so it still reaps after the page is gone.
+    // A greeted socket is off this clock: a pending request
+    // waits for the user's tap under the decision /
+    // peer-gone / dispose settlement, and a session owns
+    // its channel outright.
+    final greetTimer = Timer(kHandshakeTimeout, () {
+      unawaited(channel.destroy());
+    });
     channel.messages.listen((payload) async {
       try {
         Map<String, dynamic> msg;
@@ -752,6 +767,9 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           msg = jsonDecode(utf8.decode(payload)) as Map<String, dynamic>;
         } catch (_) {
           return;
+        }
+        if (msg['t'] == 'hello' || msg['t'] == 'resume') {
+          greetTimer.cancel();
         }
         if (msg['t'] == 'resume') {
           // One session at a time, resumes included
@@ -771,6 +789,11 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           // honest — its session was superseded.
           if (_sessionActive) {
             channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'busy'});
+            // Terminal answer: the host closes its side
+            // too (v0.6.79). destroy() flushes first, so
+            // the reject is not truncated; the joiner's
+            // retries always arrive on fresh sockets.
+            await channel.destroy();
             return;
           }
           final guard = _resumeGuard;
@@ -780,6 +803,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
               resumeCrypto == null ||
               !guard.accept((msg['fp'] as String?) ?? '', nowR)) {
             channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'code'});
+            await channel.destroy();
             return;
           }
           // Claim the session slot synchronously, before
@@ -800,6 +824,10 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
             resumeA11y = await _acceptInputCapable();
           } catch (_) {
             _sessionActive = false;
+            // Nothing was sent; close the socket so the
+            // joiner fails at once instead of hanging on
+            // a host that keeps holding it (v0.6.79).
+            await channel.destroy();
             return;
           }
           channel.sendJson(<String, dynamic>{
@@ -812,6 +840,11 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
             // The slot was claimed above, but no session
             // ever started — release it again (v0.6.72).
             _sessionActive = false;
+            // The accept already went out, but nobody owns
+            // this channel now: close it so the joiner's
+            // leg ends at once instead of idling until its
+            // watchdog notices (v0.6.79).
+            await channel.destroy();
             return;
           }
           final peerName = (msg['name'] as String?) ?? '对方';
@@ -858,6 +891,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
         final cryptoFuture = _cryptoFuture;
         if (hp == null || cryptoFuture == null) {
           channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'code'});
+          await channel.destroy();
           return;
         }
         final crypto = await cryptoFuture;
@@ -868,6 +902,13 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
             't': 'reject',
             'why': result == 'wrong' ? 'code' : result,
           });
+          // Terminal answer, host closes its side too
+          // (v0.6.79): a refused socket must not linger
+          // here still feeding frames into this handler —
+          // the conversation is over, and a legitimate
+          // joiner's next attempt uses a fresh socket
+          // anyway. destroy() flushes the reject first.
+          await channel.destroy();
           return;
         }
         Uint8List peerPublic;
@@ -875,6 +916,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           peerPublic = unb64(msg['pub'] as String);
         } catch (_) {
           channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'code'});
+          await channel.destroy();
           return;
         }
         // One decision at a time (v0.6.40): while a request
@@ -889,6 +931,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
         if (hostBusyForNewRequest(
             hasPending: _pending != null, sessionActive: _sessionActive)) {
           channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'user'});
+          await channel.destroy();
           return;
         }
         final request = JoinRequest(
@@ -897,7 +940,14 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           channel: channel,
           crypto: crypto,
         );
-        if (!mounted) return;
+        if (!mounted) {
+          // The page is gone before the request could be
+          // shown: nobody will ever decide on this socket,
+          // so close it — the joiner's reply stream ends
+          // and it stops waiting at once (v0.6.79).
+          await channel.destroy();
+          return;
+        }
         setState(() {
           _pending = request;
           _status = '收到协助请求，请确认是否同意。';
@@ -916,6 +966,12 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           // of hanging until its own timeout (v0.6.40).
           // FrameChannel.send never throws.
           channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'user'});
+          // And the socket itself closes (v0.6.79): this
+          // continuation runs regardless of mounted, so
+          // the dispose case is covered by the same line —
+          // _server.close() in dispose only closes the
+          // listener, never an accepted socket.
+          await channel.destroy();
           if (mounted) {
             // The status line follows the cause (v0.6.42):
             // it used to keep claiming a request was still
@@ -929,7 +985,15 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           }
           return;
         }
-        if (!mounted) return;
+        if (!mounted) {
+          // Agreed, but the page vanished before the
+          // session could start: nothing was sent yet, so
+          // close the socket — the joiner's reply stream
+          // ends and it stops waiting at once instead of
+          // hanging until its own timeout (v0.6.79).
+          await channel.destroy();
+          return;
+        }
         setState(() => _pending = null);
         // Claim the session slot the moment the decision
         // is made (v0.6.73): the awaits below (derive +
@@ -968,6 +1032,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           // of wedging the busy gate shut (v0.6.73). The
           // joiner hears nothing and times out honestly.
           _sessionActive = false;
+          await channel.destroy();
           return;
         }
         final secure = SecureChannel(channel, crypto);
@@ -976,6 +1041,10 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           // no session ever started — release it again
           // (v0.6.73).
           _sessionActive = false;
+          // The accept already went out; close the
+          // orphaned channel so the joiner's leg ends at
+          // once (v0.6.79, same as the resume twin above).
+          await channel.destroy();
           return;
         }
         final sessionResult = await Navigator.of(context).push<String>(
@@ -1008,6 +1077,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
         // One bad socket must never affect the listener or others.
       }
     }, onDone: () {
+      greetTimer.cancel();
       // If the socket that just died belonged to the request
       // still waiting for a decision, that requester is gone
       // (v0.6.42): settle the decision so the card clears
