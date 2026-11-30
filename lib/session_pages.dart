@@ -2909,13 +2909,24 @@ class _HostSessionPageState extends State<HostSessionPage>
   Future<void> _recordHistory() async {
     if (_recorded) return;
     _recorded = true;
-    await SessionHistory.add(SessionRecord(
-      peerName: widget.controllerName,
-      startedUnix: _startedAt.millisecondsSinceEpoch ~/ 1000,
-      durationSeconds: DateTime.now().difference(_startedAt).inSeconds,
-      fps: _peerFps,
-      role: 'host',
-    ));
+    // Failure containment (v0.6.143): _end awaits this BEFORE
+    // the bye / stopCapture / pop, so a storage-platform throw
+    // here would abort the teardown mid-way with capture still
+    // running and the page never popped. Bookkeeping degrades
+    // to a missing record; the teardown always completes. The
+    // guard above is already set, so a failed write is still
+    // this session's one attempt — no retry, no double write.
+    try {
+      await SessionHistory.add(SessionRecord(
+        peerName: widget.controllerName,
+        startedUnix: _startedAt.millisecondsSinceEpoch ~/ 1000,
+        durationSeconds: DateTime.now().difference(_startedAt).inSeconds,
+        fps: _peerFps,
+        role: 'host',
+      ));
+    } catch (_) {
+      // Record lost; the session teardown continues regardless.
+    }
   }
 
   @override
@@ -3471,13 +3482,23 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
   Future<void> _recordHistory() async {
     if (_recorded) return;
     _recorded = true;
-    await SessionHistory.add(SessionRecord(
-      peerName: widget.hostName,
-      startedUnix: _startedAt.millisecondsSinceEpoch ~/ 1000,
-      durationSeconds: DateTime.now().difference(_startedAt).inSeconds,
-      fps: _sessionAvgFps(),
-      role: 'guest',
-    ));
+    // Failure containment (v0.6.143): _disconnect awaits this
+    // BEFORE destroying the channel and popping, so a
+    // storage-platform throw here would abort the teardown
+    // mid-way. Same ruling as the host twin: bookkeeping
+    // degrades to a missing record, the guard is already set,
+    // and a failed write is still the one attempt.
+    try {
+      await SessionHistory.add(SessionRecord(
+        peerName: widget.hostName,
+        startedUnix: _startedAt.millisecondsSinceEpoch ~/ 1000,
+        durationSeconds: DateTime.now().difference(_startedAt).inSeconds,
+        fps: _sessionAvgFps(),
+        role: 'guest',
+      ));
+    } catch (_) {
+      // Record lost; the session teardown continues regardless.
+    }
   }
 
   /// Session average frame rate for the stats message (v0.4.4), or
