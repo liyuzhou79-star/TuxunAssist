@@ -308,7 +308,17 @@ class MainActivity : FlutterActivity() {
                         pendingResult = result
                         val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                         @Suppress("DEPRECATION")
-                        startActivityForResult(mpm.createScreenCaptureIntent(), reqCapture)
+                        try {
+                            startActivityForResult(mpm.createScreenCaptureIntent(), reqCapture)
+                        } catch (e: Exception) {
+                            // The system consent prompt could not be
+                            // shown: free the slot and report a plain
+                            // failure, instead of leaving every later
+                            // request stuck on "busy" for the rest of
+                            // this activity's life (v0.6.125).
+                            pendingResult = null
+                            result.success(false)
+                        }
                     }
                     "stopCapture" -> {
                         stopService(Intent(this, CaptureService::class.java))
@@ -1128,7 +1138,14 @@ class MainActivity : FlutterActivity() {
         if (requestCode == reqCapture) {
             val res = pendingResult
             pendingResult = null
-            if (resultCode == Activity.RESULT_OK && data != null) {
+            // A result with no waiter (res == null) means the
+            // requesting activity instance is gone — recreated while
+            // the system consent prompt was up (e.g. don't-keep-
+            // activities). A grant nobody is waiting for starts
+            // nothing: the native mirror of the Dart-side rule that
+            // a late grant must not leave an orphan capture running
+            // (v0.6.68, v0.6.125).
+            if (resultCode == Activity.RESULT_OK && data != null && res != null) {
                 val svc = Intent(this, CaptureService::class.java).apply {
                     putExtra(CaptureService.EXTRA_RESULT_CODE, resultCode)
                     putExtra(CaptureService.EXTRA_DATA, data)
@@ -1138,7 +1155,7 @@ class MainActivity : FlutterActivity() {
                 } else {
                     startService(svc)
                 }
-                res?.success(true)
+                res.success(true)
             } else {
                 res?.success(false)
             }
