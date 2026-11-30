@@ -15,7 +15,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.105';
+const String kAppVersion = '0.6.106';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -220,8 +220,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _shizukuPromptChecked = true;
     await ShizukuStatusService.instance.refresh();
     if (!mounted) return;
-    if (ShizukuStatusService.instance.status != 'notAuthorized') return;
-    if (!await AppSettings.shizukuPromptOnLaunch()) return;
+    // The trigger set is one pinned decision (v0.6.106): only
+    // notAuthorized + the settings switch on asks anything.
+    final switchOn = await AppSettings.shizukuPromptOnLaunch();
+    if (!shizukuLaunchPromptWanted(
+        ShizukuStatusService.instance.status, switchOn)) {
+      return;
+    }
     if (!mounted) return;
     if (ModalRoute.of(context)?.isCurrent != true) return;
     final connect = await showM3Dialog<bool>(

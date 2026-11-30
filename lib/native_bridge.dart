@@ -480,6 +480,17 @@ String? shizukuRequestHint(String code) {
 bool shizukuShowOpenApp(String status) =>
     status == 'notRunning' || status == 'notInstalled';
 
+/// Whether the launch-time prompt offers to connect Shizuku
+/// (v0.6.3, extracted v0.6.106): only when Shizuku is running
+/// but this app is not authorized yet, and only when the user
+/// left the settings switch on. Every other status stays
+/// silent — authorized needs nothing, notRunning/notInstalled
+/// cannot be fixed from a launch dialog, unavailable says
+/// nothing true. The truth table is pinned by unit tests so a
+/// future edit cannot quietly widen the trigger set.
+bool shizukuLaunchPromptWanted(String status, bool switchOn) =>
+    switchOn && status == 'notAuthorized';
+
 /// Chinese label for the capture service's last stop reason
 /// (v0.6.86, diagnostics): 'user' stops came from the
 /// notification / floating bar, 'revoked' from the system

@@ -50,6 +50,29 @@ void main() {
     });
   });
 
+  group('shizukuLaunchPromptWanted (v0.6.106)', () {
+    test('asks only when running but not authorized, switch on', () {
+      expect(shizukuLaunchPromptWanted('notAuthorized', true), isTrue);
+    });
+
+    test('the switch off silences even the trigger state', () {
+      expect(shizukuLaunchPromptWanted('notAuthorized', false), isFalse);
+    });
+
+    test('every other status stays silent', () {
+      for (final s in [
+        'authorized',
+        'notRunning',
+        'notInstalled',
+        'unavailable',
+        'anything-else',
+      ]) {
+        expect(shizukuLaunchPromptWanted(s, true), isFalse, reason: s);
+        expect(shizukuLaunchPromptWanted(s, false), isFalse, reason: s);
+      }
+    });
+  });
+
   group('shizukuStatusLabel', () {
     test('four states have distinct labels', () {
       final labels = <String>{
