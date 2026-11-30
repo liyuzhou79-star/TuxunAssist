@@ -15,7 +15,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.141';
+const String kAppVersion = '0.6.142';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -715,7 +715,15 @@ class _PairingPageState extends State<PairingPage> {
                             key: ValueKey<int>(pairing.expiresAtUnix),
                             expiresAtUnix: pairing.expiresAtUnix,
                             onExpired: () {
-                              if (mounted) {
+                              // Same stale-countdown guard as the
+                              // host card (v0.6.142): a countdown
+                              // built for a replaced pairing must
+                              // not flip the new code to expired.
+                              if (mounted &&
+                                  pairingExpiryFlipApplies(
+                                      pairing.expiresAtUnix,
+                                      AppState.lastHostPairing
+                                          ?.expiresAtUnix)) {
                                 setState(() => _codeExpired = true);
                               }
                             },

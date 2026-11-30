@@ -1069,6 +1069,24 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           return;
         }
         final crypto = await cryptoFuture;
+        // Regeneration straddle (v0.6.142): the pairing was
+        // captured before the await above, and the 重新生成
+        // button stays live until a request is pending, so
+        // the owner can kill this code while its hello is in
+        // flight — the captured pairing must not verify it
+        // after the swap. A pairing that is no longer the
+        // page's pairing verifies nothing: reject with the
+        // plain code reason, the same terminal shape as a
+        // wrong code (v0.6.79). Identity, not value: the
+        // pairing object is the ledger (two pairings can
+        // share an expiry second, never a body). Between
+        // this check and verify there is no await, so no
+        // second window opens.
+        if (!identical(hp, _hostPairing)) {
+          channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'code'});
+          await channel.destroy();
+          return;
+        }
         final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
         final result = hp.verify(msgString(msg, 'code') ?? '', now);
         if (result != 'ok') {
@@ -1451,6 +1469,11 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final expired = _codeExpired;
     final qrData = _qrData;
+    // The expiry this frame's countdown counts to (v0.6.142):
+    // captured per build so the countdown's expiry flip can
+    // tell whether it still belongs to the pairing on screen
+    // after a regeneration swapped it.
+    final countdownExpiry = _hostPairing?.expiresAtUnix;
     return Scaffold(
       appBar: AppBar(title: const Text('请求协助')),
       body: ListView(
@@ -1498,11 +1521,16 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                     child: expired
                         ? const Text('配对码已失效，请重新生成。')
                         : PairingCountdown(
-                            key:
-                                ValueKey<int>(_hostPairing!.expiresAtUnix),
-                            expiresAtUnix: _hostPairing!.expiresAtUnix,
+                            key: ValueKey<int>(countdownExpiry!),
+                            expiresAtUnix: countdownExpiry,
                             onExpired: () {
-                              if (mounted) {
+                              // A stale countdown belonging to the
+                              // pairing this frame replaced must not
+                              // flip the new code to expired
+                              // (v0.6.142).
+                              if (mounted &&
+                                  pairingExpiryFlipApplies(countdownExpiry,
+                                      _hostPairing?.expiresAtUnix)) {
                                 setState(() => _codeExpired = true);
                               }
                             },

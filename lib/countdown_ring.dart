@@ -26,6 +26,22 @@ Future<void> speakPairingCode(BuildContext context, String code) async {
 bool bigCodeExpired(int? expiresAtUnix, int nowUnix) =>
     expiresAtUnix != null && nowUnix >= expiresAtUnix;
 
+/// Whether a PairingCountdown's expiry flip may land on the
+/// hosting card (v0.6.142): the countdown was built for
+/// [builtForExpiry], but its crossing tick can fire in the
+/// event-loop gap after a regeneration swapped the pairing
+/// and before the frame carrying the new ValueKey disposes
+/// the old countdown — an unconditional flip would present
+/// the brand-new code as expired. The flip applies only
+/// while the expiry it counted to is still the current
+/// pairing's expiry. Value comparison is the right semantics
+/// here (unlike the hello handler's identity check): the
+/// countdown is keyed by expiry second, and a same-second
+/// regeneration's new pairing genuinely expires at that
+/// same second, so a flip at that second is correct for it.
+bool pairingExpiryFlipApplies(int builtForExpiry, int? currentExpiry) =>
+    currentExpiry != null && builtForExpiry == currentExpiry;
+
 /// Full-size pairing code display (v0.4.7): for reading the code out
 /// loud or showing it across the room. Display only — it never changes
 /// the code or its countdown. When [expiresAtUnix] is given, the
