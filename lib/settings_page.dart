@@ -83,7 +83,15 @@ class _SettingsPageState extends State<SettingsPage> {
   /// (v0.5.8). Own-device state only: no pairing codes, no keys,
   /// nothing about other devices. Fetched fresh at tap time.
   Future<void> _copyDiagnostics() async {
-    final name = await AppSettings.effectiveDeviceName(_systemName);
+    // The system name is read fresh too (v0.6.94): it used
+    // to come from _systemName, the page-entry load, so a
+    // rename in system settings while this page stayed
+    // open left the snapshot's name line stale — the one
+    // cached value in a snapshot whose contract is
+    // fresh-at-tap. The fallback chain is unchanged
+    // (custom name wins, else the system name).
+    final name = await AppSettings.effectiveDeviceName(
+        await NativeBridge.deviceName());
     final ip = await NativeBridge.localIp();
     final a11y = await NativeBridge.accessibilityEnabled();
     // The six permission states the permissions page tracks
