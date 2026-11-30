@@ -682,7 +682,11 @@ class MainActivity : FlutterActivity() {
         return rootCommand("input keyevent $code")
     }
 
-    private var shizukuInput: ShizukuInputProxy? = null
+    // @Volatile (v0.6.121): written from binder/callback threads
+    // (ServiceConnection, binder-dead listener), read on the
+    // dispatch executor and the main thread — same publication
+    // convention as rootGranted above.
+    @Volatile private var shizukuInput: ShizukuInputProxy? = null
     private val shizukuConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             shizukuInput = service?.let { ShizukuInputProxy(it) }

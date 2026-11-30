@@ -5312,7 +5312,201 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
 
 ---
 
+## Shizuku Binder 协议面记账审计（v0.6.121，先审计后实现）
+
+- **审计范围**：v0.4.0 起手写的 Binder 协
+  议（代 AIDL 构建步骤）成套对账——
+  ShizukuInputProtocol 常量、代理
+  ShizukuInputProxy 与服务端
+  ShizukuInputService（同在
+  ShizukuInputService.kt）、以及
+  MainActivity 里的绑定生命周期
+  （v0.6.9 的粘性 binder 已达 /
+  binder 死亡监听）。跨进程接缝里
+  最后一个没成套对过的：v0.6.114
+  对了 MethodChannel 面、v0.6.120
+  对了 su 命令面。
+- **结论一（事务码对齐）**：代理只发三码
+  ——TAP（FIRST_CALL_TRANSACTION
+  +0）/ SWIPE（+1）/ KEY（+2）；
+  全树 transact 只有这三处，都在代
+  理里。服务端 onTransact 处理恰好
+  三码加 DESTROY 16777114，未知码
+  落 super.onTransact 默认回
+  false。DESTROY 客户端从不发
+  送：它是 Shizuku 服务端拆除服务
+  时发的，服务端分支直接
+  exitProcess(0)、不校验令牌、不
+  回包（Shizuku 的 destroy 包本就
+  是裸包，与原 AIDL 桩的处理一
+  致）。接口令牌三条业务码都对
+  齐：代理 writeInterfaceToken、
+  服务端 enforceInterface，不符抛
+  SecurityException、经 Binder
+  层写成异常回包、被代理
+  readException 抛出后 catch 成
+  false。服务端是裸 Binder +
+  attachInterface(null, 描述符)：
+  描述符校验靠 getInterfaceDesc-
+  riptor 真成立，owner 为 null 只
+  意味着没人走 queryLocalInterf-
+  ace（代理直 transact，从不
+  asInterface）。信任基础如实说：
+  令牌是协议自检、不是凭据——
+  binder 只能经 Shizuku.bindUse-
+  rService 拿到，而那要求机主已
+  在 Shizuku 里授权本应用，服务
+  进程跑在 Shizuku（shell /
+  root）名下；谁拿到 binder 谁就
+  能注入，这是 Shizuku 用户服务
+  模型的固有形态，所以绑定必须以
+  机主授权为门（结论四）。
+- **结论二（编排对齐）**：逐码核对写入与读
+  取的顺序和类型：TAP = 令牌 +
+  Float + Float；SWIPE = 令牌 +
+  Float×4 + Long（writeLong /
+  readLong 两侧一致）；KEY = 令
+  牌 + Int，且键码在客户端先经写
+  死 when 映射成 KEYCODE_BACK /
+  HOME / APP_SWITCH，未知键在
+  transact 之前就回 false
+  （v0.6.114 的值域对齐在这条接
+  缝上复核成立）。回包统一形状：
+  writeNoException + int（0/1），
+  代理 readException 后以
+  readInt != 0 判定。回复解读的
+  每条坏路都回 false：异常头 →
+  readException 抛出 → catch 成
+  false；transact 回 false（未知
+  码，构造上不可达）→ 空回包
+  readInt 越界得 0 → false；短回
+  包同理得 0。代理不看 transact
+  的布尔返回值是安全的，因为回包
+  读取链的底就是 0 = false。每个
+  代理方法 try/catch(Exception)
+  兜底、finally 回收 Parcel：不
+  崩、不假成功。服务端 inject()
+  全 catch 回 false 并如实写
+  int 0。
+- **结论三（死亡行为）**：服务进程死亡 →
+  transact 抛 DeadObjectExce-
+  ption（属 Exception）→ false
+  → 同一次分发内降级无障碍：不
+  吞手势、不假成功、不崩。缓存代
+  理有两条清除路径：Shizuku
+  binder 死亡监听置 null（服务端
+  死亡是现实模式——用户服务由服
+  务端拉起与投递、随它而死）；
+  ServiceConnection 的
+  onServiceDisconnected 置
+  null。重绑也有两条：粘性
+  binder 已达监听在新 binder 到
+  达且授权还在时再触发；任一次
+  authorized 状态读取都会走懒绑
+  （结论四）。残留如实记账：若用
+  户服务进程单独死亡而服务端活
+  着、且两条回调都没触发，缓存的
+  死代理会让 ensureShizukuInp-
+  utBound 的 null 检查跳过重
+  绑，进程内 Shizuku 档位静默失
+  效——但每次调用仍如实回 false
+  并降级，代价只是档位、不是手
+  势；onServiceDisconnected 本
+  就是为这个事件设的清除路径，此
+  残留属双保险之外的假设情形，不
+  修。
+- **实修（发布可见性收拢）**：shizukuInput
+  是普通 var——写点在回调侧
+  （ServiceConnection 回调 /
+  binder 死亡监听），读点在
+  rootExecutor 分发线程与主线
+  程，两侧没有 happens-before
+  保证。同文件 rootGranted 是
+  @Volatile、CaptureService 的
+  共享状态自 v0.6.107 起是单
+  volatile 快照，这一格是本接缝
+  上唯一破例的字段。最坏情形本身
+  无害（一次手势降级，或对刚清掉
+  的代理调一次、失败回 false），
+  但按文件自家规矩补齐：字段加
+  @Volatile。除此之外无行为改
+  动，无新纯函数，单测数量不变。
+- **结论四（生命周期）**：绑定只有一个漏斗
+  ensureShizukuInputBound →
+  Shizuku.bindUserService，参数
+  daemon(false) / debuggable
+  (false) / processNameSuffix
+  ("input") / version(1)——
+  version 自 v0.4.0 引入起是常
+  量 1、只发过这一个版本，版本不
+  符触发的重绑路径从未被真实行使
+  过，记账。三个触发全以授权为
+  门：授权结果监听在 GRANTED
+  时、粘性 binder 已达监听在
+  checkSelfPermission 已授权
+  时、shizukuStatusCode 读到
+  authorized 时（状态读取时懒绑
+  确有其事：冷启动已预授权时无需
+  任何点按即绑上，是设计）。null
+  检查保证幂等；分发与会话侧从不
+  绑定，只读代理并降级。客户端从
+  不调 unbindUserService，
+  onDestroy 不碰 Shizuku 绑定
+  （onDestroy 只有 NSD 双停 +
+  tts 关闭——动手前 grep 核实，
+  v0.5.6 教训）：单 Activity 应
+  用里 Activity 销毁约等于进程收
+  尾，daemon(false) 下进程死后
+  由 Shizuku 拆除服务（发
+  DESTROY）；配置变更重建
+  Activity 时旧连接还注册着、新
+  实例以相同参数重绑会落回同一个
+  服务——记账为已知不对称，不修
+  的理由：在 onDestroy 里解绑会
+  与 Flutter 引擎重挂载竞态（引
+  擎 detach 时 destroy 先行，而
+  进程与 Dart 侧还活着），现状形
+  状是 v0.6.9 沿官方生命周期模
+  式定的。DESTROY 只由服务端发
+  送、客户端没有 destroy 调用，
+  是设计。
+- **UI 与动画**：无界面、文案与动画变化。本
+  版为审计版，仅一处字段可见性收
+  拢，无行为改动。
+
+---
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.121：Shizuku Binder 协议面记账审计
+  落地——对照「Shizuku Binder 协议面
+  记账审计」一节：一处实修，其余审计成
+  立。事务码对齐（代理只发 TAP /
+  SWIPE / KEY 三码、服务端处理三码加
+  服务端专属的 DESTROY、未知码落默认
+  回 false）；编排逐码对齐（坐标
+  Float、时长 Long、键码 Int 先经写
+  死映射；回包统一 noException +
+  int，异常头 / 空回包 / 短回包都归
+  false，不崩不假成功）；死亡行为成
+  立（DeadObjectException 回
+  false 同次分发降级，缓存代理由
+  binder 死亡监听与 onServiceD-
+  isconnected 两路清除，粘性监听与
+  状态懒绑两路重绑）；生命周期成
+  立（绑定单漏斗、三个触发全以机主
+  授权为门、分发侧从不绑定；客户端
+  不解绑、DESTROY 只由服务端发，
+  记账为已知不对称）。实修：
+  shizukuInput 按同文件规矩补
+  @Volatile（回调侧写、分发线程
+  读，此前无可见性保证）。残留记
+  账：用户服务单独死亡且两路回调
+  都不触发时档位进程内静默失效
+  （每次调用仍如实降级）。无新纯
+  函数，86 单测全绿。无界面与动画
+  变化。
+
 
 - v0.2.0：全局 Zoom 转场主题、紫色种子 + 大圆角主题、主页设计卡（图标标题行/双主卡/
   分组+设置行）、主卡按压缩放、配对码 AnimatedSwitcher（配对演示页 + 请求协助页）、
