@@ -6481,8 +6481,103 @@ displayMetrics.density 换算三处数值（内边距、圆
 零改动。本地闸门 = analyze + 单测全绿（Kotlin 改
 动由 CI 编译把关）。
 
+## 构建配置面记账审计（v0.6.135，先审计后实现）
+
+v0.6.129 审的是合并后的清单——那是这些文件的下游产物。本版把源头
+配置成套记账：android/app/build.gradle、android/build.gradle、
+android/settings.gradle、android/gradle.properties、pubspec.yaml /
+pubspec.lock、rust/Cargo.toml 与 .github/workflows/build.yml，逐项对
+它们的消费者与此前审计已核实的事实。
+
+- SDK 与工具链：compileSdk / targetSdk / ndkVersion 委托 flutter.*
+（工作流钉 Flutter 3.24.5 → 34 / 34），minSdk 在 app/build.gradle 显式
+钉 24（Shizuku 库下限，v0.4.0），覆盖 Flutter 默认 21。发布包实测
+（v0.6.134 APK 的 aapt）：compileSdk 34 / minSdk 24 / targetSdk 34 /
+versionCode 163，与 pubspec 0.6.134+163 一致。settings.gradle 的
+AGP 8.1.0 / Kotlin 1.8.22 / plugin-loader 1.0.0 与 wrapper 的
+Gradle 8.3 正是 3.24.5 的模板集，工作流另钉 Java 17——v0.6.133 用
+javap 读的正是这套工具链的 flutter.jar。无漂移。
+- 签名接线：全仓只有一个 signingConfig（testkey → 仓内
+test.keystore，别名 tuxuntest），debug 与 release 两个 buildType 都
+接它；全仓 grep 无 key.properties、无环境变量 / Secret 签名路径、
+无第二把钥匙的引用，工作流全文不引用任何 secrets。发布包实测：
+v0.6.134 APK 的签名证书 SHA-256 与仓内 test.keystore 的证书逐字
+一致——这条构建线产不出测试签名以外的包，正式钥匙没有任何入口
+（与检查点的签名记录一致：正式签名按先例另行接入，不在本仓）。
+- 打包：useLegacyPackaging = true（v0.4.0 的 .so 压缩修复）实测仍
+生效——发布包内全部 .so 均为 DEFLATED（含 libtuxunassist_core.so
+540,296 → 257,992 字节）。
+- **发现（旗标意图与产物漂移，本版只记账不修）**：工作流以
+--target-platform android-arm64 构建、Rust 核心也只编 arm64，但发
+布包里还装着 armeabi-v7a（1.56 MiB）、x86（17.66 MiB）、x86_64
+（17.57 MiB）三套原生库，合计 36.8 MiB 压缩体积（整包 89.5 MB）：
+Flutter 引擎在 debug 构建下不理会该旗标照装 x86/x86_64，插件 AAR
+（扫码的 ML Kit barhopper、datastore 计数器、图像处理 JNI）因全仓
+没有任何 abiFilters 而按各自发布的全 ABI 进包。这些 ABI 上应用能
+跑但没有 Rust 核心（走 Dart 兜底，v0.6.117）——一片没人选过的支
+持面。裁定：修复（defaultConfig 加 abiFilters 'arm64-v8a'）会改变
+可安装设备范围，按 v0.6.123 → v0.6.134 的先例不搭审计版，排
+v0.6.136 独立设计卡落地。
+- 依赖对消费者：Gradle 侧 core-ktx 1.12.0（MainActivity /
+CaptureService 等 import 在用）、shizuku api + provider 13.1.5（与
+v0.6.121 / v0.6.128 用 javap 核过的 AAR 面逐字一致）、
+hiddenapibypass 4.3（消费者 ShizukuInputService 的
+addHiddenApiExemptions 调用点在）。Dart 侧以 pubspec.lock 的锁定版
+为准：mobile_scanner 恰为 5.2.3（v0.6.36 / v0.6.101 逐行核过源码的
+就是这一版）；file_picker 锁定 8.3.7（约束 ^8.1.7，消费者是
+v0.4.8 的 pickFiles 一族，8.x 内 API 稳定）；cryptography 锁定
+2.9.0（约束 ^2.7.0，兜底实现用的 X25519 / ChaCha20Poly1305 /
+Sha256 面在 2.x 内不变，且字节兼容由 v0.6.117 的固定向量在 CI 里
+对锁定版钉死——漂移会先红单测，不会静默出包）；crypto 3.0.8 /
+ffi 2.1.3 / qr_flutter 4.1.0 / shared_preferences 2.5.3 各有且只有
+lib/ 里已知的 import 点，无死依赖；flutter_lints 4.0.0 与
+analysis_options 对应。Rust 侧 Cargo.toml（x25519-dalek 2 +
+static_secrets、sha2 0.10、chacha20poly1305 0.10、rand_core 0.6）
+与 v0.6.117 的算法账一致，Cargo.lock 在仓，工作流以 cargo-ndk
+--locked 只编 aarch64 进 sourceSets 指向的 jniLibs 目录。
+- gradle.properties：jvmargs 与 useAndroidX 都是活配置；
+enableJetifier = true 记为保留裁定——模板残留，全部直接依赖都是
+AndroidX 原生，但「已死」无法在不枚举完整传递图、不试构建的情况
+下证实，删它省的只是 CI 构建秒数、用户价值为零，不值得为不可验
+证的配置改动冒构建风险。
+- 根 build.gradle：buildDir 重定向是承重配置（工作流按
+build/app/outputs/flutter-apk/app-debug.apk 取产物，靠它成立）；
+evaluationDependsOn 是 Flutter 模板的插件求值顺序，原样。
+- 工作流对 release.py 的假设（双向对表）：触发器（main 分支 +
+v* 标签 + 手动）与 release.py 的两次轮询（分支名 main / 标签名、
+都按 head_sha 前缀匹配）对应；发布步骤全部以标签为门；资产暂存
+名 TuxunAssist-${VER}-test.apk（VER = 标签去首字 v）与 release.py
+拼的下载 URL 逐字一致；body_path = release-notes/<标签全名>.md，
+即每版推送必须带 release-notes/v<版本>.md（缺失会让标签运行红、
+release.py 停在发布前——发布说明是每版推送清单的硬成员）；
+contents: write 覆盖建发布页；rust-test 是 build-apk 的前置门，
+build-apk 内 analyze + test 先于构建，正是 release.py 依赖的闸门；
+验包步的 grep（libtuxunassist_core | libflutter）与 apksigner 打印
+证书每版都跑。分支推送时同样跑全量构建并传 artifact，那是主干
+闸门本身，非冗余。
+- 本地树噪声（非仓库内容，记账免误读）：tree_check 的差异全是本
+地生成物——GeneratedPluginRegistrant.java 被本地 pub get 重生成、
+LICENSE 只在远端（Stage A 记录）、rust/target 与 local.properties
+等构建产物，以及一个 v0.4.0 时期废弃 AIDL 方案的本地残留文件
+（从未推送，手工 Binder 协议早已取代它）。远端树不受影响。
+- 本版唯一改动（注释级）：app/build.gradle 里 defaultConfig 的模
+板 TODO 注释（「指定你自己的 Application ID」）自 v0.0.1 起就与
+事实矛盾——ID 早已定死，删这一行过期注释；其余配置零改动。
+- 交互与动画：无任何界面变化，本节即设计卡（审计版惯例）。
+
 ## 落地对照（每版交付时更新）
 
+- v0.6.135：构建配置面记账审计落地——对照「构建配置面记账审计」
+  一节：SDK 委托与 minSdk 24 钉、AGP/Kotlin/Gradle/Flutter 3.24.5
+  工具链集、签名接线（全仓仅测试钥一条路径，发布包证书与仓内钥
+  匙实测一致）、useLegacyPackaging 的 .so 全压缩、Gradle/Dart/
+  Rust 三侧依赖版本对各自已核实的消费者、工作流与 release.py 的
+  双向假设，逐项对表无漂移；gradle.properties 的 jetifier 记为保
+  留裁定；本地树差异全是生成物噪声。确认一处旗标与产物漂移并记
+  账排队：构建旗标写着只打 arm64，发布包却装着另外三套 ABI 的原
+  生库共 36.8 MiB——修复改变可安装范围，不搭审计版，排 v0.6.136
+  独立设计卡。本版唯一改动是删 app/build.gradle 里一行与事实矛
+  盾的模板 TODO 注释，配置零改动。
 - v0.6.134：悬浮停止条尺寸 dp 化落地——对照「悬
   浮停止条尺寸 dp 化」一节：showStopOverlay 三处
   裸像素（内边距 36/18、圆角 48、顶部偏移 72）改
