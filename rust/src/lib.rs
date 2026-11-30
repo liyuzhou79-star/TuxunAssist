@@ -320,6 +320,69 @@ pub extern "C" fn tux_decrypt(
 mod tests {
     use super::*;
 
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    fn unhex(s: &str) -> Vec<u8> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn cross_impl_kdf_vector() {
+        // Shared with the Dart fallback test (test/ffi_vector_test.dart):
+        // the same fixed seeds must yield the same public keys and the
+        // same SHA-256 session key on both implementations, or a Rust
+        // host and a fallback controller could not talk (v0.6.117).
+        let mut a = [0u8; 32];
+        let mut b = [0u8; 32];
+        for i in 0..32 {
+            a[i] = i as u8;
+            b[i] = 32 + i as u8;
+        }
+        assert_eq!(
+            hex(&public_from_secret(&a)),
+            "8f40c5adb68f25624ae5b214ea767a6ec94d829d3d7b5e1ad1ba6f3e2138285f"
+        );
+        assert_eq!(
+            hex(&public_from_secret(&b)),
+            "358072d6365880d1aeea329adf9121383851ed21a28e3b75e965d0d2cd166254"
+        );
+        let expected = "07bbf3ff34d8faadd6d84c29f28056d14183996e90fdacf92e4a901ea6404aa6";
+        assert_eq!(
+            hex(&derive_session_key(&a, &public_from_secret(&b))),
+            expected
+        );
+        assert_eq!(
+            hex(&derive_session_key(&b, &public_from_secret(&a))),
+            expected
+        );
+    }
+
+    #[test]
+    fn cross_impl_aead_vector() {
+        // Same vector as the Dart fallback test: ChaCha20-Poly1305
+        // output is ciphertext || 16-byte tag on both sides (v0.6.117).
+        let mut key = [0u8; 32];
+        key.copy_from_slice(&unhex(
+            "07bbf3ff34d8faadd6d84c29f28056d14183996e90fdacf92e4a901ea6404aa6",
+        ));
+        let mut nonce = [0u8; 12];
+        nonce.copy_from_slice(&unhex("a0a1a2a3a4a5a6a7a8a9aaab"));
+        let ct = encrypt_message(&key, &nonce, b"tap:100,200").unwrap();
+        assert_eq!(
+            hex(&ct),
+            "03f3dba8eb6347bc082e4e1cfe2cf5ece5d48b38a7966b9cd4307f"
+        );
+        assert_eq!(
+            decrypt_message(&key, &nonce, &ct).unwrap(),
+            b"tap:100,200".to_vec()
+        );
+    }
+
     #[test]
     fn code_is_six_digits() {
         let s = PairingSession::new(1_000);
