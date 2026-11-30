@@ -29,6 +29,15 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Ship arm64 only: the Rust core is built for arm64-v8a alone,
+        // and without this filter AGP also packages the armeabi-v7a /
+        // x86 / x86_64 native libraries (~37 MB) that no install can
+        // pair with that core. Removing this line restores the old
+        // all-ABI packaging (accounting: docs/INTERACTION.md v0.6.135,
+        // design card v0.6.136).
+        ndk {
+            abiFilters "arm64-v8a"
+        }
     }
 
     // Verification-spike signing: a fixed throwaway test keystore committed
