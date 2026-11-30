@@ -4676,6 +4676,97 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
 
 ---
 
+## 会话线协议消息面记账审计（v0.6.115，先审计后实现）
+
+- **审计范围**：握手通道与加密通道上的
+  {t:...} 消息类型全集——19 个类型逐
+  个按「谁发、谁收、不收的那页如何落
+  空」对账，外加每类型的载荷键、
+  reject 的 why 值域子账、明文/加密边
+  界集。是 v0.6.114 桥面审计的线上姊
+  妹版；此前只分片审过（v0.6.80 畸形
+  消息隔离、v0.6.93 附加功能账本、
+  v0.6.109 待决结算），类型双射从未
+  成套对过。本版为审计版、无行为改动。
+- **结论一（类型双射成立）**：19 个类型
+  每个都有发送点和处理点。方向账：握
+  手四件套 hello / resume 只在请求协
+  助页的 _onSocket 处理，accept /
+  reject 只被发起方在等回复的上下文
+  消费（协助页连接等待读两者，控制端
+  重连循环只认 accept）；
+  会话内主机专属处理 tap / swipe /
+  key / stats，控制端专属处理 frame /
+  sensitive / capturePaused / key-
+  Result；ping / pong / bye / text /
+  fileOffer / fileAnswer / fileData
+  七个双向类型由两页对称处理（文字与
+  文件走共享 mixin）。
+- **结论二（落空方向全安全）**：不处理某
+  类型的那一页一律静默丢弃——控制端
+  收到 tap / swipe / key 无处可注入
+  （它没有注入面），主机收到 frame /
+  sensitive / keyResult 无状态可改；
+  会话页收到握手类型也只是丢弃，会话
+  的建立只认配对页那一条路。没有任何
+  类型在错误的一页产生副作用。
+- **结论三（why 子账对齐，一处刻意不对
+  齐）**：reject 的 why 发送集 {code,
+  locked, expired, used, user（新鲜
+  路径）, busy, code（resume 路
+  径）}；协助页 _rejectText 映射集
+  {code, locked, expired, used,
+  user}。busy 只在 resume 路径发送，
+  而 resume 的回复消费者（重连循环）
+  只认 accept、根本不读 why（非
+  accept 即销毁重试、窗口耗尽判对方
+  已离开，v0.6.72 在案）——busy 永远
+  到不了映射；新鲜路径的「忙碌」刻意
+  折成 user 发（v0.6.40：一台主机同
+  时只能应一个请求，占着就是没有同
+  意，文案「对方没有同意这次协助」如
+  实）。映射的 default 分支带原始
+  token，是版本错位时的兜底，配对版
+  本下不可达。映射集无死文案（五条全
+  有发送点）；used / expired 还连着
+  协助页清码逻辑（v0.6.37），一并核
+  对成立。
+- **结论四（载荷键逐项对，一处只写不读
+  记账保留）**：hello{name, pub,
+  code}、resume{fp, name}、accept
+  （新鲜）{pub, a11y, name}、frame
+  {d, w, h}、tap{x, y}、swipe{x1,
+  y1, x2, y2, ms}（线上键是 ms，与桥
+  面 durationMs 不同名但本缝内自
+  洽）、key{key}、keyResult{ok}、
+  stats{fps}、sensitive{on}、
+  capturePaused{on}、text{text}、
+  fileOffer{name, size}、fileData
+  {name, data}、fileAnswer{ok}——写
+  读逐字对齐。唯一只写不读：resume
+  的 accept 带的 'resume': true 标记
+  键——重连等待方靠上下文（它发的是
+  resume）认腿，不读这个键；无害标
+  记，与 v0.6.114 的 foundCount 同
+  类，记账保留、不删。
+- **结论五（明文/加密边界干净）**：明文集
+  恰好是握手四件套（hello / resume
+  进、accept / reject 出），走配对页
+  的裸 FrameChannel；其余 15 个类型
+  全程只在会话页的 SecureChannel 里
+  出现。跨界两条路都堵死：会话类型当
+  首帧发来，_onSocket 不分支、静默丢
+  弃，socket 由 30 秒问候计时器回收
+  （v0.6.79）；明文帧混进会话期，过
+  不了解密、在通道生成器里被丢弃
+  （v0.6.80 / v0.6.111），永远不会被
+  当成会话消息解释。协助页连接等待收
+  到非 accept / reject 的怪回复直接
+  抛给连接失败分类（v0.6.78），不悬挂。
+- **UI 与动画**：无界面、文案与动画变化。
+
+---
+
 ## 落地对照（每版交付时更新）
 
 - v0.2.0：全局 Zoom 转场主题、紫色种子 + 大圆角主题、主页设计卡（图标标题行/双主卡/
@@ -4899,6 +4990,29 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
   Hosting 补上 failedFinal（+1 真值表
   单测，80 单测全绿）。无界面与动画
   变化。
+
+- v0.6.115：会话线协议消息面记账审计落地
+  ——对照「会话线协议消息面记账审计」
+  一节：审计版、无行为改动。19 个消息
+  类型逐个对账成立：握手四件套只在配
+  对页处理、主机/控制端专属类型各归其
+  页、七个双向类型两页对称（文字/文件
+  走共享 mixin）；不处理的一页一律静
+  默丢弃、无副作用落空。why 子账：发
+  送集比映射集多一个 resume 专属的
+  busy，而 resume 回复消费者只认
+  accept 不读 why，新鲜路径的忙碌刻
+  意折成 user（v0.6.40），映射五条全
+  有发送点、无死文案，default 原始
+  token 是版本错位兜底。载荷键 15 类
+  逐字对齐（swipe 线上键 ms 本缝自
+  洽）；唯一只写不读是 resume accept
+  的 'resume': true 标记键（与
+  foundCount 同类，记账保留）。明文
+  集恰为握手四件套，跨界两向堵死（首
+  帧会话类型静默丢弃 + 问候计时器回
+  收；会话期明文帧解密不过即弃）。
+  80 单测全绿。
 
 - v0.6.105：配对卡小二维码过期呈现记账审计落
   地——对照「配对卡小二维码过期呈现记账审
