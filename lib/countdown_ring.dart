@@ -18,71 +18,64 @@ Future<void> speakPairingCode(BuildContext context, String code) async {
   }
 }
 
+/// Whether the big-code dialog shows its expired face (v0.6.99):
+/// no expiry means it never expires; at the expiry second itself the
+/// display already counts the code as dead — the same conservative
+/// display rule the hosting cards use (the verifier's own boundary
+/// is a separate ledger, v0.6.91).
+bool bigCodeExpired(int? expiresAtUnix, int nowUnix) =>
+    expiresAtUnix != null && nowUnix >= expiresAtUnix;
+
 /// Full-size pairing code display (v0.4.7): for reading the code out
 /// loud or showing it across the room. Display only — it never changes
 /// the code or its countdown. When [expiresAtUnix] is given, the
-/// dialog shows the live remaining seconds (v0.6.6).
+/// dialog counts down live (v0.6.6) and, at expiry, flips to its
+/// expired face and stops handing the dead code out (v0.6.99).
 Future<void> showBigCodeDialog(BuildContext context, String code,
     {int? expiresAtUnix}) {
   return showM3Dialog<void>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      content: _BigCodeContent(code: code, expiresAtUnix: expiresAtUnix),
-      actions: [
-        TextButton.icon(
-          onPressed: () async {
-            await Clipboard.setData(ClipboardData(text: code));
-            if (ctx.mounted) {
-              ScaffoldMessenger.of(ctx).showSnackBar(
-                const SnackBar(content: Text('配对码已复制。')),
-              );
-            }
-          },
-          icon: const Icon(Icons.content_copy),
-          label: const Text('复制'),
-        ),
-        TextButton.icon(
-          onPressed: () => speakPairingCode(ctx, code),
-          icon: const Icon(Icons.volume_up_outlined),
-          label: const Text('朗读'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('关闭'),
-        ),
-      ],
-    ),
+    builder: (_) => _BigCodeDialog(code: code, expiresAtUnix: expiresAtUnix),
   );
 }
 
-/// Big-code dialog body; owns a 1-second timer while an expiry is
-/// shown, and stops it at zero (v0.6.6).
-class _BigCodeContent extends StatefulWidget {
-  const _BigCodeContent({required this.code, this.expiresAtUnix});
+/// The big-code dialog as one stateful whole (v0.6.99): the timer and
+/// the expiry state live here, so the digits and the action row read
+/// the same ledger. Before, the body ticked on its own while the
+/// actions were built statically by the caller — an expired code
+/// stayed fully lit and 复制 / 朗读 kept handing it out, unlike both
+/// hosting cards, which disable those actions at expiry. The expiry
+/// flip is silent on purpose: the hosting page's PairingCountdown
+/// under the dialog owns the buzz (v0.6.91), and the dialog never
+/// closes itself — closing stays the user's tap.
+class _BigCodeDialog extends StatefulWidget {
+  const _BigCodeDialog({required this.code, this.expiresAtUnix});
 
   final String code;
   final int? expiresAtUnix;
 
   @override
-  State<_BigCodeContent> createState() => _BigCodeContentState();
+  State<_BigCodeDialog> createState() => _BigCodeDialogState();
 }
 
-class _BigCodeContentState extends State<_BigCodeContent> {
+class _BigCodeDialogState extends State<_BigCodeDialog> {
   Timer? _timer;
 
-  int get _left => widget.expiresAtUnix == null
-      ? -1
-      : widget.expiresAtUnix! -
-          DateTime.now().millisecondsSinceEpoch ~/ 1000;
+  int get _nowUnix => DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+  int get _left =>
+      widget.expiresAtUnix == null ? -1 : widget.expiresAtUnix! - _nowUnix;
+
+  bool get _expired => bigCodeExpired(widget.expiresAtUnix, _nowUnix);
 
   @override
   void initState() {
     super.initState();
-    if (widget.expiresAtUnix != null) {
+    if (widget.expiresAtUnix != null && !_expired) {
       _timer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (!mounted) return;
         setState(() {});
-        if (_left <= 0) _timer?.cancel();
+        if (_expired) _timer?.cancel();
       });
     }
   }
@@ -93,34 +86,74 @@ class _BigCodeContentState extends State<_BigCodeContent> {
     super.dispose();
   }
 
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.code));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('配对码已复制。')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final spaced = widget.code.split('').join(' ');
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const SizedBox(height: 8),
-        Text(
-          spaced,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                fontWeight: FontWeight.bold,
-                letterSpacing: 4,
-              ),
-        ),
-        const SizedBox(height: 16),
-        const Text('念给对方听，或让对方照着输。'),
-        if (widget.expiresAtUnix != null) ...[
+    final expired = _expired;
+    final digitStyle = theme.textTheme.displayLarge?.copyWith(
+      fontWeight: FontWeight.bold,
+      letterSpacing: 4,
+    );
+    return AlertDialog(
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
           const SizedBox(height: 8),
-          Text(
-            _left > 0 ? '还剩 $_left 秒' : '配对码已失效，请重新生成。',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: _left > 0
-                      ? Theme.of(context).colorScheme.onSurfaceVariant
-                      : Theme.of(context).colorScheme.error,
-                ),
+          fadeSwitch(
+            context: context,
+            ms: 200,
+            child: Text(
+              spaced,
+              key: ValueKey<bool>(expired),
+              textAlign: TextAlign.center,
+              style: expired
+                  ? digitStyle?.copyWith(
+                      color: scheme.onSurfaceVariant.withOpacity(0.38),
+                      decoration: TextDecoration.lineThrough,
+                    )
+                  : digitStyle,
+            ),
           ),
+          const SizedBox(height: 16),
+          const Text('念给对方听，或让对方照着输。'),
+          if (widget.expiresAtUnix != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              expired ? '配对码已失效，请重新生成。' : '还剩 $_left 秒',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                    color: expired ? scheme.error : scheme.onSurfaceVariant,
+                  ),
+            ),
+          ],
         ],
+      ),
+      actions: [
+        TextButton.icon(
+          onPressed: expired ? null : _copy,
+          icon: const Icon(Icons.content_copy),
+          label: const Text('复制'),
+        ),
+        TextButton.icon(
+          onPressed:
+              expired ? null : () => speakPairingCode(context, widget.code),
+          icon: const Icon(Icons.volume_up_outlined),
+          label: const Text('朗读'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('关闭'),
+        ),
       ],
     );
   }
