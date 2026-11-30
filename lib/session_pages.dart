@@ -754,6 +754,10 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           );
           _sessionActive = false;
           await _reloadHistory();
+          // The input states may have changed mid-session;
+          // the status card is the guidance for the NEXT
+          // session, so refresh it on return too (v0.6.64).
+          _refreshInputState();
           if (mounted) {
             // Same end-of-session copy as the fresh path
             // (v0.6.33): a resumed session that drops again
@@ -875,6 +879,8 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
         );
         _sessionActive = false;
         await _reloadHistory();
+        // Same return refresh as the resume path (v0.6.64).
+        _refreshInputState();
         // Arm a 30 s resume window for this controller (same session key
         // only; the pairing code itself stays single-use).
         _resumeCrypto = crypto;
