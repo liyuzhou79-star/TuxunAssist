@@ -252,6 +252,33 @@ String? resolveDiscoveredAddress(
   return null;
 }
 
+/// When a discovery 'found' event should rewrite the join
+/// page's address field with the event's address
+/// (v0.6.112): only for the device the user picked
+/// (matched by discovery display name, the resolver's own
+/// rule), only while no connect attempt is in flight (the
+/// form freezes then, v0.6.55), and only when the event
+/// actually carries a different address. Returns the
+/// address to fill, or null to leave the field alone. A
+/// manual edit clears the picked name, so anything the
+/// user typed themselves can never match and is never
+/// overwritten; a same-address re-resolution is a no-op,
+/// so the field is never churned under the user's hands.
+String? pickedAddressFollow({
+  required bool connecting,
+  required String? pickedName,
+  required String eventName,
+  required String? eventHost,
+  required String fieldText,
+}) {
+  if (connecting || pickedName == null) return null;
+  if (eventHost == null || eventHost.isEmpty || eventHost == fieldText) {
+    return null;
+  }
+  if (discoveryDisplayName(eventName) != pickedName) return null;
+  return eventHost;
+}
+
 /// Join-page discovery status line (v0.6.29). The bridge
 /// retries a failed discovery a bounded number of times and
 /// then settles into 'failedFinal'; the line must stop

@@ -159,6 +159,73 @@ void main() {
     expect(discoveryEmptyText('failedFinal'), '自动搜索已停止，也可在下面填地址。');
   });
 
+  test('pickedAddressFollow follows only the standing pick to a new address',
+      () {
+    // The one follow case: picked device, new address, idle form.
+    expect(
+        pickedAddressFollow(
+            connecting: false,
+            pickedName: 'Pixel 8',
+            eventName: 'TuxunAssist-Pixel 8',
+            eventHost: '192.168.1.20',
+            fieldText: '192.168.1.9'),
+        '192.168.1.20');
+    // Mid-connect the form is frozen.
+    expect(
+        pickedAddressFollow(
+            connecting: true,
+            pickedName: 'Pixel 8',
+            eventName: 'TuxunAssist-Pixel 8',
+            eventHost: '192.168.1.20',
+            fieldText: '192.168.1.9'),
+        isNull);
+    // No standing pick (never picked, or a manual edit cleared it):
+    // the user's own text is never overwritten.
+    expect(
+        pickedAddressFollow(
+            connecting: false,
+            pickedName: null,
+            eventName: 'TuxunAssist-Pixel 8',
+            eventHost: '192.168.1.20',
+            fieldText: '192.168.1.9'),
+        isNull);
+    // A different device changing address is not followed.
+    expect(
+        pickedAddressFollow(
+            connecting: false,
+            pickedName: 'Pixel 8',
+            eventName: 'TuxunAssist-Galaxy S24',
+            eventHost: '192.168.1.20',
+            fieldText: '192.168.1.9'),
+        isNull);
+    // Same address (a re-resolution repeat) and empty addresses
+    // never churn the field.
+    expect(
+        pickedAddressFollow(
+            connecting: false,
+            pickedName: 'Pixel 8',
+            eventName: 'TuxunAssist-Pixel 8',
+            eventHost: '192.168.1.9',
+            fieldText: '192.168.1.9'),
+        isNull);
+    expect(
+        pickedAddressFollow(
+            connecting: false,
+            pickedName: 'Pixel 8',
+            eventName: 'TuxunAssist-Pixel 8',
+            eventHost: '',
+            fieldText: '192.168.1.9'),
+        isNull);
+    expect(
+        pickedAddressFollow(
+            connecting: false,
+            pickedName: 'Pixel 8',
+            eventName: 'TuxunAssist-Pixel 8',
+            eventHost: null,
+            fieldText: '192.168.1.9'),
+        isNull);
+  });
+
   test('livenessStandDown stands down on any single end state', () {
     // The one live combination: nothing ended, nothing in flight.
     expect(

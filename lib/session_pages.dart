@@ -1961,6 +1961,28 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
           // the old address: the service never went away.
           _devices.removeWhere((_, v) => v['name'] == event['name']);
           _devices['${event['name']}|${event['host']}'] = event;
+          // The picked device at a new address (v0.6.112):
+          // the list row followed, so the address field
+          // follows too — otherwise 连接 would dial the
+          // dead address while the fresh one sits in this
+          // page's own list. pickedAddressFollow gates it
+          // to the standing pick, out of connect attempts,
+          // and the pick handler's own write order applies:
+          // setting the text fires the field listener that
+          // clears the picked name, so the name is written
+          // back right after.
+          final follow = pickedAddressFollow(
+            connecting: _connecting,
+            pickedName: _pickedName,
+            eventName: (event['name'] as String?) ?? '',
+            eventHost: event['host'] as String?,
+            fieldText: _ipInput.text,
+          );
+          if (follow != null) {
+            final picked = _pickedName;
+            _ipInput.text = follow;
+            _pickedName = picked;
+          }
         } else if (event['type'] == 'lost') {
           _devices.removeWhere((_, v) => v['name'] == event['name']);
         }
