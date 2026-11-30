@@ -374,23 +374,36 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
 
   /// Route a file-transfer message; returns true when handled.
   Future<bool> handleFileMessage(Map<String, dynamic> msg) async {
-    switch (msg['t']) {
-      case 'fileAnswer':
-        // A duplicate answer must not complete an already-
-        // completed completer — that throws (v0.6.45).
-        final answer = _fileAnswer;
-        if (answer != null && !answer.isCompleted) {
-          answer.complete(msg['ok'] == true);
-        }
-        return true;
-      case 'fileOffer':
-        await _onFileOffer(msg);
-        return true;
-      case 'fileData':
-        await _onFileData(msg);
-        return true;
-      default:
-        return false;
+    // Per-message isolation (v0.6.80): a type-mismatched
+    // field from the peer (a 'size' that is not a number,
+    // say) must not escape as an uncaught error — the
+    // host page awaits this call inside its own guard,
+    // but the controller page calls it fire-and-forget,
+    // so the guard lives here where both call sites are
+    // covered. A throwing message is dropped; the
+    // sender's own timeouts remain the backstop, exactly
+    // as when this side is killed mid-transfer.
+    try {
+      switch (msg['t']) {
+        case 'fileAnswer':
+          // A duplicate answer must not complete an already-
+          // completed completer — that throws (v0.6.45).
+          final answer = _fileAnswer;
+          if (answer != null && !answer.isCompleted) {
+            answer.complete(msg['ok'] == true);
+          }
+          return true;
+        case 'fileOffer':
+          await _onFileOffer(msg);
+          return true;
+        case 'fileData':
+          await _onFileData(msg);
+          return true;
+        default:
+          return false;
+      }
+    } catch (_) {
+      return true;
     }
   }
 
@@ -519,7 +532,14 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
     _pendingFileSize = 0;
     final name = sanitizeFileName((msg['name'] as String?) ?? 'file');
     final data = (msg['data'] as String?) ?? '';
-    final path = await NativeBridge.saveReceivedFile(name, data);
+    String? path;
+    try {
+      path = await NativeBridge.saveReceivedFile(name, data);
+    } catch (_) {
+      // A bridge failure is a save failure (v0.6.80):
+      // same user-facing path as a null return below.
+      path = null;
+    }
     if (!mounted) return;
     if (path != null) {
       setState(() {
@@ -2684,93 +2704,106 @@ class _HostSessionPageState extends State<HostSessionPage>
     });
     _sub = widget.secure.messages.listen(
       (msg) async {
-        _lastActivity = DateTime.now();
-        if (msg['t'] == 'ping') {
-        await widget.secure.sendJson(<String, dynamic>{'t': 'pong'});
-        return;
-      }
-      if (msg['t'] == 'pong') return;
-      if (msg['t'] == 'stats') {
-        final f = (msg['fps'] as num?)?.toDouble();
-        if (f != null && f > 0 && mounted) {
-          // Same value that lands in the session record; the host
-          // page also shows it live (v0.6.1).
-          setState(() => _peerFps = f);
-        }
-        return;
-      }
-      if (msg['t'] == 'bye') {
-        // Peer ended the session: one tap so the host notices even
-        // without looking at the screen (v0.5.4).
-        HapticFeedback.lightImpact();
-        _end('ended');
-        return;
-      }
-      if (msg['t'] == 'key') {
-        // While sharing is paused the controller is looking
-        // at a frozen frame: never dispatch its keys into
-        // whatever app is really in front (v0.6.54). The
-        // false result lets the controller say so honestly.
-        if (hostInputPaused(
-            sensitivePaused: _sensitivePaused,
-            captureRevoked: _captureRevoked)) {
-          await widget.secure
-              .sendJson(<String, dynamic>{'t': 'keyResult', 'ok': false});
+        // Per-message isolation (v0.6.80): a paired peer can
+        // still send type-mismatched fields, or a bridge call
+        // can fail mid-handling — one bad message is dropped
+        // here instead of escaping as an uncaught error, the
+        // same isolation the handshake handler has had since
+        // v0.3.0. Liveness stays the heartbeat's call: this
+        // catch never touches _lastActivity or the
+        // subscription, and the v0.6.76 _ended input gate
+        // inside the body is unaffected.
+        try {
+          _lastActivity = DateTime.now();
+          if (msg['t'] == 'ping') {
+          await widget.secure.sendJson(<String, dynamic>{'t': 'pong'});
           return;
         }
-        final ok =
-            await NativeBridge.dispatchKey((msg['key'] as String?) ?? '');
-        await widget.secure
-            .sendJson(<String, dynamic>{'t': 'keyResult', 'ok': ok});
-        return;
-      }
-      if (msg['t'] == 'text') {
-        final t = (msg['text'] as String?) ?? '';
-        if (t.isNotEmpty && mounted) {
-          setState(() => _receivedText = _truncateText(t));
+        if (msg['t'] == 'pong') return;
+        if (msg['t'] == 'stats') {
+          final f = (msg['fps'] as num?)?.toDouble();
+          if (f != null && f > 0 && mounted) {
+            // Same value that lands in the session record; the host
+            // page also shows it live (v0.6.1).
+            setState(() => _peerFps = f);
+          }
+          return;
         }
-        return;
-      }
-      if (msg['t'] == 'fileAnswer' ||
-          msg['t'] == 'fileOffer' ||
-          msg['t'] == 'fileData') {
-        await handleFileMessage(msg);
-        return;
-      }
-      // Tap / swipe fall through to here. While sharing is
-      // paused they are dropped, not dispatched (v0.6.54):
-      // the controller's frame is frozen, so its gestures
-      // would land blind on the real foreground app.
-      if ((msg['t'] == 'tap' || msg['t'] == 'swipe') &&
-          hostInputPaused(
+        if (msg['t'] == 'bye') {
+          // Peer ended the session: one tap so the host notices even
+          // without looking at the screen (v0.5.4).
+          HapticFeedback.lightImpact();
+          _end('ended');
+          return;
+        }
+        if (msg['t'] == 'key') {
+          // While sharing is paused the controller is looking
+          // at a frozen frame: never dispatch its keys into
+          // whatever app is really in front (v0.6.54). The
+          // false result lets the controller say so honestly.
+          if (hostInputPaused(
               sensitivePaused: _sensitivePaused,
               captureRevoked: _captureRevoked)) {
-        return;
-      }
-      final size = await NativeBridge.screenSize();
-      // The session ended while this gesture was in flight
-      // (its handler started before _end cancelled the
-      // subscription, v0.6.76): never dispatch into a
-      // session the host has already stopped. A dispatch
-      // already inside the native call cannot be recalled.
-      if (_ended) return;
-      final w = (size['width'] ?? 0).toDouble();
-      final h = (size['height'] ?? 0).toDouble();
-      if (w <= 0 || h <= 0) return;
-      if (msg['t'] == 'tap') {
-        await NativeBridge.dispatchTap(
-          ((msg['x'] as num?)?.toDouble() ?? 0) * w,
-          ((msg['y'] as num?)?.toDouble() ?? 0) * h,
-        );
-      } else if (msg['t'] == 'swipe') {
-        await NativeBridge.dispatchSwipe(
-          ((msg['x1'] as num?)?.toDouble() ?? 0) * w,
-          ((msg['y1'] as num?)?.toDouble() ?? 0) * h,
-          ((msg['x2'] as num?)?.toDouble() ?? 0) * w,
-          ((msg['y2'] as num?)?.toDouble() ?? 0) * h,
-          ((msg['ms'] as num?)?.toInt() ?? 300),
-        );
-      }
+            await widget.secure
+                .sendJson(<String, dynamic>{'t': 'keyResult', 'ok': false});
+            return;
+          }
+          final ok =
+              await NativeBridge.dispatchKey((msg['key'] as String?) ?? '');
+          await widget.secure
+              .sendJson(<String, dynamic>{'t': 'keyResult', 'ok': ok});
+          return;
+        }
+        if (msg['t'] == 'text') {
+          final t = (msg['text'] as String?) ?? '';
+          if (t.isNotEmpty && mounted) {
+            setState(() => _receivedText = _truncateText(t));
+          }
+          return;
+        }
+        if (msg['t'] == 'fileAnswer' ||
+            msg['t'] == 'fileOffer' ||
+            msg['t'] == 'fileData') {
+          await handleFileMessage(msg);
+          return;
+        }
+        // Tap / swipe fall through to here. While sharing is
+        // paused they are dropped, not dispatched (v0.6.54):
+        // the controller's frame is frozen, so its gestures
+        // would land blind on the real foreground app.
+        if ((msg['t'] == 'tap' || msg['t'] == 'swipe') &&
+            hostInputPaused(
+                sensitivePaused: _sensitivePaused,
+                captureRevoked: _captureRevoked)) {
+          return;
+        }
+        final size = await NativeBridge.screenSize();
+        // The session ended while this gesture was in flight
+        // (its handler started before _end cancelled the
+        // subscription, v0.6.76): never dispatch into a
+        // session the host has already stopped. A dispatch
+        // already inside the native call cannot be recalled.
+        if (_ended) return;
+        final w = (size['width'] ?? 0).toDouble();
+        final h = (size['height'] ?? 0).toDouble();
+        if (w <= 0 || h <= 0) return;
+        if (msg['t'] == 'tap') {
+          await NativeBridge.dispatchTap(
+            ((msg['x'] as num?)?.toDouble() ?? 0) * w,
+            ((msg['y'] as num?)?.toDouble() ?? 0) * h,
+          );
+        } else if (msg['t'] == 'swipe') {
+          await NativeBridge.dispatchSwipe(
+            ((msg['x1'] as num?)?.toDouble() ?? 0) * w,
+            ((msg['y1'] as num?)?.toDouble() ?? 0) * h,
+            ((msg['x2'] as num?)?.toDouble() ?? 0) * w,
+            ((msg['y2'] as num?)?.toDouble() ?? 0) * h,
+            ((msg['ms'] as num?)?.toInt() ?? 300),
+          );
+        }
+        } catch (_) {
+          // dropped: one bad message, session carries on
+        }
       },
       onDone: () {
         // Channel closed underneath us: let the heartbeat check end
@@ -3227,57 +3260,67 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
     _sub?.cancel();
     _sub = channel.messages.listen(
       (msg) {
-        _lastActivity = DateTime.now();
-        if (msg['t'] == 'ping') {
-          secure.sendJson(<String, dynamic>{'t': 'pong'});
-          return;
-        }
-        if (msg['t'] == 'pong') return;
-        if (msg['t'] == 'sensitive') {
-          setState(() => _sensitivePaused = msg['on'] == true);
-          return;
-        }
-        if (msg['t'] == 'capturePaused') {
-          setState(() => _capturePaused = msg['on'] == true);
-          return;
-        }
-        if (msg['t'] == 'keyResult') {
-          if (msg['ok'] != true && mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                  content: Text('对方未开启无障碍或 Shizuku，快捷键没生效。')),
-            );
+        // Per-message isolation (v0.6.80): same guard as the
+        // host session page — a type-mismatched field or a
+        // bad frame payload from the peer drops this one
+        // message instead of escaping as an uncaught error.
+        // The callback stays synchronous, so message order
+        // is exactly as before.
+        try {
+          _lastActivity = DateTime.now();
+          if (msg['t'] == 'ping') {
+            secure.sendJson(<String, dynamic>{'t': 'pong'});
+            return;
           }
-          return;
-        }
-        if (msg['t'] == 'text') {
-          final t = (msg['text'] as String?) ?? '';
-          if (t.isNotEmpty && mounted) {
-            setState(() => _receivedText = _truncateText(t));
+          if (msg['t'] == 'pong') return;
+          if (msg['t'] == 'sensitive') {
+            setState(() => _sensitivePaused = msg['on'] == true);
+            return;
           }
-          return;
-        }
-        if (msg['t'] == 'fileAnswer' ||
-            msg['t'] == 'fileOffer' ||
-            msg['t'] == 'fileData') {
-          handleFileMessage(msg);
-          return;
-        }
-        if (msg['t'] == 'frame') {
-          final jpg = msg['jpg'] as String?;
-          if (jpg != null) {
-            setState(() {
-              _image = base64Decode(jpg);
-              _frameW = (msg['w'] as num?)?.toInt() ?? _frameW;
-              _frameH = (msg['h'] as num?)?.toInt() ?? _frameH;
-              _lastFrameAt = DateTime.now();
-              _frameTimes.add(DateTime.now());
-              _totalFrames += 1;
-              _firstFrameAt ??= DateTime.now();
-            });
+          if (msg['t'] == 'capturePaused') {
+            setState(() => _capturePaused = msg['on'] == true);
+            return;
           }
-        } else if (msg['t'] == 'bye') {
-          setState(() => _peerGone = true);
+          if (msg['t'] == 'keyResult') {
+            if (msg['ok'] != true && mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                    content: Text('对方未开启无障碍或 Shizuku，快捷键没生效。')),
+              );
+            }
+            return;
+          }
+          if (msg['t'] == 'text') {
+            final t = (msg['text'] as String?) ?? '';
+            if (t.isNotEmpty && mounted) {
+              setState(() => _receivedText = _truncateText(t));
+            }
+            return;
+          }
+          if (msg['t'] == 'fileAnswer' ||
+              msg['t'] == 'fileOffer' ||
+              msg['t'] == 'fileData') {
+            handleFileMessage(msg);
+            return;
+          }
+          if (msg['t'] == 'frame') {
+            final jpg = msg['jpg'] as String?;
+            if (jpg != null) {
+              setState(() {
+                _image = base64Decode(jpg);
+                _frameW = (msg['w'] as num?)?.toInt() ?? _frameW;
+                _frameH = (msg['h'] as num?)?.toInt() ?? _frameH;
+                _lastFrameAt = DateTime.now();
+                _frameTimes.add(DateTime.now());
+                _totalFrames += 1;
+                _firstFrameAt ??= DateTime.now();
+              });
+            }
+          } else if (msg['t'] == 'bye') {
+            setState(() => _peerGone = true);
+          }
+        } catch (_) {
+          // dropped: one bad message, session carries on
         }
       },
       onDone: () {
