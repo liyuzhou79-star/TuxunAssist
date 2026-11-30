@@ -47,6 +47,30 @@ void main() {
       expect(g.accept('AB12', 11), isTrue);
       expect(g.accept('AB12', 12), isFalse);
     });
+
+    test('rejected attempts do not burn the resume budget', () {
+      // The counter and the window are one ledger (v0.6.89
+      // audit): every failure path — wrong fingerprint,
+      // expired window — must return before the increment,
+      // so stray or late resumes can never eat the budget
+      // a legitimate reconnect still needs.
+      final g =
+          ResumeGuard(fingerprint: 'AB12', expiresAtUnix: 1000, maxResumes: 2);
+      expect(g.accept('ZZ99', 10), isFalse);
+      expect(g.accept('AB12', 1001), isFalse);
+      expect(g.resumes, 0);
+      expect(g.accept('AB12', 10), isTrue);
+      expect(g.accept('AB12', 11), isTrue);
+      expect(g.accept('AB12', 12), isFalse);
+    });
+
+    test('the window boundary second still accepts', () {
+      // Rejection is nowUnix > expiresAtUnix, so the exact
+      // boundary second is the last one that counts.
+      final g = ResumeGuard(fingerprint: 'AB12', expiresAtUnix: 1000);
+      expect(g.accept('AB12', 1000), isTrue);
+      expect(g.accept('AB12', 1001), isFalse);
+    });
   });
 
   group('SensitiveApps', () {
