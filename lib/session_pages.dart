@@ -988,7 +988,11 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   /// Delete one history record, with undo (v0.6.5) — same pattern
   /// as recent-device single delete.
   Future<void> _removeHistoryRecord(SessionRecord r) async {
-    final before = List<SessionRecord>.of(_history);
+    // Fresh snapshot for the undo restore, like the JoinPage
+    // twin (v0.6.66): the in-memory _history happens to be
+    // current at any tappable moment (reload-on-pop), but
+    // the undo must not depend on that discipline.
+    final before = await SessionHistory.load();
     await SessionHistory.remove(r);
     final now = await SessionHistory.load();
     if (!mounted) return;
