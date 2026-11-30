@@ -3309,8 +3309,26 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
     if (!_disconnected) {
       _disconnected = true;
       _sendStats();
-      secure.sendJson(<String, dynamic>{'t': 'bye'});
-      secure.frames.destroy();
+      // The bye must actually leave before the channel is
+      // destroyed (v0.6.77): sendJson awaits the encryption
+      // while destroy() closes the frame channel
+      // synchronously up to its first await, so fired off
+      // back-to-back the destroy used to win the race and
+      // the bye was silently dropped — the host still ended
+      // the session via the socket close, but a beat later
+      // and with the wrong reason ('lost' instead of
+      // 'ended'). dispose cannot await; chain the destroy
+      // behind the bye instead. Both steps are local and
+      // always complete.
+      final ch = secure;
+      unawaited(() async {
+        try {
+          await ch.sendJson(<String, dynamic>{'t': 'bye'});
+        } catch (_) {
+          // best effort only, same as _disconnect
+        }
+        await ch.frames.destroy();
+      }());
     }
     // Leaving the page by any route records the session once
     // (v0.6.7); _disconnect already awaited it, the guard makes
