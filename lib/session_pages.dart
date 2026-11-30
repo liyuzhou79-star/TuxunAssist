@@ -2670,6 +2670,12 @@ class _HostSessionPageState extends State<HostSessionPage>
         return;
       }
       final size = await NativeBridge.screenSize();
+      // The session ended while this gesture was in flight
+      // (its handler started before _end cancelled the
+      // subscription, v0.6.76): never dispatch into a
+      // session the host has already stopped. A dispatch
+      // already inside the native call cannot be recalled.
+      if (_ended) return;
       final w = (size['width'] ?? 0).toDouble();
       final h = (size['height'] ?? 0).toDouble();
       if (w <= 0 || h <= 0) return;
@@ -2794,6 +2800,14 @@ class _HostSessionPageState extends State<HostSessionPage>
   Future<void> _end([String result = 'ended']) async {
     if (_ended) return;
     _ended = true;
+    // Close the remote-input entrance FIRST (v0.6.76): the
+    // subscription is where tap/swipe/key arrive, and it
+    // used to stay live until dispose — across every await
+    // below — so input starting in that window was still
+    // dispatched after the host had already decided to
+    // stop. dispose keeps its own cancel for the
+    // system-back path.
+    _sub?.cancel();
     await _recordHistory();
     _pump?.cancel();
     _heartbeat?.cancel();
