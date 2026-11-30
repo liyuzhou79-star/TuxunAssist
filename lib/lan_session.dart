@@ -294,6 +294,22 @@ String discoveryStatusText(String? state, Object? error, int foundCount) {
   return '正在搜索 · 已发现 $foundCount 台';
 }
 
+/// Whether the join page shows its 本机自检 card
+/// (v0.6.114): the card exists to report this device's
+/// own broadcast state while it is also acting as a
+/// host, so it stays up for every live host state —
+/// including the v0.6.29 terminal 'failedFinal', whose
+/// line inside the card ('广播：失败，已停止重试') was
+/// unreachable while this predicate still enumerated
+/// only the pre-v0.6.29 states. 'idle' (never hosted,
+/// or host stopped) and anything unknown keep the
+/// card hidden.
+bool nsdSelfHosting(Object? hostState) =>
+    hostState == 'registered' ||
+    hostState == 'registering' ||
+    hostState == 'failed' ||
+    hostState == 'failedFinal';
+
 /// Host-page broadcast status line (extracted as a pure
 /// function in v0.6.92, twin of [discoveryStatusText]):
 /// 'failed' still has retries coming, 'failedFinal' is

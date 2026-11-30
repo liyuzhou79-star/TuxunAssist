@@ -1905,10 +1905,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
       _nsd['discoveryError'],
       _devices.length);
 
-  bool get _selfHosting =>
-      _nsd['hostState'] == 'registered' ||
-      _nsd['hostState'] == 'registering' ||
-      _nsd['hostState'] == 'failed';
+  bool get _selfHosting => nsdSelfHosting(_nsd['hostState']);
 
   /// Whether [host] is the address currently filled by a list
   /// tap (v0.6.15). Manual address edits clear _pickedName,

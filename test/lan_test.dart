@@ -404,4 +404,22 @@ void main() {
     client.send(Uint8List.fromList(<int>[9]));
     await server.close();
   });
+
+  test('nsdSelfHosting covers every live host state incl. failedFinal', () {
+    // The self-check card stays up while this device is
+    // hosting in any form (v0.6.114) — crucially also in
+    // the v0.6.29 terminal state, whose line inside the
+    // card was unreachable before.
+    expect(nsdSelfHosting('registered'), isTrue);
+    expect(nsdSelfHosting('registering'), isTrue);
+    expect(nsdSelfHosting('failed'), isTrue);
+    expect(nsdSelfHosting('failedFinal'), isTrue);
+    // Never hosted / host stopped / unrelated values:
+    // no card.
+    expect(nsdSelfHosting('idle'), isFalse);
+    expect(nsdSelfHosting('searching'), isFalse);
+    expect(nsdSelfHosting(''), isFalse);
+    expect(nsdSelfHosting(null), isFalse);
+    expect(nsdSelfHosting(3), isFalse);
+  });
 }

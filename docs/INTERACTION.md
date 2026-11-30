@@ -4583,6 +4583,99 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
 
 ---
 
+## Dart↔Kotlin 桥面记账审计（v0.6.114，先审计后实现）
+
+- **审计范围**：Dart 与 Kotlin 之间唯一的
+  接缝——MethodChannel
+  `com.tuxunassist/bridge` 与
+  EventChannel `com.tuxunassist/nsd`。
+  此前每版审计都只站在一侧看（v0.6.112
+  读了 Dart 的事件分支、v0.6.92 读了
+  Kotlin 的重试机），本版把两侧当一套
+  账对：方法名、参数键、返回值键、状态
+  值域、事件形状逐项双向核对。
+- **结论一（方法名恰好 43 对 43）**：
+  native_bridge.dart 的 invokeMethod
+  名全枚举 43 个，MainActivity handler
+  的 when 分支恰好 43 个，一一对应、
+  无孤儿：没有 Dart 调了原生不认的名，
+  也没有原生留了没人调的分支。兜底方
+  向也核过：else 分支是 result.not-
+  Implemented()，Dart 侧每个包装都捕
+  获 MissingPluginException 并退到各
+  自记明的默认值（false / 'unavail-
+  able' / 'Android' / 空映射 / 0 尺
+  寸）——将来真有一侧改名漏了另一
+  侧，表现是功能安静退化，不会崩。
+- **结论二（事件通道只有一条，形状对
+  齐）**：两侧 EventChannel 各只有一
+  个（nsd）。原生只发两种事件：found
+  {type, name, host, port}、lost
+  {type, name}；Dart 唯一监听者的分
+  支恰好处理 found / lost。没有第二
+  条事件通道：采集停止靠 capture-
+  Status 轮询读，Shizuku binder 生死
+  是 Kotlin 内部状态、靠 shizuku-
+  Status 现读，都不走事件。
+- **结论三（参数键与值域逐项对）**：11
+  个带参调用键名逐字一致（dispatch-
+  Tap 的 x/y、dispatchSwipe 的
+  x1/y1/x2/y2/durationMs、dispatch-
+  Key 的 key、setStreamWidth 的
+  width、setKeepScreenOn 的 on、
+  rootGrantSpecial 的 which、
+  saveReceivedFile 的 name/data、
+  speakText / shareText 的 text、
+  shareFile 的 path、startNsdHost 的
+  name）。值域也对：dispatchKey 的
+  back/home/recents 在 Root / Shizuku
+  / 无障碍三档原生映射里都有、未知
+  值三档都返 false 顺位降级；root-
+  GrantSpecial 的 overlay/usage/
+  battery 与权限页三个调用点的字面量
+  恰好一致；setStreamWidth 原生默认
+  540 与 Dart 标准档一致。
+- **结论四（返回值键：一处只写不读，记
+  账保留）**：captureStatus{running,
+  frames, stopReason}、captureFrame
+  {jpeg, width, height, frames}、
+  screenSize{width, height} 的键 Dart
+  侧全有读点。nsdStatus 六键里
+  foundCount 没有 Dart 读点（发现状
+  态文案数的是页面自己的 _devices 长
+  度）——原生白发一个整数，无害，不
+  删：删它要动原生且零收益，记账备查。
+- **结论五（状态值域：一处实修）**：原生
+  hostState 值域 {idle, registering,
+  registered, failed, failedFinal}，
+  Dart 的 hostBroadcastText 全覆盖
+  （idle 落 default「广播未开启」）；
+  discoveryState 值域 {idle, search-
+  ing, failed, failedFinal}，discovery-
+  StatusText 的兜底读作「正在搜索」，
+  idle 在协助页不可见（进页同步
+  startDiscovery，v0.6.88）。唯一缺
+  口在协助页 _selfHosting 谓词：它枚
+  举 {registered, registering,
+  failed}，漏了 v0.6.29 才有的终态
+  failedFinal——而它门控的本机自检卡
+  里恰好有一行 failedFinal 文案
+  （「广播：失败，已停止重试」）永远
+  渲染不出来：广播重试一耗尽，整张
+  卡消失而不是显示已停止。本版实
+  修：谓词抽成纯函数 nsdSelfHosting
+  并补上 failedFinal，真值表上单测。
+- **结论六（FFI 不相撞）**：Rust FFI 符
+  号是 tux_ 前缀（tux_generate_code
+  等 6 个），43 个通道方法名无一与之
+  同名，两个命名空间不相干。
+- **UI 与动画**：无界面与动画变化；唯一
+  行为变化是本机自检卡在广播终态失败
+  时保持显示（卡本身无进出动画，跟随
+  页面既有构建）。
+
+---
+
 ## 落地对照（每版交付时更新）
 
 - v0.2.0：全局 Zoom 转场主题、紫色种子 + 大圆角主题、主页设计卡（图标标题行/双主卡/
@@ -4781,6 +4874,31 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
   留。文案与按钮同 build 同快照、首帧
   默认值低估方向安全，一并核对成立。
   79 单测全绿。
+
+- v0.6.114：Dart↔Kotlin 桥面记账审计落地
+  ——对照「Dart↔Kotlin 桥面记账审计」一
+  节：一处实修，其余审计成立。方法名 43
+  对 43 一一对应，else 的 notImple-
+  mented 兜底与 Dart 侧逐包装的
+  MissingPluginException 默认值对齐；
+  事件通道两侧各一条（nsd），原生
+  found / lost 两形状与 Dart 唯一监听
+  的分支对齐，无第二条事件通道（采集停
+  止靠 captureStatus 轮询、Shizuku 生
+  死靠现读）；11 个带参调用键名逐字一
+  致，dispatchKey 与 rootGrantSpecial
+  的值域在原生各档与 Dart 调用点两侧对
+  齐；返回值键除 nsdStatus 的 found-
+  Count 无 Dart 读点外全有消费（记账保
+  留、不删）；FFI 的 tux_ 符号与通道名
+  不相撞。实修：协助页 _selfHosting 谓
+  词漏了 v0.6.29 的终态 failedFinal，
+  它门控的本机自检卡里 failedFinal 文
+  案行永远渲染不出来（广播重试耗尽整
+  卡消失）——谓词抽成纯函数 nsdSelf-
+  Hosting 补上 failedFinal（+1 真值表
+  单测，80 单测全绿）。无界面与动画
+  变化。
 
 - v0.6.105：配对卡小二维码过期呈现记账审计落
   地——对照「配对卡小二维码过期呈现记账审
