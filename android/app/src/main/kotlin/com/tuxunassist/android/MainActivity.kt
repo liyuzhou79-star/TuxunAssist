@@ -59,6 +59,23 @@ class MainActivity : FlutterActivity() {
                         }
                         pendingSpeak?.let { doSpeak(it) }
                         pendingSpeak = null
+                    } else {
+                        // Init failed (v0.6.128): release the dead
+                        // engine instead of leaving it in the
+                        // field. A non-null tts with ttsReady
+                        // stuck false made every later request
+                        // just overwrite pendingSpeak and never
+                        // retry, so one transient failure muted
+                        // readout for the whole process. Clearing
+                        // the field lets the next request build a
+                        // fresh engine.
+                        try {
+                            tts?.shutdown()
+                        } catch (e: Exception) {
+                            // already gone
+                        }
+                        tts = null
+                        pendingSpeak = null
                     }
                 }
             } else if (!ttsReady) {
@@ -230,6 +247,48 @@ class MainActivity : FlutterActivity() {
         if (nsdDiscovering) startDiscovery()
     }
 
+    // Shizuku listeners (v0.6.128): named fields, not anonymous
+    // lambdas. Shizuku keeps its listeners in process-global
+    // static lists, so a listener registered without a kept
+    // reference can never be removed: every activity recreation
+    // stacked another permanent set capturing a dead activity,
+    // and on binder events all sets fired at once, each racing
+    // the live instance's binding work. onDestroy removes these
+    // exact instances (remove counterparts verified against the
+    // published 13.1.5 api artifact).
+    private val shizukuPermissionListener =
+        Shizuku.OnRequestPermissionResultListener { _, grantResult ->
+            if (grantResult ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                ensureShizukuInputBound()
+            }
+        }
+
+    private val shizukuBinderReceivedListener =
+        Shizuku.OnBinderReceivedListener {
+            // Official lifecycle pattern (v0.6.9): track the
+            // binder itself. The sticky registration fires at
+            // once if it is already here, and again if Shizuku
+            // starts after us.
+            try {
+                if (Shizuku.checkSelfPermission() ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    ensureShizukuInputBound()
+                }
+            } catch (e: Exception) {
+                // Binder raced us; the status call reports truth.
+            }
+        }
+
+    private val shizukuBinderDeadListener =
+        Shizuku.OnBinderDeadListener {
+            // On death, drop the input proxy instead of calling
+            // into a dead binder.
+            shizukuInput = null
+        }
+
     private fun registerNetworkCallback() {
         try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE)
@@ -257,31 +316,15 @@ class MainActivity : FlutterActivity() {
         registerNetworkCallback()
         requestNearbyPermissions()
         try {
-            Shizuku.addRequestPermissionResultListener { _, grantResult ->
-                if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                    ensureShizukuInputBound()
-                }
-            }
-            // Official lifecycle pattern (v0.6.9): track the binder
-            // itself. It reaches this process through the
-            // ShizukuProvider declared in the manifest; the sticky
-            // listener fires at once if it is already here, and again
-            // if Shizuku starts after us. On death, drop the input
-            // proxy instead of calling into a dead binder.
-            Shizuku.addBinderReceivedListenerSticky {
-                try {
-                    if (Shizuku.checkSelfPermission() ==
-                        android.content.pm.PackageManager.PERMISSION_GRANTED
-                    ) {
-                        ensureShizukuInputBound()
-                    }
-                } catch (e: Exception) {
-                    // Binder raced us; the status call reports truth.
-                }
-            }
-            Shizuku.addBinderDeadListener {
-                shizukuInput = null
-            }
+            // The binder reaches this process through the
+            // ShizukuProvider declared in the manifest.
+            Shizuku.addRequestPermissionResultListener(
+                shizukuPermissionListener
+            )
+            Shizuku.addBinderReceivedListenerSticky(
+                shizukuBinderReceivedListener
+            )
+            Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
         } catch (e: Exception) {
             // Shizuku absent: enhancement stays off, app works as before.
         }
@@ -1123,6 +1166,46 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         stopNsdHost()
         stopDiscovery()
+        // Registration teardown (v0.6.128): everything
+        // configureFlutterEngine registered process- or
+        // system-wide is removed here, so a recreated activity
+        // starts from an empty ledger instead of stacking a
+        // second set on top of this instance's registrations.
+        try {
+            netCallback?.let { cb ->
+                val cm = getSystemService(Context.CONNECTIVITY_SERVICE)
+                    as android.net.ConnectivityManager
+                cm.unregisterNetworkCallback(cb)
+            }
+        } catch (e: Exception) {
+            // not registered (best-effort registration failed)
+        }
+        netCallback = null
+        nsdHandler.removeCallbacks(netRestart)
+        try {
+            Shizuku.removeRequestPermissionResultListener(
+                shizukuPermissionListener
+            )
+        } catch (e: Exception) {
+            // Shizuku absent: nothing was registered either.
+        }
+        try {
+            Shizuku.removeBinderReceivedListener(
+                shizukuBinderReceivedListener
+            )
+        } catch (e: Exception) {
+            // Shizuku absent: nothing was registered either.
+        }
+        try {
+            Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
+        } catch (e: Exception) {
+            // Shizuku absent: nothing was registered either.
+        }
+        try {
+            rootExecutor.shutdown()
+        } catch (e: Exception) {
+            // already shut down
+        }
         try {
             tts?.shutdown()
         } catch (e: Exception) {

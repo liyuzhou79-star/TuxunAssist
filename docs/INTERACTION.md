@@ -6000,7 +6000,105 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
 
 ---
 
+## MainActivity 生命周期与回调注册面记账审计（v0.6.128，先审计后实现）
+
+采集簇收尾后转到另一个长命原生所有者：MainActivity。它此前只在
+别的接缝里被顺带核过（pendingResult 槽 v0.6.125、onDestroy 存在
+性 v0.5.6/v0.6.121），从未作为一整面记账。本节把它的每一处注册
+与长命字段列表核对：注册点在哪、注销点在哪、Activity 重建（不
+保留活动、配置重建）时进程级注册表会不会叠加。审计面如下，修不
+修以审计结论为准。
+
+- NSD 两个监听（注册/发现）：每次启动新建、停止函数注销、
+  onDestroy 双停——v0.6.88 已审，配对成立。
+- EventChannel sink（nsdSink）：onListen 置入、onCancel 清空，
+  引擎作用域，随引擎消亡——成立。
+- TTS 引擎：speakText 懒创建、onDestroy shutdown——配对成立。
+  但初始化回调只处理 SUCCESS：引擎初始化失败（状态非
+  SUCCESS）时 tts 字段保持非空、ttsReady 永远 false、
+  pendingSpeak 永不清——此后每次朗读请求只覆盖 pendingSpeak
+  再不重试建引擎，一次瞬时失败让朗读在本进程内永久失效。朗
+  读只是便利（配对码同时在屏幕上显示），但「失败不收容、永不
+  重试」与本项目的收容口径不一致，属可修的小缺口。
+- 网络回调（netCallback）：registerNetworkCallback 在
+  configureFlutterEngine 注册并存入字段——全文件无
+  unregisterNetworkCallback。onDestroy 停了 NSD、关了 TTS，
+  唯独漏了它。回调对象经 netRestart/nsdHandler 引用着
+  Activity 实例，ConnectivityManager 是系统侧注册表：每次
+  Activity 重建多注册一个、旧实例被系统持有到进程结束。触
+  发侧有守卫（旧实例的 netRestart 先看自己已清零的
+  nsdHosting/nsdDiscovering 标志、直接返回），所以危害是实
+  例滞留 + 每次 Wi-Fi 变化重复投递，不是错误重启——但这是
+  本类里唯一「只注册不注销」的系统级注册，与 onDestroy 其
+  余部分的收尾纪律明显不对齐。修法：onDestroy 里
+  unregisterNetworkCallback（字段取回调、try/catch 兜底、
+  字段置空），并 removeCallbacks(netRestart）收掉销毁前
+  1 秒内可能已投递的最后一次重启。
+- Shizuku 三个监听（权限结果 / binder 到达 sticky / binder
+  死亡）：configureFlutterEngine 里以匿名 lambda 注册——
+  Shizuku 的监听列表是进程级静态表，lambda 没有留引用、全
+  文件没有任何 remove 调用（已对 13.1.5 发布件核过：
+  removeBinderReceivedListener / removeBinderDead-
+  Listener / removeRequestPermissionResultListener 三个
+  注销口都存在）。Activity 每重建一次就多叠一整套永久监听，
+  旧套捕获着已销毁的实例：binder 事件到达时新旧套一起触发，
+  各自对自家实例调 ensureShizukuInputBound / 清
+  shizukuInput，与活实例的绑动作互相赛跑，旧实例同时被静
+  态表滞留。修法：三个监听改成具名字段（同一批 SAM
+  lambda、行为不变），注册时注册字段本身，onDestroy 里逐
+  个 remove（各自 try/catch 兜底，Shizuku 不在场时注销只
+  是本地列表操作、未注册返回 false，不抛）。
+- rootExecutor：实例级单线程执行器，从不 shutdown——其非
+  守护线程在任务跑完后永久停驻，每重建一次多一条。修法：
+  onDestroy 里 shutdown()（优雅关闭：已排队 su 任务跑完，
+  结果投给已分离引擎会被平台侧直接丢弃，与现状语义一
+  致），try/catch 兜底。
+- mainHandler / nsdHandler：主 Looper 的 Handler，没有自
+  己的线程、没有可注销的注册——成立，不动。
+- pendingResult 槽：v0.6.125 已审，不重开。
+
+修复面（以审计结论为准，预期四处、全在 MainActivity）：
+①Shizuku 三监听具名化 + onDestroy 注销；②网络回调
+onDestroy 注销 + 收尾 netRestart；③rootExecutor
+onDestroy shutdown；④TTS 初始化失败时释放坏引擎
+（shutdown + 字段置空 + 清 pendingSpeak），让下一次朗读
+请求能从头重试。全部只动注销/失败路径，注册侧行为、监听
+行为、朗读行为不变。无新纯函数（原生注册面，Dart 测不
+到），本地闸门 = analyze + 既有单测（版本一致性）全绿，
+Kotlin 编译由 CI 把关——Shizuku 注销口已按构建文件里的
+13.1.5 版本对发布件逐个核名，不凭记忆写。
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.128：MainActivity 生命周期与回调注册面记
+  账审计落地——对照「MainActivity 生命周期与回
+  调注册面记账审计」一节：四处实修，其余配对
+  成立（NSD 双监听、EventChannel sink、
+  pendingResult 槽均已审不重开；双 Handler
+  为主 Looper 无自有线程）。实修一：网络回调
+  此前只注册不注销（全文件无 unregister）——
+  onDestroy 现注销并置空字段、顺手收掉已投
+  递的 netRestart；触发侧原有标志守卫，危
+  害是实例被系统滞留 + 重建叠加，不是错误
+  重启。实修二：Shizuku 三监听此前是匿名
+  lambda 注册进进程级静态表、无引用无注销，
+  Activity 每重建叠一整套、新旧套在 binder
+  事件上一起触发互相赛跑——现改为具名字段
+  （同一批 SAM lambda、行为不变），
+  onDestroy 逐个 remove；注销口已对构建文
+  件里的 13.1.5 发布件用 javap 逐个核名，
+  不凭记忆。实修三：rootExecutor 的非守护
+  线程此前永不关闭、每重建多一条——
+  onDestroy 现 shutdown()；execute 的调用
+  点全在 MethodChannel 处理器内、与
+  onDestroy 同在主线程串行，关闭后不会再
+  有新调用到达本实例。实修四：TTS 初始化
+  失败此前留着坏引擎占字段——ttsReady 永
+  远 false、此后朗读只覆写 pendingSpeak
+  再不重试，一次瞬时失败全程静音；失败分
+  支现 shutdown 并置空字段与 pending-
+  Speak，下一次请求从头建引擎。无新纯函
+  数，86 单测全绿。无界面与动画变化。
 
 - v0.6.127：采集通知面与启动失败收容审计落地——对
   照「采集通知面与启动失败收容审计」一节：一处
