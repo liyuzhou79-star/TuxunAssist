@@ -480,6 +480,22 @@ String? shizukuRequestHint(String code) {
 bool shizukuShowOpenApp(String status) =>
     status == 'notRunning' || status == 'notInstalled';
 
+/// Chinese label for the capture service's last stop reason
+/// (v0.6.86, diagnostics): 'user' stops came from the
+/// notification / floating bar, 'revoked' from the system
+/// taking the projection back. Anything else — including a
+/// missing value before the first stop — reads as none.
+String captureStopReasonLabel(Object? code) {
+  switch (code) {
+    case 'user':
+      return '用户停止';
+    case 'revoked':
+      return '系统停止';
+    default:
+      return '无';
+  }
+}
+
 /// Short Chinese label for a Shizuku status code.
 String shizukuStatusLabel(String code) {
   switch (code) {

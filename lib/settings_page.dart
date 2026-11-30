@@ -101,6 +101,9 @@ class _SettingsPageState extends State<SettingsPage> {
     await ShizukuStatusService.instance.refresh();
     await RootStatusService.instance.refresh();
     final nsd = await NativeBridge.nsdStatus();
+    // The phone's own capture-service state (v0.6.86): same
+    // own-device class as the permission / NSD lines above.
+    final capture = await NativeBridge.captureStatus();
     // Record counts only (v0.6.10): how many sessions each way,
     // no peer names or times — still own-device state only.
     final history = await SessionHistory.load();
@@ -130,6 +133,9 @@ class _SettingsPageState extends State<SettingsPage> {
       '广播错误码：${nsd['hostError'] ?? '无'}',
       '发现状态：${nsd['discoveryState'] ?? '未知'}',
       '发现错误码：${nsd['discoveryError'] ?? '无'}',
+      '抓屏服务：${capture['running'] == true ? '运行中' : '未运行'}',
+      '抓屏帧数：${capture['frames'] ?? 0}',
+      '上次停止原因：${captureStopReasonLabel(capture['stopReason'])}',
       '画面清晰度：${AppSettings.streamQualityLabel(widthNow)}',
       '会话时保持屏幕常亮：${keepOnNow ? '已开启' : '未开启'}',
       '启动时提醒连接 Shizuku：${promptNow ? '已开启' : '未开启'}',
