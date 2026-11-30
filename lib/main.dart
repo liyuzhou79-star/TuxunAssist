@@ -15,7 +15,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.131';
+const String kAppVersion = '0.6.132';
 
 void main() {
   runApp(const TuxunAssistApp());

@@ -149,6 +149,46 @@ int frameDimOr(num? v, int prev) {
   return n > 0 ? n : prev;
 }
 
+/// Total string reader for a wire message field (v0.6.132):
+/// the value only when it really is a String, null for a
+/// missing key or a wrong-typed value. The wire producer is
+/// a FOREIGN build — a buggy or modified peer — so wrong
+/// types are genuinely reachable here, unlike the same-APK
+/// bridge maps and their bridgeMapString twin (v0.6.131);
+/// the pair is kept separate because the two trust domains
+/// may evolve apart (the tap/swipe coordinate reads, for
+/// one, deliberately stay cast-and-drop: a wrong-typed
+/// coordinate must never degrade to 0, which would inject
+/// a tap at the corner). Use this where a cast's throw
+/// would lose more than the bad field itself — a sibling
+/// field, a reply, or state already mutated. Truth table
+/// pinned by unit tests.
+String? msgString(Map<String, dynamic> msg, String key) {
+  final v = msg[key];
+  return v is String ? v : null;
+}
+
+/// Total numeric reader for a wire message field
+/// (v0.6.132), twin of [msgString]: any num passes, a
+/// missing key or a wrong-typed value reads as null, so
+/// the caller's own guard (frameDimOr, say) decides what
+/// an unbelievable value means.
+num? msgNum(Map<String, dynamic> msg, String key) {
+  final v = msg[key];
+  return v is num ? v : null;
+}
+
+/// Total int reader for a wire message field (v0.6.132),
+/// twin of [msgString]: any num converts, a missing key
+/// or a wrong-typed value reads as 0 — the fallback the
+/// file-offer size check already applies to a missing
+/// size, so a wrong-typed size takes the same immediate-
+/// refusal path instead of a silent drop.
+int msgInt(Map<String, dynamic> msg, String key) {
+  final v = msg[key];
+  return v is num ? v.toInt() : 0;
+}
+
 /// Whether the controller session page's liveness machinery
 /// stands down (v0.6.110): the user ended the session, the
 /// peer is gone (its bye, or the resume window ran out), or

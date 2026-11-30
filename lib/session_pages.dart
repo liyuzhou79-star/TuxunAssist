@@ -417,8 +417,8 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
   }
 
   Future<void> _onFileOffer(Map<String, dynamic> msg) async {
-    final name = sanitizeFileName((msg['name'] as String?) ?? 'file');
-    final size = (msg['size'] as num?)?.toInt() ?? 0;
+    final name = sanitizeFileName(msgString(msg, 'name') ?? 'file');
+    final size = msgInt(msg, 'size');
     if (size <= 0 || size > kMaxFileBytes || !mounted) {
       await _answerOffer(false);
       return;
@@ -561,8 +561,8 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
     _expectTimer = null;
     final expectedSize = _pendingFileSize;
     _pendingFileSize = 0;
-    final name = sanitizeFileName((msg['name'] as String?) ?? 'file');
-    final data = (msg['data'] as String?) ?? '';
+    final name = sanitizeFileName(msgString(msg, 'name') ?? 'file');
+    final data = msgString(msg, 'data') ?? '';
     String? path;
     try {
       path = await NativeBridge.saveReceivedFile(name, data);
@@ -934,6 +934,14 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           greetTimer.cancel();
         }
         if (msg['t'] == 'resume') {
+          // The peer name is decoded first, totally
+          // (v0.6.132): it used to be read with a cast
+          // AFTER the session slot was claimed and the
+          // accept sent, so a wrong-typed name threw into
+          // the outer catch — which rolls nothing back —
+          // and stranded the claim with no session behind
+          // it, wedging this host busy for the page's life.
+          final peerName = msgString(msg, 'name') ?? '对方';
           // One session at a time, resumes included
           // (v0.6.72): the hello branch got its busy gate
           // in v0.6.40, but the previous leg's ResumeGuard
@@ -963,7 +971,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           final nowR = DateTime.now().millisecondsSinceEpoch ~/ 1000;
           if (guard == null ||
               resumeCrypto == null ||
-              !guard.accept((msg['fp'] as String?) ?? '', nowR)) {
+              !guard.accept(msgString(msg, 'fp') ?? '', nowR)) {
             channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'code'});
             await channel.destroy();
             return;
@@ -1009,7 +1017,6 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
             await channel.destroy();
             return;
           }
-          final peerName = (msg['name'] as String?) ?? '对方';
           final resumeResult = await Navigator.of(context).push<String>(
             MaterialPageRoute<String>(
               builder: (_) => HostSessionPage(
@@ -1058,7 +1065,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
         }
         final crypto = await cryptoFuture;
         final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-        final result = hp.verify((msg['code'] as String? ?? ''), now);
+        final result = hp.verify(msgString(msg, 'code') ?? '', now);
         if (result != 'ok') {
           channel.sendJson(<String, dynamic>{
             't': 'reject',
@@ -1097,7 +1104,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           return;
         }
         final request = JoinRequest(
-          deviceName: (msg['name'] as String?) ?? '未知设备',
+          deviceName: msgString(msg, 'name') ?? '未知设备',
           peerPublic: peerPublic,
           channel: channel,
           crypto: crypto,
@@ -2157,7 +2164,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
         return;
       }
       if (msg['t'] == 'reject') {
-        final why = (msg['why'] as String?) ?? '';
+        final why = msgString(msg, 'why') ?? '';
         setState(() {
           _connecting = false;
           _message = _rejectText(why);
@@ -2183,7 +2190,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
       // The display name prefers the name the host reported in
       // its accept (v0.6.51) over the picked list name.
       final displayName =
-          controllerDisplayName(msg['name'] as String?, _pickedName);
+          controllerDisplayName(msgString(msg, 'name'), _pickedName);
       // The name a reconnect may re-resolve by (v0.6.61):
       // captured here, next to the display name, from the
       // same picked name. Discovery keeps running under the
@@ -2961,7 +2968,7 @@ class _HostSessionPageState extends State<HostSessionPage>
             return;
           }
           final ok =
-              await NativeBridge.dispatchKey((msg['key'] as String?) ?? '');
+              await NativeBridge.dispatchKey(msgString(msg, 'key') ?? '');
           await widget.secure
               .sendJson(<String, dynamic>{'t': 'keyResult', 'ok': ok});
           return;
@@ -3570,8 +3577,8 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                 // (v0.6.107): a literal 0 from a buggy or
                 // foreign host must not poison the badge or
                 // the letterbox gesture mapping.
-                _frameW = frameDimOr(msg['w'] as num?, _frameW);
-                _frameH = frameDimOr(msg['h'] as num?, _frameH);
+                _frameW = frameDimOr(msgNum(msg, 'w'), _frameW);
+                _frameH = frameDimOr(msgNum(msg, 'h'), _frameH);
                 _lastFrameAt = DateTime.now();
                 _frameTimes.add(DateTime.now());
                 _totalFrames += 1;
