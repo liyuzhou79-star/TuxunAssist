@@ -4765,6 +4765,137 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
   抛给连接失败分类（v0.6.78），不悬挂。
 - **UI 与动画**：无界面、文案与动画变化。
 
+## 持久化键面记账审计（v0.6.116，先审计后实现）
+
+- **审计范围**：本机持久化存储的全部键成套
+  对账——SharedPreferences 的 6 个键逐
+  个核对「谁写、谁读、写读类型、默认值在
+  几处出现、JSON 字段集与旧版回退」，
+  外加两条「故意不落盘」的复核。是最后
+  一处没成套审过的接缝：v0.6.98 审过
+  设置写入侧、v0.6.94 审过诊断快照读
+  取侧，键本身从未一起对过账。本版为
+  审计版，唯一改动是给四个设置默认值
+  补单测钉死，无行为变化。
+- **结论一（所有者独占成立）**：全 lib/ 检
+  索 SharedPreferences 只出现在两个
+  文件——app_settings.dart 的
+  AppSettings（4 个键，私有常量）与
+  history.dart 的 RecentDevices /
+  SessionHistory（各 1 个键）。一切
+  消费方（main / settings_page /
+  session_pages 等）都只走这两个类的
+  公开方法，没有第三本账。原生
+  Kotlin 侧完全不用 SharedPrefer-
+  ences / DataStore，没有第二套原生
+  账本；应用专属目录的 received/ 只
+  存用户接收的文件内容，不是设置账。
+- **结论二（写读类型逐键一致，类型损坏的
+  暴露如实记账）**：device_name
+  String、stream_width int、
+  keep_screen_on bool、shizuku_
+  prompt_on_launch bool、
+  recent_devices 与 session_history
+  均为 String（JSON 文本，清除时
+  remove）。六个键自引入起从未改过
+  类型（device_name v0.2.0、
+  stream_width / keep_screen_on
+  v0.2.1、两个记录键 v0.4.1、
+  shizuku_prompt_on_launch
+  v0.6.3）。如实记账的暴露：类型化
+  getter 读到类型不符的存量值会抛
+  错，而 AppSettings 各读口与
+  history 的 load() 都没把 get 调用
+  包进 try/catch（parse 本身全兜
+  底，但 getString 在它之外）。经
+  App 自身不可达——存储是应用私有
+  的，只有上面两个类写、且永远按同
+  类型写；触发只剩未来迁移改错类型
+  或设备层面篡改。不修的理由：把损
+  坏静默吞成默认值会掩盖真损坏，且
+  当前无可达路径。由此立一条硬规矩
+  记入本卡：**今后任何键改类型必须
+  同版带迁移，老版本存量会让每个
+  读口都抛错。**
+- **结论三（默认值每键只活在一处，全消费
+  方同源）**：所有消费方都经
+  AppSettings 的 getter 读，每个键
+  的兜底值在全应用只有一份：
+  device_name ''、stream_width
+  540（与原生 CaptureService 默认
+  540、桥 setStreamWidth 参数兜底
+  540、设置页「标准」档四处同值，
+  v0.6.114 桥面审计已对过）、
+  keep_screen_on false、shizuku_
+  prompt_on_launch true（v0.6.3
+  设计默认开，启动检查与设置页都现
+  读同一 getter，v0.6.106 在案）。
+  device_name 的生效名规则也只有一
+  个实现：面向对方的消费点全走
+  effectiveDeviceName（同意消息、
+  诊断快照与会话页取舍）；两处读原
+  始值的都属构造上正确——设置页编
+  辑框的初值就是自定义值本身（填生
+  效名会在保存时把系统名写成自定义
+  名）、请求协助页把「为空 ? null :
+  自定义名」传给 startNsdHost，
+  null 即让原生侧按系统名注册，与
+  生效名规则在桥缝上等价。
+- **结论四（JSON 字段集写读对齐，旧版回
+  退成套钉死）**：RecentDevice 写
+  {name, host, at, alias（空时省
+  略）}，读 name ?? '对方设备'、
+  host 必填（非空字符串，缺了整条
+  丢弃——没有地址的最近设备是死
+  行）、at（num 转 int ?? 0）、
+  alias ?? ''；SessionRecord 写
+  {peer, at, dur, fps（空时省略）,
+  role（恒写）}，读 peer ?? '对
+  方'、at / dur ?? 0、fps（num 转
+  double，缺失为 null）、role（只
+  有 'guest' 认 guest，缺失与未知
+  值一律 host）。坏数据：两个
+  parse 都是全兜底回空列表、非
+  List 回空、非 Map 条目丢弃。一
+  处不对称如实记账：RecentDevice.
+  fromJson 对 Map 也可能返回 null
+  （host 门），SessionRecord.
+  fromJson 对 Map 永不返回 null
+  ——刻意如此，会话记录缺名字仍有
+  时间与时长可看，最近设备缺地址则
+  毫无用处。回退全套已有单测钉死：
+  往返、fps 缺失为 null、role 缺
+  失/未知回 host、alias 往返与
+  displayName、两个 store 的垃圾
+  输入回空不抛。
+- **结论五（两条「故意不落盘」复核成立，
+  不改）**：防诈骗确认 AppState.
+  warningAcknowledged 是 main.
+  dart 里的进程内静态布尔、只有一
+  个写点（v0.6.102），**刻意不进持
+  久化**：对照防滥用清单「连接前防
+  诈骗提醒不可跳过」，每进程冷启动
+  第一次进请求协助必过一遍，口径成
+  立且比「落盘只问一次」更严——落
+  盘反而会削弱它。配对码同理只活在
+  页面状态与 AppState 里，两个
+  JSON 的字段集里没有任何码字段
+  （history.dart 文件头注「never
+  pairing codes」逐字核实）；码的
+  5 分钟过期与单次使用靠生成时的
+  时间戳在内存里判，落盘会让码活
+  过它的规则。
+- **加固（本版唯一改动）**：六个键的账面
+  事实里，只有四个 AppSettings 默
+  认值此前没有任何单测钉——补两条
+  行为单测（空存储读出四个默认值 +
+  生效名回退系统名；四个 setter 经
+  各自 getter 往返、含名称去首尾空
+  格），把结论三从「读代码成立」升
+  为「测试钉死」。其余结论的钉死件
+  在结论四所列既有单测里。
+- **UI 与动画**：无界面、文案与动画变化。
+
 ---
 
 ## 落地对照（每版交付时更新）
@@ -4990,6 +5121,28 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
   Hosting 补上 failedFinal（+1 真值表
   单测，80 单测全绿）。无界面与动画
   变化。
+
+- v0.6.116：持久化键面记账审计落地——对照
+  「持久化键面记账审计」一节：审计版，唯
+  一改动是给四个设置默认值补行为单测钉
+  死（+2，82 单测全绿），无行为变化。六
+  个键成套对账成立：所有者独占
+  （SharedPreferences 只出现在
+  AppSettings 与 history.dart 两个文
+  件，原生侧零持久化）、写读类型逐键一
+  致（六键自引入从未改类型）、默认值每
+  键只活在 getter 一处（stream_width
+  540 与原生两处兜底同值；device_
+  name 两处读原始值构造上正确——设置
+  页编辑框初值与 startNsdHost 的
+  null 桥缝）、JSON 字段集写读对齐与
+  旧版回退（role / fps / alias）既有
+  单测全套钉死。类型损坏的暴露如实记账
+  不修（App 自身不可达；立规矩：键改
+  类型必须同版带迁移）。两条故意不落盘
+  复核成立：防诈骗确认只存进程内存（每
+  冷启动必再问，比落盘更严）、配对码
+  从不进存储。
 
 - v0.6.115：会话线协议消息面记账审计落地
   ——对照「会话线协议消息面记账审计」
