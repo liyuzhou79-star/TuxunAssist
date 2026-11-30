@@ -1550,12 +1550,26 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                   const Divider(height: 24),
                   Center(
                     child: InkWell(
-                      onTap: () => _showBigQr(),
+                      // Same disable rule as the button row above
+                      // (v0.6.105): an expired code's QR is not
+                      // tappable, matching 复制/分享/大字/朗读.
+                      onTap: expired || _pairing == null
+                          ? null
+                          : () => _showBigQr(),
                       borderRadius: BorderRadius.circular(12),
-                      child: QrImageView(
-                        data: qrData,
-                        version: QrVersions.auto,
-                        size: 180,
+                      // Expired face, same spec as the two big
+                      // dialogs (v0.6.99/v0.6.104): the QR dims to
+                      // 0.38 over 200 ms instead of presenting a
+                      // dead code at full strength under the
+                      // card's own 已过期 line.
+                      child: AnimatedOpacity(
+                        opacity: expired ? 0.38 : 1.0,
+                        duration: motionDuration(context, 200),
+                        child: QrImageView(
+                          data: qrData,
+                          version: QrVersions.auto,
+                          size: 180,
+                        ),
                       ),
                     ),
                   ),
