@@ -698,6 +698,13 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     _shizukuStatus = await NativeBridge.shizukuStatus();
     final customName = await AppSettings.deviceName();
     _customName = customName;
+    // Left mid-setup (v0.6.88): start nothing — dispose
+    // already ran and found nothing to stop or close. The
+    // check sits immediately before the call with no await
+    // in between, so when the page IS alive at issuance, a
+    // later dispose's stop lands after this start on the
+    // platform channel and still wins.
+    if (!mounted) return;
     await NativeBridge.startNsdHost(customName.isEmpty ? null : customName);
     final listening = await _startServer();
     _regenerate();
@@ -720,11 +727,22 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   /// listener's connections are still draining.
   Future<bool> _startServer() async {
     try {
-      _server = await ServerSocket.bind(
+      final server = await ServerSocket.bind(
         InternetAddress.anyIPv4,
         sessionPort,
         shared: true,
       );
+      if (!mounted) {
+        // The page left while the bind was in flight
+        // (v0.6.88): dispose already ran and found no
+        // server to close, so close this one here instead
+        // of leaving a listener nobody owns — with the
+        // shared binding, a later page's peers could be
+        // routed to it and hang on a dead state.
+        await server.close();
+        return false;
+      }
+      _server = server;
       _server!.listen(_onSocket);
       return true;
     } catch (_) {
@@ -1824,7 +1842,10 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
   /// state the self-check card reads.
   Future<void> _restartDiscovery() async {
     await NativeBridge.stopDiscovery();
-    if (mounted) setState(() => _devices.clear());
+    // Left mid-restart (v0.6.88): do not re-issue the start
+    // after dispose already stopped discovery for good.
+    if (!mounted) return;
+    setState(() => _devices.clear());
     await NativeBridge.startDiscovery();
     if (mounted) {
       setState(() => _nsd = <String, dynamic>{
