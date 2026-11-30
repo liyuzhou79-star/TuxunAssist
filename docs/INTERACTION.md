@@ -6209,8 +6209,95 @@ ip/code 取值改类型判断；单测补齐——异型字段（数字/null）
 生产方原样载荷往返解析一致。无 UI、无交互、无动画变
 化。本地闸门 = analyze + 单测全绿。
 
+## Kotlin→Dart 结果/事件映射记账审计（v0.6.131，先审计后实现）
+
+v0.6.114 记过桥的正方向（Dart 调用的方法名与参数）；本节记
+反方向：Kotlin 侧生产的结果映射与事件映射，逐份对每个 Dart
+读取方核对键集合、值类型、缺键行为，以及跨桥的纯字符串词
+表。生产与读取同在一个安装包内、版本锁死，所以异型值今天
+不可达；要防的是将来单边改名/改型时读取方静默走错分支或
+直接抛错——账先钉住，强转形读取按 v0.6.130 的同类标准收口。
+
+- captureStatus（成立）：生产 {running: bool, frames: int,
+  stopReason: String?（'user'/'revoked'/null）}。读取方四处：
+  主机帧泵（running 相等判断、stopReason 只比 'revoked'）、
+  权限页两处轮询（running 相等判断）、设置诊断（running 相
+  等判断 + stopReason 过 captureStopReasonLabel 的 Object?
+  入口）。三键全有读取方；桥的失败回落映射缺 stopReason，
+  读取方得 null——标签读「无」、泵不走撤销分支，是安全缺省。
+- captureFrame（成立）：生产 {jpeg: String?, width: int,
+  height: int, frames: int}，唯一读取方是主机帧泵，四键全
+  读。width/height 原样进线帧消息，对端由 frameDimOr 把关
+  （v0.6.107）；桥文档注释与生产逐键一致。
+- nsdStatus（键集合一处死键）：生产 {hostState, hostName,
+  hostError, discoveryState, discoveryError, foundCount}。
+  五键有读取方（两页轮询 + 自检卡 + 诊断，均相等判断或
+  Object? 入口）。foundCount 生产了从没人读：协助页「已发
+  现 N 台」数的是自己设备列表的行数（用户实际看到的
+  行），不是原生解析表的大小——两者可瞬时不一致（原生在
+  解析成功时先记名、事件随后才到 Dart）。记账保留：删键
+  是生产方改动、无用户收益；防的是将来有人误把 foundCount
+  当界面数字的来源。
+- NSD 事件（键集合一处死键）：生产 found{name, host, port}
+  / lost{name}。type/name/host 全有读取方（协助页监听、设
+  备行、resolveDiscoveredAddress）。port 从没人读：连接恒
+  拨两端共享常量 sessionPort——与 v0.6.130 二维码 port 同
+  一前向兼容姿态，记账保留。
+- 字符串词表（成立，无漂移）：shizukuStatus 原生四值
+  （notInstalled/notRunning/notAuthorized/authorized）在
+  Dart 侧全有显式分支；'unavailable' 是 Dart 侧独有（通道
+  失败回落 + 初始值），落默认分支读「不可用」、不触发启动
+  弹窗、不显示打开按钮——安全方向。requestShizukuPermission
+  原生七值全有着落：granted/requested 按设计无提示（对话
+  框已弹/已授权），其余五值各有一句提示，两处调用点都只
+  消费提示函数。rootStatus 原生三值（authorized/notRooted/
+  notAuthorized）全有标签分支，'unavailable' 同为 Dart 独
+  有、落默认后注入档位回落无障碍——安全方向。stopReason
+  词表（user/revoked/null）两处读取方全覆盖。
+- 标量结果（不在本账范围）：bool/String/int 类返回值由平
+  台编解码在两边做类型转换，Dart 侧一律带 ?? 回落，无映射
+  形读取。
+- 强转形读取（缺口，本节要收口的一类）：桥映射的读取散落
+  着 `as String?`/`as num?` 强转——_nsd 的 hostState/
+  discoveryState 三处（其中两处在 build 用的 getter 里）、
+  NSD 事件 name/host 在监听与设备行/地址解析共八处、帧泵
+  的 frames/jpeg 两处、权限页轮询与 screenSize 的 frames/
+  宽高四处。值由本包 Kotlin 生产、今天类型恒对，但强转
+  的失败形态是抛 TypeError（build 中抛错即红屏、监听中抛
+  错即未捕获异步错误），与 v0.6.130 修掉的二维码强转同
+  类。另有一处同族：nsdEvents 的流变换 `e as Map`——非
+  Map 事件会把异常送进流，而唯一监听方没有 onError，成
+  未捕获异步错误。修法：native_bridge.dart 新增两个纯解
+  码函数 bridgeMapString / bridgeMapInt（类型对才取值，
+  缺键/异型回 null/0，与本文件既有纯函数同风格、单测钉
+  住真值表），上述强转点全量替换；流变换改全函数式（非
+  Map 事件变空映射，监听方按 type 不匹配自然忽略，流永
+  不报错）。
+
+修复面（以审计结论为准）：纯解码函数两个 + 桥映射强转读
+取全量替换 + NSD 事件流变换收口；单测新增解码真值表。无
+UI、无交互、无动画变化。本地闸门 = analyze + 单测全绿。
+
 ## 落地对照（每版交付时更新）
 
+- v0.6.131：Kotlin→Dart 结果/事件映射记账审计落地——
+  对照「Kotlin→Dart 结果/事件映射记账审计」一节：四份
+  映射（captureStatus/captureFrame/nsdStatus/NSD 事
+  件）逐键对每个 Dart 读取方核对键集合、类型与缺键行
+  为；字符串词表四条（Shizuku 状态、Shizuku 请求结果、
+  Root 状态、采集停止原因）全覆盖、无漂移，Dart 侧独
+  有的 'unavailable' 一律落安全默认。记账保留两处生产
+  了没人读的键：nsdStatus 的 foundCount（界面「已发现
+  N 台」数的是自己设备列表的行数，不是原生解析表的
+  大小）、NSD 事件的 port（连接恒拨两端共享常量，与
+  v0.6.130 二维码 port 同一前向兼容姿态）。实修一
+  类：桥映射读取的强转全量收口——新增纯解码函数
+  bridgeMapString/bridgeMapInt（单测钉住真值表），十
+  七处 `as String?`/`as num?` 强转替换为类型判断（两
+  页的 NSD 状态、发现事件、设备行、帧泵、权限页轮
+  询、screenSize）；nsdEvents 流变换改全函数式，非
+  Map 事件变空映射被监听方自然忽略，不再把异常送进
+  没有 onError 的监听。无界面与文案变化。
 - v0.6.130：配对二维码载荷格式记账审计落地——对照「配
   对二维码载荷格式记账审计」一节：生产方单一 getter、
   消费方单一调用点、code 六位数字校验与手填路径等价、

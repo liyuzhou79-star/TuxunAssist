@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'native_bridge.dart';
 import 'security_core.dart';
 
 /// LAN session protocol for TuxunAssist.
@@ -251,8 +252,8 @@ String discoveryDisplayName(String serviceName) {
 String? resolveDiscoveredAddress(
     Iterable<Map<String, dynamic>> devices, String pickedName) {
   for (final d in devices) {
-    if (discoveryDisplayName((d['name'] as String?) ?? '') == pickedName) {
-      final host = d['host'] as String?;
+    if (discoveryDisplayName(bridgeMapString(d, 'name') ?? '') == pickedName) {
+      final host = bridgeMapString(d, 'host');
       if (host != null && host.isNotEmpty) return host;
     }
   }

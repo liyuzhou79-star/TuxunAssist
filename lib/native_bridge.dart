@@ -376,8 +376,8 @@ class NativeBridge {
     try {
       final res = await _channel.invokeMapMethod<String, dynamic>('screenSize');
       return <String, int>{
-        'width': (res?['width'] as num?)?.toInt() ?? 0,
-        'height': (res?['height'] as num?)?.toInt() ?? 0,
+        'width': bridgeMapInt(res ?? <String, dynamic>{}, 'width'),
+        'height': bridgeMapInt(res ?? <String, dynamic>{}, 'height'),
       };
     } on PlatformException {
       return <String, int>{'width': 0, 'height': 0};
@@ -445,11 +445,42 @@ class NativeBridge {
 
   /// Discovery events from the Kotlin NSD bridge:
   /// {type: found, name, host, port} / {type: lost, name}.
+  /// The transform is total (v0.6.131): a non-map event
+  /// becomes an empty map, which the listener ignores (its
+  /// type matches nothing) — the old `as Map` cast would
+  /// have pushed a TypeError into the stream, and the sole
+  /// listener registers no onError, so it surfaced as an
+  /// unhandled async error.
   static Stream<Map<String, dynamic>> get nsdEvents {
-    return _nsdChannel
-        .receiveBroadcastStream()
-        .map((e) => Map<String, dynamic>.from(e as Map));
+    return _nsdChannel.receiveBroadcastStream().map((e) =>
+        e is Map ? Map<String, dynamic>.from(e) : <String, dynamic>{});
   }
+}
+
+/// Total string reader for a Kotlin-produced bridge map
+/// (v0.6.131): the value only when it really is a String,
+/// null for a missing key or a wrong-typed value. Replaces
+/// the `as String?` casts that used to read bridge maps —
+/// same failure class as the v0.6.130 QR fix: a cast throws
+/// TypeError (red screen inside a build getter, unhandled
+/// async error inside a stream listener), a type check
+/// degrades to the reader's existing null handling. The
+/// producer is this app's own Kotlin in the same APK, so a
+/// wrong type is unreachable today; this pins the readers
+/// against a future one-sided rename/retype on either side
+/// of the bridge. Truth table pinned by unit tests.
+String? bridgeMapString(Map<String, dynamic> map, String key) {
+  final v = map[key];
+  return v is String ? v : null;
+}
+
+/// Total int reader for a Kotlin-produced bridge map
+/// (v0.6.131), twin of [bridgeMapString]: any num converts,
+/// a missing key or a wrong-typed value reads as 0 — the
+/// fallback every former `as num?` site already used.
+int bridgeMapInt(Map<String, dynamic> map, String key) {
+  final v = map[key];
+  return v is num ? v.toInt() : 0;
 }
 
 /// One-line user hint for a Shizuku permission-request result

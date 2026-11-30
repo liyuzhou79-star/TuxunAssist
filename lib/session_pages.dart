@@ -811,7 +811,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   // Pure copy table lives in lan_session.dart (v0.6.92),
   // next to its joiner-side twin discoveryStatusText.
   String get _broadcastText => hostBroadcastText(
-      _nsd['hostState'] as String?, _nsd['hostError'], _ip);
+      bridgeMapString(_nsd, 'hostState'), _nsd['hostError'], _ip);
 
   Future<void> _setup() async {
     _ip = await NativeBridge.localIp();
@@ -1901,7 +1901,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
   }
 
   String get _discoveryText => discoveryStatusText(
-      _nsd['discoveryState'] as String?,
+      bridgeMapString(_nsd, 'discoveryState'),
       _nsd['discoveryError'],
       _devices.length);
 
@@ -1971,8 +1971,8 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
           final follow = pickedAddressFollow(
             connecting: _connecting,
             pickedName: _pickedName,
-            eventName: (event['name'] as String?) ?? '',
-            eventHost: event['host'] as String?,
+            eventName: bridgeMapString(event, 'name') ?? '',
+            eventHost: bridgeMapString(event, 'host'),
             fieldText: _ipInput.text,
           );
           if (follow != null) {
@@ -2304,17 +2304,18 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                         const SizedBox(width: 10),
                         Expanded(
                             child: Text(discoveryEmptyText(
-                                _nsd['discoveryState'] as String?))),
+                                bridgeMapString(_nsd, 'discoveryState')))),
                       ],
                     )
                   else
                     for (final d in _devices.values)
                       ListTile(
                         leading: const Icon(Icons.phone_android),
-                        title: Text((d['name'] as String?) ?? 'TuxunAssist'),
+                        title:
+                            Text(bridgeMapString(d, 'name') ?? 'TuxunAssist'),
                         subtitle: Text('${d['host']}'),
                         trailing: _pickedTrailing(
-                            d['host'] as String?, 'dev-${d['host']}'),
+                            bridgeMapString(d, 'host'), 'dev-${d['host']}'),
                         // Null while connecting (v0.6.55): a
                         // mid-wait pick would rewrite the
                         // address, the waiting message and —
@@ -2326,9 +2327,9 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                             : () {
                                 setState(() {
                                   _ipInput.text =
-                                      (d['host'] as String?) ?? '';
+                                      bridgeMapString(d, 'host') ?? '';
                                   _pickedName = discoveryDisplayName(
-                                      (d['name'] as String?) ?? '对方设备');
+                                      bridgeMapString(d, 'name') ?? '对方设备');
                                   _message = '已选设备，输入配对码即可。';
                                 });
                                 if (_codeInput.text.isEmpty) {
@@ -3111,8 +3112,8 @@ class _HostSessionPageState extends State<HostSessionPage>
       if (_sensitivePaused) return;
       final frame = await NativeBridge.captureFrame();
       if (_ended) return;
-      final count = (frame['frames'] as num?)?.toInt() ?? 0;
-      final jpg = frame['jpeg'] as String?;
+      final count = bridgeMapInt(frame, 'frames');
+      final jpg = bridgeMapString(frame, 'jpeg');
       if (jpg == null || count == _lastFrameCount) return;
       // Backpressure: socket still flushing -> skip this frame instead
       // of queueing stale frames behind it.

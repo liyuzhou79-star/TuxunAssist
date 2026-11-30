@@ -15,7 +15,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.130';
+const String kAppVersion = '0.6.131';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -886,7 +886,7 @@ class _PermissionsPageState extends State<PermissionsPage>
     final status = await NativeBridge.captureStatus();
     if (!mounted) return;
     final running = status['running'] == true;
-    final frames = (status['frames'] as num?)?.toInt() ?? 0;
+    final frames = bridgeMapInt(status, 'frames');
     if (running == _captureRunning && frames == _frames) return;
     setState(() {
       _captureRunning = running;
@@ -991,7 +991,7 @@ class _PermissionsPageState extends State<PermissionsPage>
     if (!mounted) return;
     setState(() {
       _captureRunning = status['running'] == true;
-      _frames = (status['frames'] as num?)?.toInt() ?? 0;
+      _frames = bridgeMapInt(status, 'frames');
       _a11yEnabled = a11y;
       _overlay = overlay;
       _battery = battery;
