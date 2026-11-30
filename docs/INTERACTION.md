@@ -5908,7 +5908,126 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
 
 ---
 
+## 采集通知面与启动失败收容审计（v0.6.127，先审计后实现）
+
+- **审计范围**：采集服务的通知面与启动
+  失败面——buildNotification ×
+  onStartCommand 的 startForeground
+  顺序 × 停止动作 PendingIntent ×
+  releaseCapturePipeline 之后到
+  running = true 之间的管线搭建段。
+- **结论一（通知账本成立）**：渠道
+  「capture」/屏幕共享/IMPORTANCE_LOW
+  在每次 buildNotification 时重
+  建——平台语义下同 id 重建是
+  no-op（首次创建后渠道归系统与
+  用户，应用改不动），重复建无害；
+  startForeground id 1、Q+ 带
+  mediaProjection 类型、setOngoing
+  (true)；停止动作 PendingIntent
+  .getService(requestCode 2,
+  ACTION_STOP, UPDATE_CURRENT |
+  IMMUTABLE)，与悬浮条点击走同一
+  个 ACTION_STOP 服务意图（v0.6.123
+  已核同一路径、同一「user」停止原
+  因），通知侧没有第二套停止语义。
+  替换启动以同 id 再 startForeground
+  一次：平台按 id 原地替换，不叠第
+  二条（与悬浮条 v0.6.123 修的叠加
+  形成对照——通知天然幂等）；停止侧
+  不显式 stopForeground，stopSelf
+  → onDestroy 后通知随服务销毁撤下。
+- **结论二（先上前台再校验是平台强制
+  顺序，无效分支的闪现不可达/自愈）**：
+  服务由 startForegroundService
+  拉起（MainActivity，O+），平台要
+  求被拉起者约 5 秒内必须调用
+  startForeground，Android 12+ 违
+  反直接崩进程（ForegroundService-
+  DidNotStartInTimeException）——先
+  校验、失败直接 stopSelf 而从未上
+  前台，会把干净失败变成崩溃。现行
+  「先上前台 → 校验 → 失败 stopSelf」
+  是唯一安全顺序。无效授权分支应用
+  内不可达（v0.6.124/v0.6.125 已核：
+  onActivityResult 只在 RESULT_OK
+  + data 非空 + 有等待者时启动服
+  务）；剩余可达路径只有系统按
+  START_STICKY 在进程死后重投递
+  （intent 为 null → 校验不过 →
+  通知一闪即被 stopSelf 撤下），自
+  愈且在强制顺序下无可避免，记账不修。
+- **结论三（无 contentIntent 裁定为可
+  接受，非缺口）**：点通知正文无反应。
+  防滥用要求（常驻可见 + 立刻可断）
+  由 ongoing 通知本体 + 「停止共享」
+  动作 + 悬浮停止条 + 页内横幅共同
+  承担，正文文案指向的正是那个动作；
+  给正文加跳转是新增 UI 行为，不借
+  审计版落地（与 v0.6.123 悬浮条内边
+  距裁定同理）。
+- **实修（搭建段异常收容）**：搭建段
+  ——getMediaProjection / register-
+  Callback / ImageReader.newInstance
+  / createVirtualDisplay——此前无
+  任何 try/catch：令牌失效或已被消
+  费抛 SecurityException、投影已停
+  抛 IllegalStateException，都在主
+  线程的服务回调里未捕获 → 进程崩
+  溃，会话 socket 与整个应用陪葬，
+  而本质只是一次启动失败。修法：搭
+  建段包 try/catch (Exception)，异
+  常时 releaseCapturePipeline()
+  释放半成品（漏斗幂等、未赋值字段
+  为 null 即 no-op）+ stopSelf()，
+  返回 START_NOT_STICKY；running
+  = true 与 showStopOverlay() 仍
+  在成功路径末尾，失败路径不碰。
+  落点已核（session_pages.dart 帧
+  泵）：requestCapture 在服务拉起
+  时已回 true，泵第一拍读到 running
+  =false + stopReason=null，落 else
+  分支按普通结束收尾，不挂起不假报。
+  stopReason 刻意保持 null——系统
+  没有撤销，说 revoked 是说谎且会
+  把会话页带进错误的重新开始分支。
+  releaseCapturePipeline() 的前置
+  调用留在 try 外（与 onDestroy 共
+  用同一套步骤、内部 unregister 已
+  有守卫），本版不扩大收容面。
+- **UI 与动画**：无界面、文案与动画变化。本
+  版为审计版，一处原生侧实修。
+
+---
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.127：采集通知面与启动失败收容审计落地——对
+  照「采集通知面与启动失败收容审计」一节：一处
+  实修，其余审计成立。通知账本成立（渠道同
+  id 重建为平台 no-op；startForeground
+  id 1 + Q+ mediaProjection 类型 +
+  ongoing；停止动作与悬浮条共用同一
+  ACTION_STOP 意图与「user」原因；替换
+  启动按 id 原地替换不叠通知；停止随服
+  务销毁撤下）。顺序裁定：先上前台再校
+  验是 startForegroundService 的平台
+  强制顺序（未上前台就退出在 Android
+  12+ 会崩），无效分支应用内不可达、仅
+  剩 START_STICKY 重投递时一闪自愈，记
+  账不修；无 contentIntent 裁定可接受
+  （防滥用由通知本体 + 停止动作 + 悬浮
+  条 + 页内横幅承担）。实修：管线搭建段
+  （getMediaProjection → createVirtual-
+  Display）包 try/catch，异常时
+  releaseCapturePipeline() + stopSelf
+  返回 START_NOT_STICKY——未捕获异常
+  原本是主线程进程崩溃、会话与应用陪葬，
+  现落回 Dart 帧泵现成的普通失败形状
+  （running=false + stopReason=null
+  → 普通结束）；stopReason 刻意不写
+  revoked。无新纯函数，86 单测全绿。无界
+  面与动画变化。
 
 - v0.6.126：帧数据面记账审计落地——对
   照「帧数据面记账审计」一节：一处

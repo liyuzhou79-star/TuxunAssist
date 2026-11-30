@@ -129,81 +129,110 @@ class CaptureService : Service() {
         // (v0.6.124); the guard lives here at the funnel, not in
         // the Dart callers.
         releaseCapturePipeline()
-        val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val proj = mpm.getMediaProjection(code, data)
-        projection = proj
-        // Android 14+ requires a callback before createVirtualDisplay.
-        val callback = object : MediaProjection.Callback() {
-            override fun onStop() {
-                // Only the CURRENT projection may settle the
-                // service: a replaced projection's late onStop must
-                // not stamp "revoked" onto — or stop — its healthy
-                // successor. Its callback is also unregistered at
-                // replacement time; this identity check is the
-                // second line of defence (v0.6.124).
-                if (projection !== proj) return
-                // The system revoked the projection (not a user stop):
-                // remember the reason so the session page can offer a
-                // restart instead of ending silently.
-                if (stopReason == null) stopReason = "revoked"
-                stopSelf()
-            }
-        }
-        projectionCallback = callback
-        proj.registerCallback(callback, null)
-        val metrics = resources.displayMetrics
-        val width = 720
-        val height = (720f * metrics.heightPixels / metrics.widthPixels)
-            .toInt().coerceAtLeast(720)
-        val imgReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
-        reader = imgReader
-        imgReader.setOnImageAvailableListener({ r ->
-            val image = r.acquireLatestImage()
-            if (image != null) {
-                frameCount++
-                if (frameCount % FRAME_EVERY == 0) {
-                    try {
-                        val plane = image.planes[0]
-                        val buffer = plane.buffer
-                        val pixelStride = plane.pixelStride
-                        val rowStride = plane.rowStride
-                        val rowPadding = rowStride - pixelStride * width
-                        val full = Bitmap.createBitmap(
-                            width + rowPadding / pixelStride, height,
-                            Bitmap.Config.ARGB_8888
-                        )
-                        full.copyPixelsFromBuffer(buffer)
-                        val cropped = Bitmap.createBitmap(full, 0, 0, width, height)
-                        val outW = targetWidth.coerceIn(320, width)
-                        val scale = outW.toFloat() / width
-                        val scaled = Bitmap.createScaledBitmap(
-                            cropped, outW, (height * scale).toInt().coerceAtLeast(1), true
-                        )
-                        val baos = ByteArrayOutputStream()
-                        scaled.compress(Bitmap.CompressFormat.JPEG, 55, baos)
-                        latestFrame = FrameData(
-                            baos.toByteArray(), scaled.width, scaled.height, frameCount
-                        )
-                        if (scaled !== cropped) scaled.recycle()
-                        if (cropped !== full) cropped.recycle()
-                        full.recycle()
-                    } catch (e: Exception) {
-                        // A failed frame conversion must never kill capture.
-                    }
+        // Start-failure containment (v0.6.127): the build
+        // below - getMediaProjection, registerCallback,
+        // ImageReader.newInstance, createVirtualDisplay - is
+        // a chain of platform calls that can throw (a stale
+        // or already-consumed projection token raises
+        // SecurityException; a stopped projection raises on
+        // createVirtualDisplay). onStartCommand runs on the
+        // main thread, so an uncaught throw here is a process
+        // crash that takes the session socket and the whole
+        // app down with it, when all that happened is one
+        // failed start. Contain it instead: release whatever
+        // was half-built and stop, which lands on the Dart
+        // side's existing failure shape - the session pump's
+        // first tick reads running=false with stopReason
+        // still null and ends the session as a plain stop.
+        // stopReason deliberately stays null: the system did
+        // not revoke anything, and claiming "revoked" would
+        // send the session page down its restart branch for
+        // a capture that never started.
+        try {
+            val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val proj = mpm.getMediaProjection(code, data)
+            projection = proj
+            // Android 14+ requires a callback before createVirtualDisplay.
+            val callback = object : MediaProjection.Callback() {
+                override fun onStop() {
+                    // Only the CURRENT projection may settle the
+                    // service: a replaced projection's late onStop must
+                    // not stamp "revoked" onto — or stop — its healthy
+                    // successor. Its callback is also unregistered at
+                    // replacement time; this identity check is the
+                    // second line of defence (v0.6.124).
+                    if (projection !== proj) return
+                    // The system revoked the projection (not a user stop):
+                    // remember the reason so the session page can offer a
+                    // restart instead of ending silently.
+                    if (stopReason == null) stopReason = "revoked"
+                    stopSelf()
                 }
-                image.close()
             }
-        }, null)
-        display = proj.createVirtualDisplay(
-            "tuxunassist",
-            width,
-            height,
-            metrics.densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            imgReader.surface,
-            null,
-            null
-        )
+            projectionCallback = callback
+            proj.registerCallback(callback, null)
+            val metrics = resources.displayMetrics
+            val width = 720
+            val height = (720f * metrics.heightPixels / metrics.widthPixels)
+                .toInt().coerceAtLeast(720)
+            val imgReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+            reader = imgReader
+            imgReader.setOnImageAvailableListener({ r ->
+                val image = r.acquireLatestImage()
+                if (image != null) {
+                    frameCount++
+                    if (frameCount % FRAME_EVERY == 0) {
+                        try {
+                            val plane = image.planes[0]
+                            val buffer = plane.buffer
+                            val pixelStride = plane.pixelStride
+                            val rowStride = plane.rowStride
+                            val rowPadding = rowStride - pixelStride * width
+                            val full = Bitmap.createBitmap(
+                                width + rowPadding / pixelStride, height,
+                                Bitmap.Config.ARGB_8888
+                            )
+                            full.copyPixelsFromBuffer(buffer)
+                            val cropped = Bitmap.createBitmap(full, 0, 0, width, height)
+                            val outW = targetWidth.coerceIn(320, width)
+                            val scale = outW.toFloat() / width
+                            val scaled = Bitmap.createScaledBitmap(
+                                cropped, outW, (height * scale).toInt().coerceAtLeast(1), true
+                            )
+                            val baos = ByteArrayOutputStream()
+                            scaled.compress(Bitmap.CompressFormat.JPEG, 55, baos)
+                            latestFrame = FrameData(
+                                baos.toByteArray(), scaled.width, scaled.height, frameCount
+                            )
+                            if (scaled !== cropped) scaled.recycle()
+                            if (cropped !== full) cropped.recycle()
+                            full.recycle()
+                        } catch (e: Exception) {
+                            // A failed frame conversion must never kill capture.
+                        }
+                    }
+                    image.close()
+                }
+            }, null)
+            display = proj.createVirtualDisplay(
+                "tuxunassist",
+                width,
+                height,
+                metrics.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                imgReader.surface,
+                null,
+                null
+            )
+        } catch (e: Exception) {
+            // Release the half-built pipeline (the funnel is
+            // idempotent; fields not yet assigned are null)
+            // and stop: running was never set, so the Dart
+            // pump sees the plain-failure shape above.
+            releaseCapturePipeline()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         running = true
         showStopOverlay()
         return START_STICKY
