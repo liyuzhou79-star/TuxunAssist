@@ -470,6 +470,37 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
     });
   }
 
+  // This page's own route, captured for popSelfAsSessionEnd
+  // (v0.6.67). Same linearization as dispose below: neither
+  // session-page state overrides didChangeDependencies, so
+  // this mixin version runs for both.
+  ModalRoute<dynamic>? _ownRoute;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _ownRoute = ModalRoute.of(context);
+  }
+
+  /// End-of-session navigation (v0.6.67): dismiss any dialog
+  /// this page currently has open (file offer, text prompt),
+  /// then pop the page itself, forwarding [result]. A bare
+  /// Navigator.pop() at session end used to eat the DIALOG
+  /// when one was up and a non-UI path ended the session
+  /// (heartbeat loss, peer bye, watchdog): the session was
+  /// over — capture stopped, channel destroyed — but its
+  /// page stayed on screen with its end button already
+  /// spent. With no dialog open this is exactly the old pop.
+  void popSelfAsSessionEnd([Object? result]) {
+    if (!mounted) return;
+    final nav = Navigator.of(context);
+    final route = _ownRoute;
+    if (route != null && !route.isCurrent) {
+      nav.popUntil((r) => r == route);
+    }
+    nav.pop(result);
+  }
+
   @override
   void dispose() {
     // Both session-page states end their dispose() with
@@ -2684,9 +2715,9 @@ class _HostSessionPageState extends State<HostSessionPage>
     }
     await NativeBridge.stopCapture();
     await widget.secure.frames.destroy();
-    if (mounted) {
-      Navigator.of(context).pop(result);
-    }
+    // Pop THIS page even if a dialog it opened is on top
+    // (v0.6.67, see the mixin).
+    popSelfAsSessionEnd(result);
   }
 
   @override
@@ -3182,7 +3213,9 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
     }
     await _recordHistory();
     await secure.frames.destroy();
-    if (mounted) Navigator.of(context).pop();
+    // Pop THIS page even if a dialog it opened is on top
+    // (v0.6.67, see the mixin).
+    popSelfAsSessionEnd();
   }
 
   Future<void> _sendText() async {
