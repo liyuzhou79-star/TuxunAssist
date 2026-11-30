@@ -94,6 +94,7 @@ class CaptureService : Service() {
     }
 
     private var projection: MediaProjection? = null
+    private var projectionCallback: MediaProjection.Callback? = null
     private var reader: ImageReader? = null
     private var display: VirtualDisplay? = null
     private var overlayView: View? = null
@@ -121,19 +122,35 @@ class CaptureService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // A granted start on the already running service replaces
+        // the live pipeline (reachable: a permissions-page check
+        // capture left running, then a session start). Release the
+        // old pipeline first, so exactly one pipeline is ever live
+        // (v0.6.124); the guard lives here at the funnel, not in
+        // the Dart callers.
+        releaseCapturePipeline()
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val proj = mpm.getMediaProjection(code, data)
         projection = proj
         // Android 14+ requires a callback before createVirtualDisplay.
-        proj.registerCallback(object : MediaProjection.Callback() {
+        val callback = object : MediaProjection.Callback() {
             override fun onStop() {
+                // Only the CURRENT projection may settle the
+                // service: a replaced projection's late onStop must
+                // not stamp "revoked" onto — or stop — its healthy
+                // successor. Its callback is also unregistered at
+                // replacement time; this identity check is the
+                // second line of defence (v0.6.124).
+                if (projection !== proj) return
                 // The system revoked the projection (not a user stop):
                 // remember the reason so the session page can offer a
                 // restart instead of ending silently.
                 if (stopReason == null) stopReason = "revoked"
                 stopSelf()
             }
-        }, null)
+        }
+        projectionCallback = callback
+        proj.registerCallback(callback, null)
         val metrics = resources.displayMetrics
         val width = 720
         val height = (720f * metrics.heightPixels / metrics.widthPixels)
@@ -255,13 +272,37 @@ class CaptureService : Service() {
         overlayView = null
     }
 
+    /** Release the live capture pipeline, if any (v0.6.124): the
+     *  projection callback is unregistered FIRST, so a stop we
+     *  initiate ourselves is never reported back as a system
+     *  revocation; then the display, reader and projection are
+     *  released and the fields cleared, which also makes a second
+     *  call a no-op. Used by onDestroy and by a re-start landing
+     *  on the already running service. */
+    private fun releaseCapturePipeline() {
+        val proj = projection
+        val callback = projectionCallback
+        if (proj != null && callback != null) {
+            try {
+                proj.unregisterCallback(callback)
+            } catch (e: Exception) {
+                // Already unregistered; releasing continues.
+            }
+        }
+        projectionCallback = null
+        display?.release()
+        display = null
+        reader?.close()
+        reader = null
+        projection?.stop()
+        projection = null
+    }
+
     override fun onDestroy() {
         hideStopOverlay()
         running = false
         latestFrame = null
-        display?.release()
-        reader?.close()
-        projection?.stop()
+        releaseCapturePipeline()
         super.onDestroy()
     }
 

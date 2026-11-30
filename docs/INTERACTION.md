@@ -5689,7 +5689,137 @@ Shizuku 官方指南与官方 demo 的 AndroidManifest.xml 核完，
 
 ---
 
+## 采集服务启动语义复审（v0.6.124，先审计后实现）
+
+- **审计范围**：CaptureService 的启动语义——
+  v0.6.123 重新打开的 v0.6.85 账本条
+  目。全表核对：两个 Dart 启动调用方
+  （主机会话页 _startSharingInner、
+  权限页 _startCaptureCheck）× 原生
+  启动路径（MainActivity
+  requestCapture / pendingResult →
+  onActivityResult → startService →
+  onStartCommand），专审「采集已在运
+  行时再来一次已授权启动」。
+- **结论一（漏斗现状，缺口属实）**：两处 Dart
+  启动都不预查 captureStatus.
+  running；各自的忙碌门（_startBusy /
+  _captureBusy）只防本页在途重复，
+  桥的 busy 拒绝只覆盖系统同意框
+  在途的一段（pendingResult 非
+  空）。第二次已授权启动必然再进一
+  次 onStartCommand。可达路径是
+  实的：权限页投屏验证开着没停（离
+  开页面不自动停，v0.6.103 只兜
+  「授权在页面离开后才落地」）→ 开
+  会话 → 同意 → 第二次启动。反方
+  向（会话中进权限页）须先退出会话
+  页、采集随之停，不可达；撤销后重
+  启时服务已停，也不可达。
+- **实修一（替换前先释放）**：onStartCommand 此
+  前直接覆盖 projection / reader /
+  display 三字段，旧的一套从不释
+  放：旧 reader 的帧监听还挂着、
+  旧虚拟显示还往里送帧，两条管线同
+  时写共享的 frameCount /
+  latestFrame，泵读到哪条算哪
+  条；onDestroy 后来也只释放第二
+  套，第一套孤儿到进程结束。修法：
+  抽出 releaseCapturePipeline()
+  ——先注销 projection 回调，再
+  释放 display、关 reader、停
+  projection 并清字段（幂等，重
+  复调用无副作用）；onStartCommand
+  在授权校验通过、建新管线前先调
+  它，onDestroy 改调同一函数。
+  「任何时刻只有一套管线在岗」由漏
+  斗保证，不靠调用方自觉（v0.6.85
+  纵深防御口径）。Dart 侧不加预
+  查：跨页预查自带竞态窗口，第三个
+  调用方出现时还会再次侵蚀——正是
+  本账本的教训。
+- **实修二（回调恒等守卫，堵幻影撤销）**：
+  MediaProjection 的 onStop 回调
+  此前是捕获 Service 本身的匿名对
+  象，写共享静态 stopReason 并
+  stopSelf，唯一守卫是 stopReason
+  == null 的先写者胜——那是同一采
+  集内 user / revoked 的仲裁，不
+  是身份判定。替换后旧回调仍注册
+  着；旧 projection 日后任何一次
+  onStop（Android 14+ 建新会话
+  时平台会停掉本应用的上一个会
+  话，可能就发生在第二次
+  getMediaProjection 当场）都会把
+  「revoked」盖在健康的第二采集上
+  并 stopSelf 将其杀掉，主机会话
+  页随后读到 running = false +
+  revoked，端出系统从未撤销过的
+  「被系统暂停」和重启入口。修法：
+  回调改具名字段持有，释放时先
+  unregisterCallback（我们自己发
+  起的停不再回报告）；回调内再加
+  恒等检查，projection !== proj
+  即返回，双保险。同一次序顺带关
+  掉一个既有小口：onDestroy 里
+  projection.stop() 的 onStop 回
+  声此前可能在销毁后把 stopReason
+  盖成 revoked，让应用内主动停的
+  诊断口径失真——注销在先，回声不
+  再存在。
+- **结论二（其余启动面成立）**：onActivityResult
+  只在 RESULT_OK 且 data 非空时
+  startService，拒绝授权进不了
+  onStartCommand；其内的无效授权
+  分支（data 空 / code 非 OK →
+  stopSelf）从应用内不可达（进程死
+  亡后的 Sticky 空 intent 重启本
+  就无管线在岗，新 teardown 幂等
+  无副作用），保留不动。stopReason
+  每次启动顶部重置、frameCount
+  跨重启累计（v0.6.108 泵去重前
+  提）不受替换影响：替换全程
+  running 不落、计数不回退。悬浮
+  条幂等（v0.6.123）管窗口、本版
+  管管线，互不重叠。
+- **UI 与动画**：无界面、文案与动画变化。本
+  版为审计版，两处原生侧实修。
+
+---
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.124：采集服务启动语义复审落地
+  ——对照「采集服务启动语义复审」
+  一节：两处实修，其余审计成立。
+  漏斗现状成立（两 Dart 调用方都
+  不预查 running、忙碌门只防本页
+  在途、桥 busy 只覆盖同意框在
+  途；可达路径为权限页验证采集留
+  置 → 开会话）。实修一：抽出
+  releaseCapturePipeline()（注销
+  回调 → 释放显示 → 关 reader →
+  停 projection → 清字段，幂
+  等），onStartCommand 校验通过
+  后、建新管线前先调，onDestroy
+  改调同一函数——任何时刻只有一
+  套管线在岗，守卫落在原生漏斗、
+  Dart 不加预查。实修二：回调改
+  具名字段持有、释放时先注销，
+  onStop 内加恒等守卫
+  （projection !== proj 即返
+  回），旧 projection 的迟到
+  onStop 再盖不到「revoked」、也
+  停不掉健康的后继采集；顺带关掉
+  onDestroy 自停回声盖
+  stopReason 的既有小口。其余启
+  动面成立（拒绝授权进不了
+  onStartCommand、无效授权分支
+  应用内不可达、stopReason 顶部
+  重置与 frameCount 累计不受替
+  换影响）。无新纯函数，86 单测
+  全绿。无界面与动画变化。
+
 
 - v0.6.123：悬浮停止条窗口面记账审计落地
   ——对照「悬浮停止条窗口面记账审
