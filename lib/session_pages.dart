@@ -629,6 +629,107 @@ String _rejectText(String why) {
   }
 }
 
+/// The big-QR dialog as one stateful whole (v0.6.104): it owns a
+/// 1 s tick and re-reads the page's live payload + expiry through
+/// the getters, so the QR on screen is never a stale snapshot.
+/// Address changes ride the same tick (the page's 2 s poll
+/// refreshes the IP; the payload getter picks the new address up
+/// here within a second, swapped in place with no transition —
+/// the card's own rule since v0.6.56). At expiry it flips to its
+/// expired face — QR dimmed, expired line, 关闭 stays live — the
+/// same ledger as the big-code dialog (v0.6.99). Silent on
+/// purpose: the hosting page's PairingCountdown under the dialog
+/// owns the expiry buzz, and the dialog never closes itself.
+/// Regeneration cannot happen while it is open (modal route;
+/// _regenerate's call sites are setup, the blocked button, and
+/// the session-end path), so expiry and address are the only two
+/// things it has to track. Opened with the code already expired
+/// it lands directly on the expired face and starts no timer.
+class _BigQrDialog extends StatefulWidget {
+  const _BigQrDialog({required this.payload, required this.expiresAtUnix});
+
+  final String Function() payload;
+  final int? Function() expiresAtUnix;
+
+  @override
+  State<_BigQrDialog> createState() => _BigQrDialogState();
+}
+
+class _BigQrDialogState extends State<_BigQrDialog> {
+  Timer? _timer;
+  late String _data = widget.payload();
+
+  int get _nowUnix => DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+  int? get _expiresAt => widget.expiresAtUnix();
+
+  bool get _expired => bigCodeExpired(_expiresAt, _nowUnix);
+
+  int get _left => (_expiresAt ?? 0) - _nowUnix;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_expired) {
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        setState(() => _data = widget.payload());
+        if (_expired) _timer?.cancel();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final expired = _expired;
+    return AlertDialog(
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          fadeSwitch(
+            context: context,
+            ms: 200,
+            child: Opacity(
+              key: ValueKey<bool>(expired),
+              opacity: expired ? 0.38 : 1.0,
+              child: QrImageView(
+                data: _data,
+                version: QrVersions.auto,
+                size: 260,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text('让对方打开「扫一扫」对准它。'),
+          if (_expiresAt != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              expired ? '配对码已失效，请重新生成。' : '还剩 $_left 秒',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                    color: expired ? scheme.error : scheme.onSurfaceVariant,
+                  ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('关闭'),
+        ),
+      ],
+    );
+  }
+}
+
 /// Assisted side: shows the pairing code + QR, waits for a join request,
 /// and lets the user accept or reject it by device name.
 class HostPage extends StatefulWidget {
@@ -1246,25 +1347,28 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     await NativeBridge.shareText(historyShareText(_hostHistory));
   }
 
-  /// Big view of the pairing QR (v0.4.9): display only, same payload.
-  void _showBigQr(String qrData) {
+  /// The pairing QR payload, assembled from the live fields. The
+  /// card's small QR and the big-QR dialog both read it through
+  /// here, so the two surfaces can never drift apart (v0.6.104).
+  String get _qrData => jsonEncode(<String, dynamic>{
+        'ip': _ip ?? '',
+        'port': sessionPort,
+        'code': _pairing?.code ?? '',
+      });
+
+  /// Big view of the pairing QR (v0.4.9): display only. Since
+  /// v0.6.104 the dialog re-reads the live payload and expiry
+  /// through these getters instead of freezing the string at tap
+  /// time — before, the code could expire (or the address change
+  /// after a Wi-Fi switch) while the big QR sat on screen, and it
+  /// kept presenting the dead snapshot with no indication: the
+  /// same two-ledger shape the big-code dialog had until v0.6.99.
+  void _showBigQr() {
     showM3Dialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            QrImageView(data: qrData, version: QrVersions.auto, size: 260),
-            const SizedBox(height: 12),
-            const Text('让对方打开「扫一扫」对准它。'),
-          ],
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('关闭'),
-          ),
-        ],
+      builder: (_) => _BigQrDialog(
+        payload: () => _qrData,
+        expiresAtUnix: () => _hostPairing?.expiresAtUnix,
       ),
     );
   }
@@ -1334,11 +1438,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final expired = _codeExpired;
-    final qrData = jsonEncode(<String, dynamic>{
-      'ip': _ip ?? '',
-      'port': sessionPort,
-      'code': _pairing?.code ?? '',
-    });
+    final qrData = _qrData;
     return Scaffold(
       appBar: AppBar(title: const Text('请求协助')),
       body: ListView(
@@ -1450,7 +1550,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                   const Divider(height: 24),
                   Center(
                     child: InkWell(
-                      onTap: () => _showBigQr(qrData),
+                      onTap: () => _showBigQr(),
                       borderRadius: BorderRadius.circular(12),
                       child: QrImageView(
                         data: qrData,
