@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -36,6 +37,27 @@ void main() {
     expect(sanitizeFileName('..\\..\\win.txt'), 'win.txt');
     expect(sanitizeFileName('..'), 'file');
     expect(sanitizeFileName(''), 'file');
+  });
+
+  test('receivedFileDisplaySize reports the actual payload size', () {
+    // Every padding shape: 1, 2 and 3-byte payloads encode with
+    // two, one and zero '=' respectively.
+    expect(receivedFileDisplaySize(base64Encode(<int>[7]), 999), 1);
+    expect(receivedFileDisplaySize(base64Encode(<int>[7, 8]), 999), 2);
+    expect(receivedFileDisplaySize(base64Encode(<int>[7, 8, 9]), 999), 3);
+    expect(
+      receivedFileDisplaySize(
+          base64Encode(List<int>.generate(1000, (i) => i % 251)), 999),
+      1000,
+    );
+    // A conforming sender's declared size agrees with the actual.
+    final payload = base64Encode(<int>[1, 2, 3, 4, 5]);
+    expect(receivedFileDisplaySize(payload, 5), 5);
+  });
+
+  test('receivedFileDisplaySize falls back to declared on garbage', () {
+    expect(receivedFileDisplaySize('!!!not-base64!!!', 4321), 4321);
+    expect(receivedFileDisplaySize('a', 4321), 4321);
   });
 
   test('looksLikeBrokenIpv4 flags digit/dot typos only', () {

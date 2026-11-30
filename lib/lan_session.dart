@@ -88,6 +88,22 @@ String formatBytes(int bytes) {
   return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }
 
+/// The size the received-file card should show (v0.6.87): the
+/// actual decoded byte count of the payload that arrived, not
+/// the size the offer declared. A conforming sender declares
+/// the true size, so the two agree; a mismatched peer's card
+/// now tells the truth about what actually landed on disk.
+/// An undecodable payload falls back to the declared size —
+/// the save path refuses those anyway, so this only ever
+/// matters as belt-and-braces.
+int receivedFileDisplaySize(String base64Data, int declaredSize) {
+  try {
+    return base64Decode(base64Data).length;
+  } on FormatException {
+    return declaredSize;
+  }
+}
+
 /// True when [host] consists only of digits and dots yet is
 /// not a valid IPv4 address (v0.6.15) — almost certainly a
 /// mistyped IP. Hostnames (letters) and valid IPs return

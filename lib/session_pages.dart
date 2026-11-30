@@ -544,7 +544,9 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
     if (path != null) {
       setState(() {
         _receivedFileName = name;
-        _receivedFileSize = expectedSize;
+        // The card reports what actually arrived (v0.6.87),
+        // not the size the offer declared.
+        _receivedFileSize = receivedFileDisplaySize(data, expectedSize);
         _receivedFilePath = path;
       });
     } else {
