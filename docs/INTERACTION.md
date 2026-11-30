@@ -6068,7 +6068,114 @@ onDestroy shutdown；④TTS 初始化失败时释放坏引擎
 Kotlin 编译由 CI 把关——Shizuku 注销口已按构建文件里的
 13.1.5 版本对发布件逐个核名，不凭记忆写。
 
+## AndroidManifest 全面记账审计（v0.6.129，先审计后实现）
+
+清单文件此前只被点查过（v0.6.9 的 Shizuku 声明、v0.6.119 的
+无设备管理员/无全文件 grep），从未整面记账。本节以「已发布
+v0.6.128 安装包的合并后清单」为准（aapt dump xmltree 实测，
+不是只看源码文件——库清单会并入 CAMERA、API_V23 等，源码
+文件里看不见），逐项核对：每个权限对实际消费点、每个组件的
+导出状态、intent-filter、queries、应用级开关。修不修以审计
+结论为准。
+
+权限账（合并后共 15 个权限 + 1 个自签名权限）：
+- 本应用声明、消费成立（11 个）：INTERNET（局域网原始 TCP
+  套接字）、FOREGROUND_SERVICE 与 FOREGROUND_SERVICE_
+  MEDIA_PROJECTION（采集前台服务与投屏类型）、
+  POST_NOTIFICATIONS（采集常驻通知；授予路径是权限页检测 +
+  深链到通知设置，本应用的设计口径，不运行时申请）、
+  ACCESS_NETWORK_STATE（网络变化回调）、ACCESS_WIFI_STATE
+  与 CHANGE_WIFI_MULTICAST_STATE（组播锁与本机地址）、
+  NEARBY_WIFI_DEVICES（13+ 发现，neverForLocation）与
+  ACCESS_FINE_LOCATION ≤32（旧系统发现），两者都在
+  MainActivity 运行时申请、PACKAGE_USAGE_STATS（敏感应用
+  前台轮询）、SYSTEM_ALERT_WINDOW（悬浮停止条；v0.6.3 的
+  结论：声明本身才是应用出现在系统悬浮窗列表里的前提）。
+- 库并入、消费成立（3 个）：CAMERA（mobile_scanner 并入，
+  扫码页消费、原生 cameraGranted 检测同一权限）、
+  moe.shizuku.manager.permission.API_V23（shizuku provider
+  库并入，Shizuku 协议消费，v0.6.9 已验）、本应用自签名
+  DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION（AndroidX 内部
+  接收器样板，不面向用户）。
+- 无消费者、按用户指令保留（1 个）：USE_FULL_SCREEN_
+  INTENT——全代码无 setFullScreenIntent 调用点。它是
+  2026-11-28 用户第二轮指令里点名要的「仅清单声明」特殊
+  权限补丁，属于预留声明；删它违背用户原话，留它只是一行
+  普通级声明、不弹任何授权。记账保留，不动。
+- 有消费者却没声明（1 个，缺口）：REQUEST_IGNORE_
+  BATTERY_OPTIMIZATIONS。MainActivity 的 openBattery-
+  Settings 发的是 ACTION_REQUEST_IGNORE_BATTERY_
+  OPTIMIZATIONS（本应用自己的电池豁免弹窗，v0.6.3 落
+  地），而该 intent 的契约就是「应用必须持有
+  REQUEST_IGNORE_BATTERY_OPTIMIZATIONS 才能使用」——
+  本应用源码与合并清单里都没有这条声明。现状靠 try/catch
+  回落到优化列表页兜着（代码注释里「有些 ROM 会拒绝」与
+  此吻合），在强制校验的系统上直达弹窗永远打不开。修法：
+  补声明一行（安装级授予、无运行时弹窗、不进危险权限列
+  表），回落链保持不动。
+
+组件账（合并后）：MainActivity exported=true 且只有
+MAIN/LAUNCHER 一个 intent-filter（启动器入口，本就该导
+出）；ShizukuProvider exported=true 但被
+INTERACT_ACROSS_USERS_FULL（签名级）权限守着（官方示例
+原样，v0.6.9）；FileProvider exported=false +
+grantUriPermissions，filepaths 只暴露 received/ 一处；
+CaptureService exported=false、前台类型 mediaProjection；
+AssistAccessibilityService exported=true 但被
+BIND_ACCESSIBILITY_SERVICE 守着、只有系统能绑，配置
+canRetrieveWindowContent=false 与 v0.6.122 账一致；库组
+件（CameraX/MLKit/GMS/数据传输）全部 exported=false，
+ProfileInstallReceiver exported=true 但被 DUMP（签名级）
+守着——均为生态样板，不动。queries 三条各有消费方：
+PROCESS_TEXT（引擎）、GET_CONTENT（file_picker 并入）、
+Shizuku 包可见性（状态检测）。
+
+应用级开关账：usesCleartextTraffic 未设——targetSdk ≥28
+默认 false，且本应用没有 HTTP 栈（原始 TCP），成立不动；
+networkSecurityConfig 未引——平台默认即可，不动；
+requestLegacyExternalStorage 未设——文件全走应用专属目录
++ 系统选择器，不需要，不动。VIBRATE 未声明且无直接
+Vibrator 调用点（Kotlin grep 零命中，Dart 只走
+HapticFeedback 通道），WAKE_LOCK 无任何持有点——均记账
+为不需要，不为凑数加权限。
+
+备份姿态（缺口）：allowBackup 属性缺失 = 默认 true。本应
+用本机存着设置、最近设备（含对方设备名与地址）、协助记录
+（含对方名与时间）与接收文件，在默认姿态下这些会被系统
+云备份/旧式 adb 备份静默带出设备——与本应用「数据只留在
+本机与局域网」的定位不一致；且应用内没有任何功能消费系
+统备份（无备份/恢复功能）。修法：allowBackup="false" +
+dataExtractionRules（新增 res/xml/data_extraction_
+rules.xml，cloud-backup 与 device-transfer 两节全域
+exclude，覆盖 Android 12+ 的新路径）。升级用户注意：关
+闭后换机时系统不再自动搬运本应用数据——应用本来就没有
+跨设备搬运的承诺，记录与设置均为本机数据，记账接受。
+
+修复面（以审计结论为准，两处）：①补
+REQUEST_IGNORE_BATTERY_OPTIMIZATIONS 声明（带注释说明
+契约来源）；②allowBackup="false" + data_extraction_
+rules.xml 全域排除。无 UI、无交互、无动画变化；无新纯函
+数。本地闸门 = analyze + 既有单测（版本一致性）全绿；清
+单合并结果由 CI 构建把关，发布后对新包重跑 aapt 核对两
+处落地（声明在合并清单里、allowBackup=false 生效）。
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.129：AndroidManifest 全面记账审计落地——对照
+  「AndroidManifest 全面记账审计」一节：以 v0.6.128 发
+  布包的合并清单为账本逐项核对（15 个权限 + 1 个自签名
+  权限、全部组件导出状态、queries、应用级开关）。实修
+  两处：一是补声明 REQUEST_IGNORE_BATTERY_
+  OPTIMIZATIONS——电池豁免直达弹窗发的 intent 契约要
+  求持有它，此前源码与合并清单都没有、只靠回落列表页
+  兜着；二是备份姿态收口——allowBackup 此前缺失（默
+  认开），本机存的设置/最近设备/协助记录会被系统备份
+  静默带出设备，现设为 false 并加 data_extraction_
+  rules 全域排除（覆盖 12+ 的云备份与设备迁移两条
+  路）。保留不动：USE_FULL_SCREEN_INTENT（无消费者，
+  但属用户点名的仅声明预留）、明文流量与网络安全配置
+  （默认关、无 HTTP 栈）。无界面与文案变化。
+
 
 - v0.6.128：MainActivity 生命周期与回调注册面记
   账审计落地——对照「MainActivity 生命周期与回

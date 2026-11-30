@@ -9,6 +9,13 @@
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
+    <!-- The permissions page fires ACTION_REQUEST_IGNORE_BATTERY_
+         OPTIMIZATIONS (this app's own battery prompt); that intent's
+         contract requires holding this permission. Without the
+         declaration, enforcing builds refuse the prompt and only the
+         fallback optimization-list page opens. Install-granted, no
+         runtime prompt. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -26,10 +33,16 @@
     <!-- Overlay (floating stop bar). Declaring this is what makes the
          app appear in the system's "display over other apps" list. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Backup posture: settings, recent devices and session history
+         stay on this device only - nothing is offered to cloud backup
+         or device-to-device transfer (data_extraction_rules covers
+         the Android 12+ path). No feature uses system backup. -->
     <application
         android:label="TuxunAssist"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <activity
             android:name=".MainActivity"
             android:exported="true"
