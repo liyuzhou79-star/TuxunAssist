@@ -159,6 +159,30 @@ void main() {
     expect(discoveryEmptyText('failedFinal'), '自动搜索已停止，也可在下面填地址。');
   });
 
+  test('livenessStandDown stands down on any single end state', () {
+    // The one live combination: nothing ended, nothing in flight.
+    expect(
+        livenessStandDown(
+            reconnecting: false, peerGone: false, disconnected: false),
+        isFalse);
+    expect(
+        livenessStandDown(
+            reconnecting: true, peerGone: false, disconnected: false),
+        isTrue);
+    expect(
+        livenessStandDown(
+            reconnecting: false, peerGone: true, disconnected: false),
+        isTrue);
+    expect(
+        livenessStandDown(
+            reconnecting: false, peerGone: false, disconnected: true),
+        isTrue);
+    expect(
+        livenessStandDown(
+            reconnecting: true, peerGone: true, disconnected: true),
+        isTrue);
+  });
+
   test('hostSessionEndText names a lost connection on both paths', () {
     expect(hostSessionEndText('lost'), '对方连接中断，会话已结束。');
     expect(hostSessionEndText('ended'), '上一次协助已结束。需要再次协助时，把新配对码给对方。');

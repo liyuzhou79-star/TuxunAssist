@@ -3465,7 +3465,14 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
       _watchdog();
     });
     _heartbeat = Timer.periodic(const Duration(seconds: 3), (_) async {
-      if (_reconnecting || _peerGone || _disconnected) return;
+      // Same stand-down set as the watchdog (v0.6.110): one
+      // shared predicate, so the two can never drift apart.
+      if (livenessStandDown(
+          reconnecting: _reconnecting,
+          peerGone: _peerGone,
+          disconnected: _disconnected)) {
+        return;
+      }
       try {
         await secure.sendJson(<String, dynamic>{'t': 'ping'});
       } catch (_) {
@@ -3566,7 +3573,13 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
   }
 
   void _watchdog() {
-    if (_peerGone || _disconnected || _reconnecting) return;
+    // Same stand-down set as the heartbeat (v0.6.110).
+    if (livenessStandDown(
+        reconnecting: _reconnecting,
+        peerGone: _peerGone,
+        disconnected: _disconnected)) {
+      return;
+    }
     if (DateTime.now().difference(_lastActivity).inSeconds > 10) {
       _reconnect();
     }

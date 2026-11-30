@@ -148,6 +148,20 @@ int frameDimOr(num? v, int prev) {
   return n > 0 ? n : prev;
 }
 
+/// Whether the controller session page's liveness machinery
+/// stands down (v0.6.110): the user ended the session, the
+/// peer is gone (its bye, or the resume window ran out), or
+/// a reconnect is already in flight. The 3 s heartbeat and
+/// the 1 s watchdog must stand down in exactly the same
+/// states — before v0.6.110 each carried its own hand-written
+/// copy of this condition, identical but free to drift.
+bool livenessStandDown({
+  required bool reconnecting,
+  required bool peerGone,
+  required bool disconnected,
+}) =>
+    reconnecting || peerGone || disconnected;
+
 /// Join-page connect failure copy (v0.6.70; extracted as
 /// a pure function in v0.6.90 so the truth table is
 /// pinned by tests). Classification is by error TYPE
