@@ -754,6 +754,25 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           return;
         }
         if (msg['t'] == 'resume') {
+          // One session at a time, resumes included
+          // (v0.6.72): the hello branch got its busy gate
+          // in v0.6.40, but the previous leg's ResumeGuard
+          // stays armed for its whole 30 s window even
+          // while a NEW session — a fresh pairing with
+          // another controller, or an earlier resume — is
+          // already running. Without this check the old
+          // controller's reconnect loop would be accepted
+          // on top of it and two host session pages would
+          // pump frames and inject input at once. The
+          // check runs BEFORE guard.accept so a refused
+          // resume does not burn the guard's resume
+          // count; the controller retries until its own
+          // deadline and then ends as peer-gone, which is
+          // honest — its session was superseded.
+          if (_sessionActive) {
+            channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'busy'});
+            return;
+          }
           final guard = _resumeGuard;
           final resumeCrypto = _resumeCrypto;
           final nowR = DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -763,6 +782,11 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
             channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'code'});
             return;
           }
+          // Claim the session slot synchronously, before
+          // the first await below: two resumes arriving
+          // together must not both pass the busy check
+          // while the flag is still false.
+          _sessionActive = true;
           // Re-report the input-path state on every leg
           // (v0.6.59): it may have been toggled during the
           // break, and the controller's hint otherwise keeps
@@ -774,9 +798,13 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
             'a11y': resumeA11y,
           });
           final secure = SecureChannel(channel, resumeCrypto);
-          if (!mounted) return;
+          if (!mounted) {
+            // The slot was claimed above, but no session
+            // ever started — release it again (v0.6.72).
+            _sessionActive = false;
+            return;
+          }
           final peerName = (msg['name'] as String?) ?? '对方';
-          _sessionActive = true;
           final resumeResult = await Navigator.of(context).push<String>(
             MaterialPageRoute<String>(
               builder: (_) => HostSessionPage(

@@ -20,7 +20,7 @@ import 'security_core.dart';
 ///   taps "agree" does the host answer:
 ///   host -> joiner : {"t":"accept","pub":<base64 public key>,
 ///                     "a11y":<bool>,"name":<host device name>} or
-///                    {"t":"reject","why":"code"|"user"|"locked"|"expired"|"used"}
+///                    {"t":"reject","why":"code"|"user"|"locked"|"expired"|"used"|"busy"}
 ///   The "a11y" field means "the host currently has a working
 ///   input path" (v0.6.59): accessibility on, or the Root /
 ///   Shizuku tier authorized — the tiers inject even with
@@ -51,7 +51,12 @@ import 'security_core.dart';
 /// the input-path state is re-read and re-reported on every leg
 /// (v0.6.59), because the host may have toggled it during the break;
 /// hosts older than v0.6.59 omit the field and the joiner keeps the
-/// value from the first accept.
+/// value from the first accept. A resume that arrives while another
+/// session is already running is refused at once with
+/// {"t":"reject","why":"busy"} (v0.6.72, checked before the guard so
+/// it costs no resume count); the joiner treats it like any other
+/// refusal — it keeps retrying until its own 30 s deadline and then
+/// ends as peer-gone.
 const int sessionPort = 47810;
 
 /// Max size of one in-session file transfer (v0.4.8). The frame cap in
