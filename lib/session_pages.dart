@@ -2625,7 +2625,17 @@ class _HostSessionPageState extends State<HostSessionPage>
     final wasRevoked = _captureRevoked;
     await NativeBridge.setStreamWidth(await AppSettings.streamWidth());
     final ok = await NativeBridge.requestCapture();
-    if (!mounted) return;
+    if (!mounted || _ended) {
+      // The session ended (or the page left) while the
+      // system consent prompt was up: a capture granted
+      // now has no session to serve, and the end path's
+      // stopCapture may have run BEFORE the grant landed,
+      // so the grant would leave an orphaned capture
+      // running — stop it here (v0.6.68). A second stop
+      // from the end path afterwards is harmless.
+      if (ok) await NativeBridge.stopCapture();
+      return;
+    }
     setState(() {
       _sharing = ok;
       if (ok) {
