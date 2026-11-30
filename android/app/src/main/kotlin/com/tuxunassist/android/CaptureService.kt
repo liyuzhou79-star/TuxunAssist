@@ -275,7 +275,8 @@ class CaptureService : Service() {
     /** Release the live capture pipeline, if any (v0.6.124): the
      *  projection callback is unregistered FIRST, so a stop we
      *  initiate ourselves is never reported back as a system
-     *  revocation; then the display, reader and projection are
+     *  revocation; then the latest-frame slot is cleared
+     *  (v0.6.126) and the display, reader and projection are
      *  released and the fields cleared, which also makes a second
      *  call a no-op. Used by onDestroy and by a re-start landing
      *  on the already running service. */
@@ -290,6 +291,10 @@ class CaptureService : Service() {
             }
         }
         projectionCallback = null
+        // The frame slot belongs to the pipeline (v0.6.126): a
+        // re-start must not let the next session's pump pick up
+        // the previous capture's last frame as its first frame.
+        latestFrame = null
         display?.release()
         display = null
         reader?.close()
