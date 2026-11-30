@@ -79,6 +79,39 @@ void main() {
     expect(reconnectStatusText(-3), '连接中断，正在重连…');
   });
 
+  test('connectFailureText decision phase never blames the network', () {
+    // The phones demonstrably reached each other in this
+    // phase, so each failure gets its own honest text.
+    expect(
+        connectFailureText(
+            isTimeout: true, isStreamClosed: false, awaitingDecision: true),
+        '对方没有回应：请让对方在请求卡上点“同意”，然后再试一次。');
+    expect(
+        connectFailureText(
+            isTimeout: false, isStreamClosed: true, awaitingDecision: true),
+        '对方已断开连接。');
+  });
+
+  test('connectFailureText connect phase and other errors stay generic', () {
+    const generic = '连接失败：请确认两台手机在同一个局域网，对方正停留在“请求协助”页面。';
+    expect(
+        connectFailureText(
+            isTimeout: true, isStreamClosed: false, awaitingDecision: false),
+        generic);
+    expect(
+        connectFailureText(
+            isTimeout: false, isStreamClosed: true, awaitingDecision: false),
+        generic);
+    expect(
+        connectFailureText(
+            isTimeout: false, isStreamClosed: false, awaitingDecision: true),
+        generic);
+    expect(
+        connectFailureText(
+            isTimeout: false, isStreamClosed: false, awaitingDecision: false),
+        generic);
+  });
+
   test('discoveryStatusText separates retrying from gave-up', () {
     expect(discoveryStatusText('searching', 0, 0), '正在搜索 · 已发现 0 台');
     expect(discoveryStatusText('searching', 0, 2), '正在搜索 · 已发现 2 台');

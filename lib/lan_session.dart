@@ -134,6 +134,31 @@ String reconnectStatusText(int? secondsLeft) {
   return '连接中断，正在重连…（还剩 $secondsLeft 秒）';
 }
 
+/// Join-page connect failure copy (v0.6.70; extracted as
+/// a pure function in v0.6.90 so the truth table is
+/// pinned by tests). Classification is by error TYPE
+/// plus the phase the attempt died in, never by error
+/// text: a timeout while awaiting the host's decision
+/// proves the phones reached each other — the host
+/// simply did not answer — and a reply stream that
+/// closes empty in that phase means the host went away
+/// mid-decision. Anything in the connect phase (before
+/// the hello went out) keeps the generic reachability
+/// text, where that advice is the right debugging step.
+String connectFailureText({
+  required bool isTimeout,
+  required bool isStreamClosed,
+  required bool awaitingDecision,
+}) {
+  if (awaitingDecision && isTimeout) {
+    return '对方没有回应：请让对方在请求卡上点“同意”，然后再试一次。';
+  }
+  if (awaitingDecision && isStreamClosed) {
+    return '对方已断开连接。';
+  }
+  return '连接失败：请确认两台手机在同一个局域网，对方正停留在“请求协助”页面。';
+}
+
 /// Parse a scanned pairing QR payload (v0.6.50). Returns the
 /// (ip, code) pair only when the payload really is one of
 /// ours: a JSON object with a non-empty ip and a code of

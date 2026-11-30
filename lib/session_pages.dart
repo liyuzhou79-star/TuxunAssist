@@ -2084,23 +2084,20 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           _connecting = false;
-          // Typed classification (v0.6.70): a decision-phase
-          // timeout proves the phones reached each other —
-          // telling the user to check the network would send
-          // them debugging a healthy one. The connect-phase
-          // timeout (socket, before the flag) keeps the
-          // generic text, where that advice is correct.
-          _message = (e is TimeoutException && awaitingDecision)
-              ? '对方没有回应：请让对方在请求卡上点“同意”，然后再试一次。'
-              : (e is StateError && awaitingDecision)
-                  // The reply stream closed with no reply
-                  // while the host was deciding (v0.6.78):
-                  // the phones demonstrably reached each
-                  // other, so this is a vanished peer, not
-                  // a network problem. Classification is
-                  // by type + phase, never by error text.
-                  ? '对方已断开连接。'
-                  : '连接失败：请确认两台手机在同一个局域网，对方正停留在“请求协助”页面。';
+          // Typed classification (v0.6.70), via the pure
+          // connectFailureText since v0.6.90: a decision-
+          // phase timeout proves the phones reached each
+          // other — telling the user to check the network
+          // would send them debugging a healthy one; a
+          // reply stream that closed empty in that phase
+          // is a vanished peer (v0.6.78). The connect
+          // phase keeps the generic text, where that
+          // advice is correct.
+          _message = connectFailureText(
+            isTimeout: e is TimeoutException,
+            isStreamClosed: e is StateError,
+            awaitingDecision: awaitingDecision,
+          );
         });
       }
     }
