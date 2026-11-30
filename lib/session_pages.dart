@@ -557,7 +557,12 @@ class HostPage extends StatefulWidget {
 class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   PairingCode? _pairing;
   HostPairing? _hostPairing;
-  SessionCrypto? _crypto;
+  // The create() future for the CURRENT pairing (v0.6.65):
+  // the hello branch awaits this pair-consistently with
+  // _hostPairing. (Pre-v0.6.65 the branch read a _crypto
+  // field set from a .then — null at first open, and the
+  // ENDED session's object right after a regeneration.)
+  Future<SessionCrypto>? _cryptoFuture;
   ServerSocket? _server;
   bool _listenFailed = false;
   String? _ip;
@@ -689,9 +694,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     _pairing = pairing;
     _hostPairing = HostPairing(pairing.code, pairing.expiresAtUnix);
     _codeExpired = false;
-    SessionCrypto.create().then((c) {
-      if (mounted) setState(() => _crypto = c);
-    });
+    _cryptoFuture = SessionCrypto.create();
   }
 
   /// The value the accept's 'a11y' field carries (v0.6.59):
@@ -772,12 +775,23 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           return;
         }
         if (msg['t'] != 'hello') return;
+        // Capture the pairing and its crypto future as a
+        // pair, then wait for the crypto minted for THIS
+        // code (v0.6.65): reading the _crypto field here
+        // either rejected a correct code as wrong (still
+        // null at first open) or silently reused the ended
+        // session's keypair (right after a regeneration).
+        // create() is cheap (FFI keypair / one platform
+        // X25519), and this handler is per-socket async, so
+        // awaiting never stalls the listener. Verify still
+        // runs exactly once, after the wait.
         final hp = _hostPairing;
-        final crypto = _crypto;
-        if (hp == null || crypto == null) {
+        final cryptoFuture = _cryptoFuture;
+        if (hp == null || cryptoFuture == null) {
           channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'code'});
           return;
         }
+        final crypto = await cryptoFuture;
         final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
         final result = hp.verify((msg['code'] as String? ?? ''), now);
         if (result != 'ok') {
