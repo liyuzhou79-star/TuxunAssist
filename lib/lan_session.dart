@@ -105,6 +105,22 @@ int receivedFileDisplaySize(String base64Data, int declaredSize) {
   }
 }
 
+/// True when an arriving fileData payload is exactly the file
+/// the offer declared (v0.6.145): the receiver's 接收 tap
+/// confirms the offered name and size, so the payload that
+/// lands must decode to precisely [expectedSize] bytes — a
+/// different size (or an undecodable payload) is not what was
+/// confirmed and is refused before anything is saved. A
+/// conforming sender offers and sends the same bytes, so the
+/// check never fires on a legitimate transfer.
+bool fileDataMatchesOffer(String base64Data, int expectedSize) {
+  try {
+    return base64Decode(base64Data).length == expectedSize;
+  } on FormatException {
+    return false;
+  }
+}
+
 /// True when [host] consists only of digits and dots yet is
 /// not a valid IPv4 address (v0.6.15) — almost certainly a
 /// mistyped IP. Hostnames (letters) and valid IPs return

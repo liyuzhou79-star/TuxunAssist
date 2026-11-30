@@ -153,6 +153,19 @@ void main() {
     expect(receivedFileDisplaySize(payload, 5), 5);
   });
 
+  test('fileDataMatchesOffer binds the landing to the confirmed offer', () {
+    final payload = base64Encode(<int>[1, 2, 3, 4, 5]);
+    // Exact size: the conforming transfer lands.
+    expect(fileDataMatchesOffer(payload, 5), isTrue);
+    // Larger or smaller than declared: not what was confirmed.
+    expect(fileDataMatchesOffer(payload, 4), isFalse);
+    expect(fileDataMatchesOffer(payload, 6), isFalse);
+    // Undecodable payloads never match.
+    expect(fileDataMatchesOffer('!!!not-base64!!!', 5), isFalse);
+    // Empty data matches no real offer (offers are size > 0).
+    expect(fileDataMatchesOffer('', 5), isFalse);
+  });
+
   test('receivedFileDisplaySize falls back to declared on garbage', () {
     expect(receivedFileDisplaySize('!!!not-base64!!!', 4321), 4321);
     expect(receivedFileDisplaySize('a', 4321), 4321);

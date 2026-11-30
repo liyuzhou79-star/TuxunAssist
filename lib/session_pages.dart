@@ -322,6 +322,7 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
   bool _offerOpen = false;
   bool _expectFile = false;
   int _pendingFileSize = 0;
+  String _pendingFileName = '';
   Timer? _expectTimer;
   String? _receivedFileName;
   int _receivedFileSize = 0;
@@ -460,7 +461,7 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
       _offerOpen = false;
     }
     if (ok == true) {
-      _armFileExpectation(size);
+      _armFileExpectation(name, size);
       await _answerOffer(true);
     } else {
       await _answerOffer(false);
@@ -475,14 +476,21 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
   /// stuck; until now the expectation (and the offered size the
   /// received-file card shows) stayed armed forever, and a much
   /// later fileData would still be saved under the stale tap.
-  void _armFileExpectation(int size) {
+  void _armFileExpectation(String name, int size) {
     _expectTimer?.cancel();
     _expectFile = true;
+    // The confirmed offer is the ledger for the landing
+    // (v0.6.145): the name the user saw in the dialog and
+    // the size they confirmed are what the arriving data
+    // is checked against and saved under — the data
+    // message's own name field no longer takes part.
+    _pendingFileName = name;
     _pendingFileSize = size;
     _expectTimer = Timer(const Duration(seconds: 60), () {
       _expectTimer = null;
       if (!_expectFile) return;
       _expectFile = false;
+      _pendingFileName = '';
       _pendingFileSize = 0;
       _snack('对方的文件没发过来，这次接收已取消。');
     });
@@ -512,6 +520,7 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
     _expectTimer?.cancel();
     _expectTimer = null;
     _expectFile = false;
+    _pendingFileName = '';
     _pendingFileSize = 0;
     final answer = _fileAnswer;
     if (answer != null && !answer.isCompleted) {
@@ -565,12 +574,21 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
     _expectTimer?.cancel();
     _expectTimer = null;
     final expectedSize = _pendingFileSize;
+    final expectedName = _pendingFileName;
     _pendingFileSize = 0;
-    final name = sanitizeFileName(msgString(msg, 'name') ?? 'file');
+    _pendingFileName = '';
     final data = msgString(msg, 'data') ?? '';
+    // The landing is bound to the confirmed offer (v0.6.145):
+    // a payload that is not exactly the declared size is not
+    // what the user tapped 接收 for, so it never reaches the
+    // save path; the save itself uses the confirmed name.
+    if (!fileDataMatchesOffer(data, expectedSize)) {
+      _snack('收到的文件和对方确认的不一致，已拒绝。');
+      return;
+    }
     String? path;
     try {
-      path = await NativeBridge.saveReceivedFile(name, data);
+      path = await NativeBridge.saveReceivedFile(expectedName, data);
     } catch (_) {
       // A bridge failure is a save failure (v0.6.80):
       // same user-facing path as a null return below.
@@ -579,7 +597,7 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
     if (!mounted) return;
     if (path != null) {
       setState(() {
-        _receivedFileName = name;
+        _receivedFileName = expectedName;
         // The card reports what actually arrived (v0.6.87),
         // not the size the offer declared.
         _receivedFileSize = receivedFileDisplaySize(data, expectedSize);
