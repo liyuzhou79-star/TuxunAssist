@@ -785,13 +785,23 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           // Claim the session slot synchronously, before
           // the first await below: two resumes arriving
           // together must not both pass the busy check
-          // while the flag is still false.
+          // while the flag is still false. The claim is
+          // guarded: if the input-capability read throws,
+          // nothing was sent and no session started, so
+          // the slot is released again instead of wedging
+          // the busy gate shut (v0.6.73).
           _sessionActive = true;
           // Re-report the input-path state on every leg
           // (v0.6.59): it may have been toggled during the
           // break, and the controller's hint otherwise keeps
           // the first leg's value for the whole session.
-          final resumeA11y = await _acceptInputCapable();
+          final bool resumeA11y;
+          try {
+            resumeA11y = await _acceptInputCapable();
+          } catch (_) {
+            _sessionActive = false;
+            return;
+          }
           channel.sendJson(<String, dynamic>{
             't': 'accept',
             'resume': true,
@@ -921,26 +931,53 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
         }
         if (!mounted) return;
         setState(() => _pending = null);
-        await crypto.derive(peerPublic);
-        // Tell the controller whether input can land at all
-        // (v0.5.0; since v0.6.59 the value covers the Root /
-        // Shizuku tiers too, not accessibility alone): read
-        // fresh at accept time, rides along with the accept.
-        // The host's own name rides along the same way (v0.6.51),
-        // so scan/manual connects know who they reached, not
-        // just picked connects.
-        final a11yNow = await _acceptInputCapable();
-        final hostName = await AppSettings.effectiveDeviceName(
-            await NativeBridge.deviceName());
-        channel.sendJson(<String, dynamic>{
-          't': 'accept',
-          'pub': b64(crypto.publicKey),
-          'a11y': a11yNow,
-          'name': hostName,
-        });
-        final secure = SecureChannel(channel, crypto);
-        if (!mounted) return;
+        // Claim the session slot the moment the decision
+        // is made (v0.6.73): the awaits below (derive +
+        // input-capability reads + device name) leave a
+        // window where the pending gate is already down
+        // and the slot is still unclaimed — and the
+        // PREVIOUS leg's resume guard is still armed
+        // until this session ends and replaces it, so the
+        // old controller's reconnect could pass both the
+        // v0.6.72 busy check and guard.accept and stack
+        // its session page under this one. Same claim
+        // rule as the resume branch: whoever commits
+        // first, claims first.
         _sessionActive = true;
+        try {
+          await crypto.derive(peerPublic);
+          // Tell the controller whether input can land at all
+          // (v0.5.0; since v0.6.59 the value covers the Root /
+          // Shizuku tiers too, not accessibility alone): read
+          // fresh at accept time, rides along with the accept.
+          // The host's own name rides along the same way (v0.6.51),
+          // so scan/manual connects know who they reached, not
+          // just picked connects.
+          final a11yNow = await _acceptInputCapable();
+          final hostName = await AppSettings.effectiveDeviceName(
+              await NativeBridge.deviceName());
+          channel.sendJson(<String, dynamic>{
+            't': 'accept',
+            'pub': b64(crypto.publicKey),
+            'a11y': a11yNow,
+            'name': hostName,
+          });
+        } catch (_) {
+          // The session never started (a derivation or
+          // bridge read failed): release the claim instead
+          // of wedging the busy gate shut (v0.6.73). The
+          // joiner hears nothing and times out honestly.
+          _sessionActive = false;
+          return;
+        }
+        final secure = SecureChannel(channel, crypto);
+        if (!mounted) {
+          // The slot was claimed at decision time, but
+          // no session ever started — release it again
+          // (v0.6.73).
+          _sessionActive = false;
+          return;
+        }
         final sessionResult = await Navigator.of(context).push<String>(
           MaterialPageRoute<String>(
             builder: (_) => HostSessionPage(
