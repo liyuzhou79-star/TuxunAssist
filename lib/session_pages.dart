@@ -20,6 +20,8 @@ import 'native_bridge.dart';
 import 'security_core.dart';
 
 /// Cap for in-session text messages (v0.4.6), enforced on both sides.
+/// Counted in user-perceived characters (grapheme clusters) — the
+/// unit the input field's maxLength counts (v0.6.146).
 const int kTextMessageMax = 500;
 
 /// Receiver-side enforcement of the [kTextMessageMax] cap
@@ -27,8 +29,19 @@ const int kTextMessageMax = 500;
 /// cannot make this side display or store more than the cap.
 /// Public (not file-private) since v0.6.139 so the cap's truth
 /// table is pinned by unit tests like every other pure rule.
-String truncateTextMessage(String s) =>
-    s.length <= kTextMessageMax ? s : s.substring(0, kTextMessageMax);
+/// The cap counts grapheme clusters, not UTF-16 code units
+/// (v0.6.146): the sender field's maxLength counts clusters
+/// (Flutter's LengthLimitingTextInputFormatter), so a code-unit
+/// truncation cut conforming emoji-heavy messages short and
+/// could split a surrogate pair, leaving a lone surrogate to
+/// display and copy. Cluster truncation never splits a pair,
+/// and a conforming message always passes unchanged.
+String truncateTextMessage(String s) {
+  final chars = s.characters;
+  return chars.length <= kTextMessageMax
+      ? s
+      : chars.take(kTextMessageMax).toString();
+}
 
 /// Input dialog for an outgoing in-session text message. Returns the
 /// trimmed text, or null when cancelled. The send button stays disabled
@@ -3036,7 +3049,12 @@ class _HostSessionPageState extends State<HostSessionPage>
           return;
         }
         if (msg['t'] == 'text') {
-          final t = (msg['text'] as String?) ?? '';
+          // Total decode (v0.6.146): a wrong-typed text field
+          // reads as absent and lands on the empty rule below
+          // instead of throwing into the per-message guard —
+          // the posture every other display field has had
+          // since v0.6.132.
+          final t = msgString(msg, 'text') ?? '';
           if (t.isNotEmpty && mounted) {
             setState(() => _receivedText = truncateTextMessage(t));
           }
@@ -3628,7 +3646,11 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
             return;
           }
           if (msg['t'] == 'text') {
-            final t = (msg['text'] as String?) ?? '';
+            // Total decode (v0.6.146): twin of the host
+            // session page's text branch — a wrong-typed
+            // text field reads as absent and lands on the
+            // empty rule instead of throwing into the guard.
+            final t = msgString(msg, 'text') ?? '';
             if (t.isNotEmpty && mounted) {
               setState(() => _receivedText = truncateTextMessage(t));
             }

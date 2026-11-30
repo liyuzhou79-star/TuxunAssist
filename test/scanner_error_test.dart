@@ -38,4 +38,25 @@ void main() {
     expect(truncateTextMessage(over).length, kTextMessageMax);
     expect(truncateTextMessage(''), '');
   });
+
+  test('truncateTextMessage counts grapheme clusters, not code units',
+      () {
+    // '👍🏽' is one user-perceived character (what the sender
+    // field's maxLength counts) but four UTF-16 code units.
+    // A conforming 500-cluster message is 2000 code units
+    // long and must pass the receiver unchanged (v0.6.146).
+    const emoji = '👍🏽';
+    final exactEmoji = emoji * 500;
+    expect(exactEmoji.length, 2000);
+    expect(truncateTextMessage(exactEmoji), exactEmoji);
+    // 501 clusters truncate to exactly the first 500, the
+    // last cluster whole — equality proves no surrogate pair
+    // was split (a split would leave a lone surrogate and
+    // fail this comparison).
+    expect(truncateTextMessage(emoji * 501), exactEmoji);
+    // A cluster straddling the old code-unit boundary
+    // survives whole instead of being cut in half.
+    final head = 'a' * 499;
+    expect(truncateTextMessage('$head${emoji}b'), '$head$emoji');
+  });
 }
