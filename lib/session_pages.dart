@@ -1791,6 +1791,11 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
       _message = '正在连接，等待对方点“同意”…';
     });
     FrameChannel? channel;
+    // Phase marker for failure classification (v0.6.70): a
+    // timeout BEFORE the hello is a reachability problem;
+    // a timeout AFTER it means the host got the request and
+    // simply did not answer — the two need different texts.
+    var awaitingDecision = false;
     try {
       final socket = await Socket.connect(host, sessionPort,
           timeout: const Duration(seconds: 10));
@@ -1804,6 +1809,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
         'pub': b64(crypto.publicKey),
         'code': code,
       });
+      awaitingDecision = true;
       final reply =
           await channel.messages.first.timeout(const Duration(seconds: 120));
       final msg = jsonDecode(utf8.decode(reply)) as Map<String, dynamic>;
@@ -1900,7 +1906,15 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           _connecting = false;
-          _message = '连接失败：请确认两台手机在同一个局域网，对方正停留在“请求协助”页面。';
+          // Typed classification (v0.6.70): a decision-phase
+          // timeout proves the phones reached each other —
+          // telling the user to check the network would send
+          // them debugging a healthy one. The connect-phase
+          // timeout (socket, before the flag) keeps the
+          // generic text, where that advice is correct.
+          _message = (e is TimeoutException && awaitingDecision)
+              ? '对方没有回应：请让对方在请求卡上点“同意”，然后再试一次。'
+              : '连接失败：请确认两台手机在同一个局域网，对方正停留在“请求协助”页面。';
         });
       }
     }
