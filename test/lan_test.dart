@@ -28,6 +28,104 @@ void main() {
     await server.close();
   });
 
+  // Framing-layer ledger (v0.6.118): the reader must emit exactly
+  // the frames that were written, however the byte stream was
+  // chunked — a prefix split across writes, a payload split
+  // across writes, and several frames in a single write.
+  test('FrameChannel reassembles across chunk boundaries', () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final serverSide = Completer<FrameChannel>();
+    server.listen((s) {
+      if (!serverSide.isCompleted) serverSide.complete(FrameChannel(s));
+    });
+    final raw = await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    final host = await serverSide.future;
+    final got = <List<int>>[];
+    final allDone = Completer<void>();
+    host.messages.listen((m) {
+      got.add(m);
+      if (got.length == 3 && !allDone.isCompleted) allDone.complete();
+    });
+    List<int> frame(List<int> p) => <int>[0, 0, 0, p.length, ...p];
+    final f1 = frame(<int>[9, 8, 7]);
+    // Frame 1 dribbled: split prefix, then split payload.
+    raw.add(f1.sublist(0, 2));
+    await raw.flush();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    raw.add(f1.sublist(2, 5));
+    await raw.flush();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    raw.add(f1.sublist(5));
+    // Frames 2 and 3 back to back in a single write.
+    raw.add(<int>[...frame(<int>[1, 2]), ...frame(<int>[3])]);
+    await raw.flush();
+    await allDone.future.timeout(const Duration(seconds: 5));
+    expect(got, <List<int>>[
+      <int>[9, 8, 7],
+      <int>[1, 2],
+      <int>[3],
+    ]);
+    raw.destroy();
+    await host.destroy();
+    await server.close();
+  });
+
+  // Framing-layer ledger (v0.6.118): an over-limit prefix closes
+  // the channel without emitting anything, and a frame left
+  // incomplete by a disconnect is dropped, never emitted cut.
+  test('FrameChannel settles hostile and truncated streams safely',
+      () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final accepted = <FrameChannel>[];
+    server.listen((s) => accepted.add(FrameChannel(s)));
+    Future<FrameChannel> nextAccepted(int n) async {
+      final sw = Stopwatch()..start();
+      while (accepted.length < n) {
+        if (sw.elapsed > const Duration(seconds: 5)) {
+          throw StateError('server accepted too few sockets');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      return accepted[n - 1];
+    }
+
+    // Hostile: prefix declares 8 MiB + 1.
+    final raw1 =
+        await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    final host1 = await nextAccepted(1);
+    var emitted1 = 0;
+    final done1 = Completer<void>();
+    host1.messages.listen((_) => emitted1++, onDone: () {
+      if (!done1.isCompleted) done1.complete();
+    });
+    raw1.add(<int>[0x00, 0x80, 0x00, 0x01]);
+    await raw1.flush();
+    await done1.future.timeout(const Duration(seconds: 5));
+    expect(emitted1, 0);
+    expect(host1.closed, isTrue);
+    raw1.destroy();
+    await host1.destroy();
+
+    // Truncated: prefix promises 5 payload bytes, 2 arrive, then
+    // the peer vanishes — the partial frame must never surface.
+    final raw2 =
+        await Socket.connect(InternetAddress.loopbackIPv4, server.port);
+    final host2 = await nextAccepted(2);
+    var emitted2 = 0;
+    final done2 = Completer<void>();
+    host2.messages.listen((_) => emitted2++, onDone: () {
+      if (!done2.isCompleted) done2.complete();
+    });
+    raw2.add(<int>[0, 0, 0, 5, 1, 2]);
+    await raw2.flush();
+    raw2.destroy();
+    await done2.future.timeout(const Duration(seconds: 5));
+    expect(emitted2, 0);
+    await host2.destroy();
+
+    await server.close();
+  });
+
   test('formatBytes and sanitizeFileName', () {
     expect(formatBytes(512), '512 B');
     expect(formatBytes(23 * 1024), '23.0 KB');
