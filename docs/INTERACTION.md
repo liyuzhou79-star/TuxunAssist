@@ -9768,7 +9768,78 @@ Curves.、零裸 Cubic（三处 Cubic
   字面 ×2、wordSpacing 零——以
   后任何一处私加字距先红。
 
+### 边框成套复查（v0.6.189）
+
+全应用的边框（BorderSide）合
+成一面只有三处，全在主题里：
+
+- 主题 InputDecorationTheme 三
+  档边：border 与 enabledBorder
+  是 BorderSide.none ×2（填充面
+  无边），focusedBorder 是 2dp
+  primary ×1（聚焦才描边）。
+- 部件级边框全部为零：零部件
+  BorderSide、零 Border.all、零
+  Border.fromBorderSide、零
+  UnderlineInputBorder、零按钮
+  style 的 side 覆盖——没有卡
+  片、按钮、对话框自己描边；形
+  状归 v0.6.183、分隔线归
+  v0.6.186，本面只管边线本身。
+- 六个输入框合成一面：三处（设
+  置设备名框、发文字对话框框、
+  改备注框）只写 hint/label、零
+  border 参数，全走主题；另三
+  处（加入页地址框、加入页码
+  框、演示页码框——两张码框是
+  v0.6.188 的字距孪生）各多写
+  了一行 border: OutlineInput-
+  Border()。
+- 机制核对（对出货工具链源码，
+  非凭记忆）：InputDecorator 渲
+  染前先 decoration.applyDefa-
+  ults(主题)（input_decorator.
+  dart:1924 与 applyDefaults 本
+  体），缺失的状态边一律从主题
+  补齐；状态选择只读 enabled-
+  Border/focusedBorder——主题三
+  档齐全时，部件自带的 base
+  border 永不被读。
+- 裁决：那三行是死代码——今天
+  零视觉效果（裸 OutlineInput-
+  Border 的框架默认圆角 4、1dp
+  边根本不上屏）；但若将来主题
+  改版去掉状态边，这三个框会单
+  独掉回框架默认、和其余三个框
+  分家，掉队的正是最常改的连
+  接表单。删三行，六个框一律明
+  走主题；删前删后渲染路径逐
+  字相同，三处 InputDecoration
+  仍是 const（只剩 label 与
+  counter 字面）。
+- 新 test/border_set_test.dart
+  钉：BorderSide 总数 3（none
+  ×2、primary 2dp ×1）、Out-
+  lineInputBorder( 总数 3（只在
+  主题）、裸形 OutlineInput-
+  Border() 零、Border.all /
+  Border.fromBorderSide /
+  UnderlineInputBorder 零——以
+  后任何部件私加边框先红。
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.189 边框成套复查落地：一处实修——
+  全应用 BorderSide 只有主题三档（none ×2、
+  聚焦 2dp primary ×1），部件级边框全零；
+  六个输入框里三处多写的 border: Outline-
+  InputBorder() 经工具链源码核对是死代码
+  （主题三档齐全时 base border 永不被读），
+  删行后六框一律明走主题，零视觉变化、防
+  将来主题改版时连接表单单独掉回框架默认
+  （圆角 4、1dp 边）。新 border_set_test 钉
+  BorderSide 三处与各计数、裸形与三零。195
+  Dart + 19 Rust 本地绿，待 CI 双绿。
 
 - v0.6.188 字距成套复查落地（纯审计版，无代码
   改动）：全应用手写字距只有三处、两档，全在

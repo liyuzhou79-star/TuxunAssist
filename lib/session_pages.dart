@@ -2721,7 +2721,6 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                     textInputAction: TextInputAction.next,
                     onSubmitted: (_) => _codeFocus.requestFocus(),
                     decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
                       labelText: '对方地址（如 192.168.1.23）',
                     ),
                   ),
@@ -2741,7 +2740,6 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                       if (!_connecting) _connect();
                     },
                     decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
                       labelText: '6 位配对码',
                       counterText: '',
                     ),
