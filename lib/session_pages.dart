@@ -1108,7 +1108,10 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           // the outer catch — which rolls nothing back —
           // and stranded the claim with no session behind
           // it, wedging this host busy for the page's life.
-          final peerName = msgString(msg, 'name') ?? '对方';
+          // Fallback unified with the fresh-hello path in
+          // v0.6.211: one missing-name fact, one placeholder
+          // (the app-wide canonical generic device name).
+          final peerName = msgString(msg, 'name') ?? '对方设备';
           // One session at a time, resumes included
           // (v0.6.72): the hello branch got its busy gate
           // in v0.6.40, but the previous leg's ResumeGuard
@@ -1305,7 +1308,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           return;
         }
         final request = JoinRequest(
-          deviceName: msgString(msg, 'name') ?? '未知设备',
+          deviceName: msgString(msg, 'name') ?? '对方设备',
           peerPublic: peerPublic,
           channel: channel,
           crypto: crypto,
