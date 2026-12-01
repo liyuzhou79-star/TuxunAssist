@@ -1,0 +1,49 @@
+// v0.6.195 button-variant set pass: a button's variant IS
+// its weight in this app — filled is the primary commit,
+// outlined is the secondary action, plain text is the light
+// action, and no surface may give the same weight two faces.
+// Filled carries the dialog confirms (including the
+// v0.6.179 destructive error-filled helper) and the page
+// primaries; its .tonal pair is the permissions page's
+// in-row grant actions, the one place a full fill does not
+// fit. Outlined carries the card and quick actions, mostly
+// in .icon form. TextButton carries the dialog cancel side
+// (v0.6.179) and inline text actions. ElevatedButton is
+// zero app-wide: shadow belongs to dialogs only (v0.6.186),
+// button weight is expressed by fill and outline alone.
+// This ledger pins the constructor census so a new button
+// in the wrong variant fails here first.
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+String _lib() => Directory('lib')
+    .listSync()
+    .whereType<File>()
+    .where((f) => f.path.endsWith('.dart'))
+    .map((f) => f.readAsStringSync())
+    .join('\n');
+
+int _count(String needle) => needle.allMatches(_lib()).length;
+
+void main() {
+  test('filled is the primary family', () {
+    expect(_count('FilledButton('), 23);
+    expect(_count('FilledButton.icon('), 2);
+    expect(_count('FilledButton.tonal('), 2);
+  });
+
+  test('outlined is the secondary family', () {
+    expect(_count('OutlinedButton('), 8);
+    expect(_count('OutlinedButton.icon('), 20);
+  });
+
+  test('text is the light family', () {
+    expect(_count('TextButton('), 16);
+    expect(_count('TextButton.icon('), 2);
+  });
+
+  test('no elevated button exists', () {
+    expect(_count('ElevatedButton'), 0);
+  });
+}
