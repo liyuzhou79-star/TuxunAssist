@@ -43,11 +43,22 @@ class RecentDevice {
     if (raw is! Map) return null;
     final host = raw['host'];
     if (host is! String || host.isEmpty) return null;
+    // Total field reads (v0.6.149): the casts used before
+    // threw on a wrong-typed field, and the throw escaped
+    // through parse's lazy map into its catch — one bad
+    // field emptied the WHOLE stored list, the opposite of
+    // the per-entry filtering parse is built around. A bad
+    // field now falls back to its default and the entry
+    // itself survives; only a non-Map entry or a missing
+    // host drops the entry.
+    final name = raw['name'];
+    final at = raw['at'];
+    final alias = raw['alias'];
     return RecentDevice(
-      name: (raw['name'] as String?) ?? '对方设备',
+      name: name is String ? name : '对方设备',
       host: host,
-      lastConnectedUnix: (raw['at'] as num?)?.toInt() ?? 0,
-      alias: (raw['alias'] as String?) ?? '',
+      lastConnectedUnix: at is num ? at.toInt() : 0,
+      alias: alias is String ? alias : '',
     );
   }
 }
@@ -78,8 +89,17 @@ class RecentDevices {
       jsonEncode(list.map((d) => d.toJson()).toList());
 
   static Future<List<RecentDevice>> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    return parse(prefs.getString(_key));
+    // Total at the storage layer (v0.6.149): getString
+    // itself throws when the stored value is not a String
+    // (and getInstance can fail at the platform) — outside
+    // parse's own try. A damaged store reads as "nothing
+    // stored" instead of an uncaught error at every caller.
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return parse(prefs.getString(_key));
+    } catch (_) {
+      return <RecentDevice>[];
+    }
   }
 
   static Future<void> record({
@@ -180,11 +200,18 @@ class SessionRecord {
 
   static SessionRecord? fromJson(Object? raw) {
     if (raw is! Map) return null;
+    // Total field reads (v0.6.149): twin of RecentDevice
+    // above — a wrong-typed field falls back to its
+    // default instead of throwing the whole list away.
+    final peer = raw['peer'];
+    final at = raw['at'];
+    final dur = raw['dur'];
+    final fps = raw['fps'];
     return SessionRecord(
-      peerName: (raw['peer'] as String?) ?? '对方',
-      startedUnix: (raw['at'] as num?)?.toInt() ?? 0,
-      durationSeconds: (raw['dur'] as num?)?.toInt() ?? 0,
-      fps: (raw['fps'] as num?)?.toDouble(),
+      peerName: peer is String ? peer : '对方',
+      startedUnix: at is num ? at.toInt() : 0,
+      durationSeconds: dur is num ? dur.toInt() : 0,
+      fps: fps is num ? fps.toDouble() : null,
       role: raw['role'] == 'guest' ? 'guest' : 'host',
     );
   }
@@ -238,8 +265,14 @@ class SessionHistory {
       jsonEncode(list.map((r) => r.toJson()).toList());
 
   static Future<List<SessionRecord>> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    return parse(prefs.getString(_key));
+    // Total at the storage layer (v0.6.149): twin of
+    // RecentDevices.load above.
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return parse(prefs.getString(_key));
+    } catch (_) {
+      return <SessionRecord>[];
+    }
   }
 
   static Future<void> add(SessionRecord record) async {
