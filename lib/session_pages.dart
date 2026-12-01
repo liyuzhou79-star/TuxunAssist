@@ -235,7 +235,7 @@ class _ReceivedTextCard extends StatelessWidget {
               children: [
                 OutlinedButton.icon(
                   onPressed: () => NativeBridge.shareText(text),
-                  icon: const Icon(Icons.share_outlined, size: 18),
+                  icon: const Icon(Icons.share, size: 18),
                   label: const Text('分享'),
                 ),
                 const SizedBox(width: 8),
@@ -1737,7 +1737,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                               ? null
                               : () => speakPairingCode(
                                   context, _pairing!.code),
-                          icon: const Icon(Icons.volume_up_outlined),
+                          icon: const Icon(Icons.volume_up),
                           label: const Text('朗读'),
                         ),
                       ],
@@ -1904,7 +1904,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
                     onPressed: _rebroadcast,
-                    icon: const Icon(Icons.campaign_outlined),
+                    icon: const Icon(Icons.campaign),
                     label: const Text('重新广播'),
                   ),
                 ],
@@ -3529,7 +3529,7 @@ class _HostSessionPageState extends State<HostSessionPage>
                       ),
                       OutlinedButton.icon(
                         onPressed: _sendText,
-                        icon: const Icon(Icons.chat_bubble_outline),
+                        icon: const Icon(Icons.chat_bubble),
                         label: const Text('发文字'),
                       ),
                       OutlinedButton.icon(
@@ -4187,7 +4187,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
           ),
           IconButton(
             onPressed: _disconnect,
-            icon: const Icon(Icons.call_end),
+            icon: const Icon(Icons.stop_circle),
             tooltip: '断开',
           ),
         ],

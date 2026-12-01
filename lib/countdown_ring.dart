@@ -164,7 +164,7 @@ class _BigCodeDialogState extends State<_BigCodeDialog> {
         TextButton.icon(
           onPressed:
               expired ? null : () => speakPairingCode(context, widget.code),
-          icon: const Icon(Icons.volume_up_outlined),
+          icon: const Icon(Icons.volume_up),
           label: const Text('朗读'),
         ),
         FilledButton(
