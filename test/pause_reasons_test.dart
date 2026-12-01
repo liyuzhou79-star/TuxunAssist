@@ -52,11 +52,40 @@ void main() {
       );
     });
 
-    test('all three compose', () {
+    test('the original three compose', () {
       expect(
         pauseReasons(
             ownerPaused: true, sensitivePaused: true, captureRevoked: true),
+        <PauseReason>{
+          PauseReason.owner,
+          PauseReason.sensitive,
+          PauseReason.captureRevoked,
+        },
+      );
+    });
+
+    test('the listed reason (v0.6.206) composes with the rest', () {
+      expect(
+        pauseReasons(
+            ownerPaused: false,
+            sensitivePaused: false,
+            captureRevoked: false,
+            appHidden: true),
+        <PauseReason>{PauseReason.listed},
+      );
+      expect(
+        pauseReasons(
+            ownerPaused: true,
+            sensitivePaused: true,
+            captureRevoked: true,
+            appHidden: true),
         PauseReason.values.toSet(),
+      );
+      // And input stays dropped on the listed reason alone.
+      expect(
+        hostInputPaused(
+            sensitivePaused: false, captureRevoked: false, appHidden: true),
+        isTrue,
       );
     });
   });

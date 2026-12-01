@@ -101,7 +101,10 @@ class RecentDevices {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! List) return <RecentDevice>[];
-      return decoded.map(RecentDevice.fromJson).whereType<RecentDevice>().toList();
+      return decoded
+          .map(RecentDevice.fromJson)
+          .whereType<RecentDevice>()
+          .toList();
     } catch (_) {
       return <RecentDevice>[];
     }
@@ -202,9 +205,7 @@ class RecentDevices {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       _key,
-      encode(list
-          .map((d) => d.host == host ? d.withAlias(alias) : d)
-          .toList()),
+      encode(list.map((d) => d.host == host ? d.withAlias(alias) : d).toList()),
     );
   }
 
@@ -221,6 +222,7 @@ class SessionRecord {
     required this.durationSeconds,
     this.fps,
     this.role = 'host',
+    this.hiddenAppAlerts = 0,
   });
 
   final String peerName;
@@ -230,6 +232,12 @@ class SessionRecord {
   /// Average frame rate the controller reported at disconnect (v0.4.4).
   /// Null for older records and for sessions with no usable stats.
   final double? fps;
+
+  /// How many times the peer opened an app on the owner's
+  /// invisible-apps list during this session (v0.6.206, host
+  /// records only). Zero for older records and for sessions
+  /// with no hit; the key is only written when positive.
+  final int hiddenAppAlerts;
 
   /// Which side of the session this phone was on (v0.6.7): 'host'
   /// (this phone was assisted) or 'guest' (this phone assisted the
@@ -245,6 +253,7 @@ class SessionRecord {
         'dur': durationSeconds,
         if (fps != null) 'fps': fps,
         'role': role,
+        if (hiddenAppAlerts > 0) 'alerts': hiddenAppAlerts,
       };
 
   static SessionRecord? fromJson(Object? raw) {
@@ -256,12 +265,14 @@ class SessionRecord {
     final at = raw['at'];
     final dur = raw['dur'];
     final fps = raw['fps'];
+    final alerts = raw['alerts'];
     return SessionRecord(
       peerName: peer is String ? peer : '对方',
       startedUnix: at is num ? at.toInt() : 0,
       durationSeconds: dur is num ? dur.toInt() : 0,
       fps: fps is num ? fps.toDouble() : null,
       role: raw['role'] == 'guest' ? 'guest' : 'host',
+      hiddenAppAlerts: alerts is num ? alerts.toInt() : 0,
     );
   }
 }
@@ -339,8 +350,7 @@ class SessionHistory {
     }
   }
 
-  static Future<void> add(SessionRecord record) =>
-      _enqueue(() => _add(record));
+  static Future<void> add(SessionRecord record) => _enqueue(() => _add(record));
 
   static Future<void> _add(SessionRecord record) async {
     // Internal read via the total load() (v0.6.152), same
@@ -364,7 +374,8 @@ class SessionHistory {
           r.startedUnix == record.startedUnix &&
           r.durationSeconds == record.durationSeconds &&
           r.fps == record.fps &&
-          r.role == record.role) {
+          r.role == record.role &&
+          r.hiddenAppAlerts == record.hiddenAppAlerts) {
         dropped = true;
         continue;
       }
@@ -445,11 +456,19 @@ SessionRecord? latestRecord(
 /// direction, time and duration, plus the average frame rate
 /// when the record carries a usable one — the same rule the
 /// history rows on both pages use.
+/// Suffix for a record whose session hit the owner's
+/// invisible-apps list (v0.6.206): carried by the history
+/// rows and the home latest-session line; empty when the
+/// count is zero (every older record, every guest record).
+String sessionAlertsSuffix(SessionRecord r) =>
+    r.hiddenAppAlerts > 0 ? ' · 名单应用打开过 ${r.hiddenAppAlerts} 次' : '';
+
 String latestSessionLine(SessionRecord r) {
   var line = '${r.isGuest ? '协助别人' : '请求协助'} · '
       '${formatSessionTime(r.startedUnix)} · '
       '${formatDuration(r.durationSeconds)}';
   if (r.fps != null && r.fps! > 0) line += ' · ${formatFps(r.fps!)}';
+  line += sessionAlertsSuffix(r);
   return line;
 }
 
@@ -471,8 +490,7 @@ String historyShareText(List<SessionRecord> records) {
 /// One-line summary for a history card (v0.6.14): record count
 /// plus total assisted time, e.g. '共 3 条 · 总时长 12 分 30 秒'.
 String historySummary(List<SessionRecord> records) {
-  final total =
-      records.fold<int>(0, (sum, r) => sum + r.durationSeconds);
+  final total = records.fold<int>(0, (sum, r) => sum + r.durationSeconds);
   return '共 ${records.length} 条 · 总时长 ${formatDuration(total)}';
 }
 

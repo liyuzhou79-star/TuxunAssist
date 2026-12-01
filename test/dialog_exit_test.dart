@@ -17,7 +17,11 @@ import 'package:flutter_test/flutter_test.dart';
 /// thirteenth site (v0.6.205 stop menu) tables its null
 /// landing in its own card: a dismissal counts as
 /// continuing — the menu freeze lifts back to the
-/// pre-menu state (live, or still owner-paused). It is the
+/// pre-menu state (live, or still owner-paused). The
+/// fourteenth site (v0.6.206 owner alert) reads no
+/// result at all: a dismissal closes only the popup,
+/// the hidden state continues until the foreground
+/// changes. It is the
 /// mirror of dialog_scroll_test (which counts the
 /// AlertDialog constructions); the two counts must
 /// stay equal. Same read-the-source pattern as
@@ -29,7 +33,7 @@ void main() {
   test('every showM3Dialog call site has a tabled null landing', () {
     const expected = <String, int>{
       'lib/main.dart': 1,
-      'lib/session_pages.dart': 11,
+      'lib/session_pages.dart': 12,
       'lib/countdown_ring.dart': 1,
     };
     var total = 0;
@@ -45,7 +49,7 @@ void main() {
             'INTERACTION.md card before updating this ledger',
       );
     });
-    expect(total, 13,
+    expect(total, 14,
         reason: 'the dialog call-site count drifted from the '
             'v0.6.171 ledger (and from dialog_scroll_test)');
   });

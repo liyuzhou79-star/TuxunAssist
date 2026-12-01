@@ -8,11 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 /// unreachable — whenever its content outgrows a short or
 /// landscape viewport or a large font scale, the dialog
 /// form of the user's standing "no clipped content" rule.
-/// The fix is uniform (all thirteen constructions carry
+/// The fix is uniform (all fourteen constructions carry
 /// the flag as their first parameter, where it changes
 /// nothing when the content fits), and this ledger keeps
 /// it that way: a future dialog added without the flag,
-/// or one of the thirteen losing it, turns this test
+/// or one of the fourteen losing it, turns this test
 /// red. Same
 /// read-the-source pattern as version_consistency_test;
 /// the working directory is the package root in both the
@@ -47,10 +47,11 @@ void main() {
         from = at + 1;
       }
     }
-    expect(total, 13,
+    expect(total, 14,
         reason: 'the dialog count drifted; update the '
             'v0.6.168 ledger with the new dialog audited '
-            '(the thirteenth is the v0.6.205 stop menu)');
+            '(the thirteenth is the v0.6.205 stop menu, '
+            'the fourteenth the v0.6.206 owner alert)');
   });
 }
 

@@ -1,6 +1,9 @@
 package com.tuxunassist.android
 
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
@@ -13,6 +16,7 @@ import rikka.shizuku.Shizuku
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.provider.Settings
+import androidx.core.app.NotificationCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -169,6 +173,45 @@ class MainActivity : FlutterActivity() {
             last
         } catch (e: Exception) {
             null
+        }
+    }
+
+    /** Owner-only restricted-app notification (v0.6.206):
+     *  posted on its own channel when the peer opens an app
+     *  on the owner's invisible-apps list. It lives only on
+     *  this phone; the peer is never told it fired. Best
+     *  effort — without the notification permission the
+     *  platform drops it and the in-app popup plus the
+     *  session-history count remain the record. */
+    private fun postOwnerNotification(title: String, body: String) {
+        try {
+            val channelId = "owner_alerts"
+            val manager =
+                getSystemService(NotificationManager::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        channelId, "名单提醒",
+                        NotificationManager.IMPORTANCE_DEFAULT
+                    )
+                )
+            }
+            val open = PendingIntent.getActivity(
+                this, 3,
+                Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or
+                    PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(this, channelId)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setSmallIcon(android.R.drawable.presence_video_online)
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build()
+            manager.notify(2, notification)
+        } catch (e: Exception) {
+            // Best effort only (see above).
         }
     }
 
@@ -734,6 +777,43 @@ class MainActivity : FlutterActivity() {
                     }
                     "deviceName" -> result.success(deviceName())
                     "localIp" -> result.success(localIp())
+                    // Invisible-apps picker data (v0.6.206):
+                    // launchable apps via the MAIN/LAUNCHER
+                    // intent — the manifest <queries> entry is
+                    // the only visibility this gets; there is
+                    // deliberately no QUERY_ALL_PACKAGES.
+                    "installedApps" -> {
+                        val launcher = Intent(Intent.ACTION_MAIN).apply {
+                            addCategory(Intent.CATEGORY_LAUNCHER)
+                        }
+                        val apps = try {
+                            packageManager
+                                .queryIntentActivities(launcher, 0)
+                                .mapNotNull { ri ->
+                                    val pkg = ri.activityInfo.packageName
+                                    if (pkg == packageName) {
+                                        null
+                                    } else {
+                                        mapOf(
+                                            "package" to pkg,
+                                            "label" to ri.loadLabel(packageManager).toString()
+                                        )
+                                    }
+                                }
+                                .distinctBy { it["package"] }
+                                .sortedBy { it["label"] }
+                        } catch (e: Exception) {
+                            emptyList()
+                        }
+                        result.success(apps)
+                    }
+                    "postOwnerNotification" -> {
+                        postOwnerNotification(
+                            call.argument<String>("title") ?: "",
+                            call.argument<String>("body") ?: ""
+                        )
+                        result.success(true)
+                    }
                     "takePendingJoinLink" -> {
                         val link = pendingJoinLink
                         pendingJoinLink = null

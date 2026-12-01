@@ -475,20 +475,23 @@ String hostInputStatusText({
 /// only when the set is empty — resuming clears only its own
 /// reason, so an owner resume while a sensitive app is still
 /// in front correctly stays paused.
-enum PauseReason { owner, sensitive, captureRevoked }
+enum PauseReason { owner, sensitive, captureRevoked, listed }
 
 /// The current pause-reason set (v0.6.205; the two older
-/// reasons date to v0.6.54/v0.6.38). Pure composition, unit
-/// tested over all eight combinations.
+/// reasons date to v0.6.54/v0.6.38; `listed` — the owner's
+/// invisible-apps list hit — joined in v0.6.206). Pure
+/// composition, unit tested over the combinations.
 Set<PauseReason> pauseReasons({
   required bool ownerPaused,
   required bool sensitivePaused,
   required bool captureRevoked,
+  bool appHidden = false,
 }) =>
     <PauseReason>{
       if (ownerPaused) PauseReason.owner,
       if (sensitivePaused) PauseReason.sensitive,
       if (captureRevoked) PauseReason.captureRevoked,
+      if (appHidden) PauseReason.listed,
     };
 
 /// Whether remote input (tap / swipe / key) must be dropped
@@ -499,16 +502,19 @@ Set<PauseReason> pauseReasons({
 /// actually on screen. The frame pump has always stopped
 /// sending in these states; input now stops with it.
 /// v0.6.205: the owner reason (deliberate pause + the stop
-/// menu's open freeze) joins the set.
+/// menu's open freeze) joins the set. v0.6.206: a hit on the
+/// owner's invisible-apps list joins it too.
 bool hostInputPaused({
   bool ownerPaused = false,
   required bool sensitivePaused,
   required bool captureRevoked,
+  bool appHidden = false,
 }) =>
     pauseReasons(
       ownerPaused: ownerPaused,
       sensitivePaused: sensitivePaused,
       captureRevoked: captureRevoked,
+      appHidden: appHidden,
     ).isNotEmpty;
 
 /// The host status line after a join request ends without

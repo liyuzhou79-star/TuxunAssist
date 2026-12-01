@@ -133,6 +133,14 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- Package visibility for the invisible-apps picker
+             (v0.6.206): launchable apps only, so the owner can
+             build the list. Deliberately NOT
+             QUERY_ALL_PACKAGES. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
         <!-- Package visibility so the app can detect whether Shizuku
              is installed (status reporting only). -->
         <package android:name="moe.shizuku.privileged.api" />

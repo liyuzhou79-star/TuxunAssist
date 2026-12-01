@@ -224,6 +224,48 @@ class NativeBridge {
     }
   }
 
+  /// Launchable apps for the invisible-apps picker
+  /// (v0.6.206): maps with 'package' and 'label', sorted by
+  /// label natively, this app excluded. Visibility comes
+  /// from the manifest's MAIN/LAUNCHER <queries> entry
+  /// only — the app never asks for QUERY_ALL_PACKAGES.
+  /// Total: any failure reads as an empty list.
+  static Future<List<Map<String, String>>> installedApps() async {
+    try {
+      final r = await _channel.invokeMethod<List<dynamic>>('installedApps');
+      if (r == null) return const <Map<String, String>>[];
+      return r
+          .whereType<Map<dynamic, dynamic>>()
+          .map((m) => <String, String>{
+                'package': m['package']?.toString() ?? '',
+                'label': m['label']?.toString() ?? '',
+              })
+          .where((m) => m['package']!.isNotEmpty)
+          .toList();
+    } on PlatformException {
+      return const <Map<String, String>>[];
+    } on MissingPluginException {
+      return const <Map<String, String>>[];
+    }
+  }
+
+  /// Posts the owner-only restricted-app notification
+  /// (v0.6.206) on its own channel: it lives only on the
+  /// assisted phone and is the after-the-fact record next
+  /// to the in-session popup. Best effort — a missing
+  /// notification permission drops it silently, the popup
+  /// and the history count still land.
+  static Future<void> postOwnerNotification(String title, String body) async {
+    try {
+      await _channel.invokeMethod<void>('postOwnerNotification',
+          <String, dynamic>{'title': title, 'body': body});
+    } on PlatformException {
+      // best effort only
+    } on MissingPluginException {
+      // not on this platform
+    }
+  }
+
   /// Shizuku enhancement status code: notInstalled / notRunning /
   /// notAuthorized / authorized / unavailable.
   static Future<String> shizukuStatus() async {

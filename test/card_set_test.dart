@@ -44,8 +44,11 @@ String _lib() {
 int _count(String needle) => needle.allMatches(_lib()).length;
 
 void main() {
-  test('raw cards are 35 of the 45 Card( sites', () {
-    expect(_count('Card('), 45);
+  test('raw cards are 39 of the 49 Card( sites', () {
+    // The hidden-apps page (v0.6.206) added four raw
+    // cards: mode (content form), auto-home (single-tile
+    // switch form), picker (row group), note (message).
+    expect(_count('Card('), 49);
     expect(_count('_ReceivedTextCard('), 3);
     expect(_count('_ReceivedFileCard('), 2);
     expect(_count('_HeroCard('), 3);
@@ -56,7 +59,7 @@ void main() {
           _count('_ReceivedFileCard(') -
           _count('_HeroCard(') -
           _count('_LatestSessionCard('),
-      35,
+      39,
     );
   });
 
@@ -86,13 +89,14 @@ void main() {
     expect(_count('Card( color: widget.background'), 1);
   });
 
-  test('content form is Padding(16) over a Column, twenty strong', () {
+  test('content form is Padding(16) over a Column', () {
     // The scan-report card joined the default-colour
-    // content form in v0.6.204.
+    // content form in v0.6.204, the hidden-apps mode
+    // card in v0.6.206.
     expect(
       _count(
           'Card( child: Padding( padding: const EdgeInsets.all(16), child: Column('),
-      18,
+      19,
     );
     expect(
       _count(
@@ -119,9 +123,11 @@ void main() {
     );
   });
 
-  test('row groups are direct Columns, two with a header padding', () {
-    expect(_count('Card( child: Column('), 6);
-    expect(_count('EdgeInsets.fromLTRB(16, 16, 16, 4)'), 2);
+  test('row groups are direct Columns, three with a header padding', () {
+    // The hidden-apps picker card joined the row groups
+    // in v0.6.206, header padding and all.
+    expect(_count('Card( child: Column('), 7);
+    expect(_count('EdgeInsets.fromLTRB(16, 16, 16, 4)'), 3);
   });
 
   test('single-tile cards: the tile is the card', () {
@@ -129,6 +135,8 @@ void main() {
     expect(_count('Card( child: ListTile('), 2);
     // The anti-fraud acknowledgment.
     expect(_count('Card( child: CheckboxListTile('), 1);
+    // The hidden-apps auto-home switch (v0.6.206).
+    expect(_count('Card( child: SwitchListTile('), 1);
     // The latest-session card, its content cross-fading.
     expect(_count('Card( child: fadeSwitch('), 1);
   });
@@ -137,6 +145,13 @@ void main() {
     expect(
       _count(
           'Card( child: Padding( padding: const EdgeInsets.all(16), child: Align('),
+      1,
+    );
+    // The hidden-apps note card (v0.6.206): a plain text
+    // message, no alignment wrapper. Its padding carries
+    // no const keyword — the whole card is const.
+    expect(
+      _count('Card( child: Padding( padding: EdgeInsets.all(16), child: Text('),
       1,
     );
     expect(_count('Card( color: widget.background, child: InkWell('), 1);

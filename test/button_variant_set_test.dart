@@ -47,8 +47,9 @@ void main() {
   test('text is the light family', () {
     // The scan-report card's 带入 action joined in v0.6.204;
     // the stop menu's four actions joined in v0.6.205
-    // （暂停/恢复 two branch sites, 结束， 继续/关闭）.
-    expect(_count('TextButton('), 21);
+    // （暂停/恢复 two branch sites, 结束， 继续/关闭）; the
+    // owner alert's 知道了 joined in v0.6.206.
+    expect(_count('TextButton('), 22);
     expect(_count('TextButton.icon('), 2);
   });
 

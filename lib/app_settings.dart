@@ -7,6 +7,9 @@ class AppSettings {
   static const String _kStreamWidth = 'stream_width';
   static const String _kKeepScreenOn = 'keep_screen_on';
   static const String _kShizukuPrompt = 'shizuku_prompt_on_launch';
+  static const String _kHiddenAppsMode = 'hidden_apps_mode';
+  static const String _kHiddenAppsPackages = 'hidden_apps_packages';
+  static const String _kHiddenAppsAutoHome = 'hidden_apps_auto_home';
 
   /// Display name shown to the other side. Empty = system device name.
   /// All four getters are total (v0.6.149): a stored value of
@@ -72,6 +75,59 @@ class AppSettings {
   static Future<void> setShizukuPromptOnLaunch(bool value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kShizukuPrompt, value);
+  }
+
+  /// Invisible-apps list mode (v0.6.206): 'black' (listed
+  /// apps are hidden; the default) or 'white' (only listed
+  /// apps stream). Anything else stored reads as 'black'.
+  /// Total like the other getters: the host's per-tick
+  /// visibility decision reads this, so a damaged store
+  /// must degrade to the default, never throw.
+  static Future<String> hiddenAppsMode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString(_kHiddenAppsMode) == 'white' ? 'white' : 'black';
+    } catch (_) {
+      return 'black';
+    }
+  }
+
+  static Future<void> setHiddenAppsMode(String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+        _kHiddenAppsMode, value == 'white' ? 'white' : 'black');
+  }
+
+  /// The owner's invisible-apps package list (v0.6.206).
+  /// Local only: it is never sent to the peer in any form.
+  static Future<List<String>> hiddenAppsPackages() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getStringList(_kHiddenAppsPackages) ?? const <String>[];
+    } catch (_) {
+      return const <String>[];
+    }
+  }
+
+  static Future<void> setHiddenAppsPackages(List<String> value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_kHiddenAppsPackages, value);
+  }
+
+  /// Press Home once when a listed app is opened during a
+  /// session (v0.6.206, default off).
+  static Future<bool> hiddenAppsAutoHome() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_kHiddenAppsAutoHome) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> setHiddenAppsAutoHome(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kHiddenAppsAutoHome, value);
   }
 
   /// Settings-page label for a stream width (v0.6.27, used by

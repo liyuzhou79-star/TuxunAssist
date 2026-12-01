@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app_settings.dart';
+import 'hidden_apps_page.dart';
 import 'history.dart';
 import 'main.dart';
 import 'native_bridge.dart';
@@ -134,8 +135,8 @@ class _SettingsPageState extends State<SettingsPage>
     // cached value in a snapshot whose contract is
     // fresh-at-tap. The fallback chain is unchanged
     // (custom name wins, else the system name).
-    final name = await AppSettings.effectiveDeviceName(
-        await NativeBridge.deviceName());
+    final name =
+        await AppSettings.effectiveDeviceName(await NativeBridge.deviceName());
     final ip = await NativeBridge.localIp();
     final a11y = await NativeBridge.accessibilityEnabled();
     // The six permission states the permissions page tracks
@@ -301,12 +302,22 @@ class _SettingsPageState extends State<SettingsPage>
                 ListTile(
                   leading: const Icon(Icons.bolt_outlined),
                   title: const Text('注入方式'),
-                  subtitle:
-                      Text('当前档位：${effectiveTierLabel(_root, _shizuku)}'),
+                  subtitle: Text('当前档位：${effectiveTierLabel(_root, _shizuku)}'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                         builder: (_) => const PermissionsPage()),
+                  ),
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                ListTile(
+                  leading: const Icon(Icons.visibility_off_outlined),
+                  title: const Text('协助时不可见的应用'),
+                  subtitle: const Text('名单内的应用不出现在共享画面里。'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) => const HiddenAppsPage()),
                   ),
                 ),
                 const Divider(height: 1, indent: 16, endIndent: 16),

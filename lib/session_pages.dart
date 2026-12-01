@@ -11,10 +11,10 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter/services.dart';
 
 import 'app_settings.dart';
+import 'app_visibility.dart';
 import 'countdown_ring.dart';
 import 'history.dart';
 import 'motion.dart';
-import 'sensitive_apps.dart';
 import 'lan_session.dart';
 import 'native_bridge.dart';
 import 'scan_report.dart';
@@ -2141,7 +2141,8 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                           title: Text(r.peerName),
                           subtitle: Text(
                               '${formatSessionTime(r.startedUnix)} · ${formatDuration(r.durationSeconds)}'
-                              '${r.fps != null && r.fps! > 0 ? ' · ${formatFps(r.fps!)}' : ''}'),
+                              '${r.fps != null && r.fps! > 0 ? ' · ${formatFps(r.fps!)}' : ''}'
+                              '${sessionAlertsSuffix(r)}'),
                         ),
                       ),
                   ],
@@ -3093,7 +3094,8 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                           title: Text(r.peerName),
                           subtitle: Text(
                               '${formatSessionTime(r.startedUnix)} · ${formatDuration(r.durationSeconds)}'
-                              '${r.fps != null && r.fps! > 0 ? ' · ${formatFps(r.fps!)}' : ''}'),
+                              '${r.fps != null && r.fps! > 0 ? ' · ${formatFps(r.fps!)}' : ''}'
+                              '${sessionAlertsSuffix(r)}'),
                         ),
                       ),
                   ],
@@ -3484,6 +3486,21 @@ class _HostSessionPageState extends State<HostSessionPage>
   /// its gestures stop being dispatched from here on.
   bool _menuFrozen = false;
   bool _menuOpen = false;
+
+  /// Invisible-apps list hit (v0.6.206): the foreground app
+  /// is on the owner's list (or off the whitelist). Frames
+  /// and input pause exactly like the sensitive pause, but
+  /// the wire state and both faces are their own.
+  bool _appHidden = false;
+
+  /// Owner-alert bookkeeping (v0.6.206): one alert per
+  /// entry into a listed app; the count lands in the
+  /// session record at teardown.
+  int _hiddenAppAlerts = 0;
+  String? _lastAlertedPackage;
+  bool _alertDialogOpen = false;
+  VoidCallback? _alertCloser;
+  Map<String, String>? _appLabels;
   bool _sharing = false;
 
   /// The host's remote-input gate right now (v0.6.205): the
@@ -3493,6 +3510,7 @@ class _HostSessionPageState extends State<HostSessionPage>
         ownerPaused: _ownerPaused || _menuFrozen,
         sensitivePaused: _sensitivePaused,
         captureRevoked: _captureRevoked,
+        appHidden: _appHidden,
       );
 
   /// _startSharing in-flight gate (v0.6.108): set synchronously
@@ -3530,6 +3548,7 @@ class _HostSessionPageState extends State<HostSessionPage>
         durationSeconds: DateTime.now().difference(_startedAt).inSeconds,
         fps: _peerFps,
         role: 'host',
+        hiddenAppAlerts: _hiddenAppAlerts,
       ));
     } catch (_) {
       // Record lost; the session teardown continues regardless.
@@ -3555,11 +3574,51 @@ class _HostSessionPageState extends State<HostSessionPage>
     // clears it through the same path.
     _sensitiveTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
       final pkg = await NativeBridge.foregroundPackage();
-      final sensitive = SensitiveApps.isSensitive(pkg);
-      if (sensitive == _sensitivePaused || !mounted) return;
-      setState(() => _sensitivePaused = sensitive);
-      await widget.secure
-          .sendJson(<String, dynamic>{'t': 'sensitive', 'on': sensitive});
+      if (!mounted) return;
+      // The visibility decision (v0.6.206): the built-in
+      // sensitive set and the owner's invisible-apps list
+      // are judged together by the pure hiddenReasonFor,
+      // from settings read fresh each tick — an edit saved
+      // on this phone applies within one tick, whenever it
+      // was made. The two wire states stay mutually
+      // exclusive because the decision returns one reason.
+      final mode = await AppSettings.hiddenAppsMode();
+      final listed = await AppSettings.hiddenAppsPackages();
+      if (!mounted) return;
+      final reason = hiddenReasonFor(
+        packageName: pkg,
+        whitelistMode: mode == 'white',
+        listedPackages: listed.toSet(),
+      );
+      final sensitive = reason == HiddenReason.builtin;
+      final hidden = reason == HiddenReason.listed;
+      if (sensitive != _sensitivePaused) {
+        setState(() => _sensitivePaused = sensitive);
+        await widget.secure
+            .sendJson(<String, dynamic>{'t': 'sensitive', 'on': sensitive});
+      }
+      if (hidden != _appHidden) {
+        if (!hidden) {
+          // The alert popup leaves BEFORE the state flips
+          // and the pump resumes (v0.6.206): it only ever
+          // exists while frames are stopped, so it can
+          // never be streamed.
+          _dismissHiddenAppAlert();
+        }
+        if (mounted) setState(() => _appHidden = hidden);
+        await widget.secure
+            .sendJson(<String, dynamic>{'t': 'appHidden', 'on': hidden});
+      }
+      if (hidden && pkg != _lastAlertedPackage) {
+        // A listed app just reached the foreground (or the
+        // foreground moved between two listed apps): one
+        // alert per entry — count, buzz, notification,
+        // popup, and the optional Home press.
+        _lastAlertedPackage = pkg;
+        _hiddenAppAlerts += 1;
+        unawaited(_fireHiddenAppAlert(pkg));
+      }
+      if (!hidden) _lastAlertedPackage = null;
     });
     _heartbeat = Timer.periodic(const Duration(seconds: 3), (_) async {
       try {
@@ -3779,7 +3838,9 @@ class _HostSessionPageState extends State<HostSessionPage>
         }
         return;
       }
-      if (_sensitivePaused || _ownerPaused || _menuFrozen) return;
+      if (_sensitivePaused || _ownerPaused || _menuFrozen || _appHidden) {
+        return;
+      }
       final frame = await NativeBridge.captureFrame();
       if (_ended) return;
       final count = bridgeMapInt(frame, 'frames');
@@ -3837,6 +3898,73 @@ class _HostSessionPageState extends State<HostSessionPage>
     }
   }
 
+  /// Display label for a package (v0.6.206), from the same
+  /// launchable-apps list the picker uses; loaded lazily on
+  /// the first alert and cached for the session. Falls back
+  /// to the package name itself.
+  Future<String> _appLabel(String? pkg) async {
+    if (pkg == null || pkg.isEmpty) return '未知应用';
+    var labels = _appLabels;
+    if (labels == null) {
+      final apps = await NativeBridge.installedApps();
+      labels = <String, String>{
+        for (final a in apps) a['package']!: a['label']!,
+      };
+      _appLabels = labels;
+    }
+    return labels[pkg] ?? pkg;
+  }
+
+  /// The owner alert (v0.6.206): fired once per entry into
+  /// a listed app, after the hidden state is already set —
+  /// frames are stopped, so nothing of this can be
+  /// streamed. Buzz (attention tier), the notification
+  /// record, the optional Home press, and the popup; the
+  /// popup is skipped while the stop menu is open (the
+  /// notification and the history count still land).
+  Future<void> _fireHiddenAppAlert(String? pkg) async {
+    HapticFeedback.mediumImpact();
+    final name = await _appLabel(pkg);
+    await NativeBridge.postOwnerNotification('名单应用被打开', '对方打开了「$name」，画面已暂停。');
+    if (await AppSettings.hiddenAppsAutoHome()) {
+      await NativeBridge.dispatchKey('home');
+    }
+    if (!mounted || _ended || _menuOpen) return;
+    _alertDialogOpen = true;
+    await showM3Dialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        _alertCloser = () {
+          final route = ModalRoute.of(dialogContext);
+          if (route != null && route.isCurrent) {
+            Navigator.of(dialogContext).pop();
+          }
+        };
+        return AlertDialog(
+          scrollable: true,
+          title: const Text('对方打开了不可见的应用'),
+          content: Text('「$name」在你的名单里，画面已暂停，对方看不到。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('知道了'),
+            ),
+          ],
+        );
+      },
+    );
+    _alertDialogOpen = false;
+    _alertCloser = null;
+  }
+
+  /// Closes the owner-alert popup if it is up (v0.6.206).
+  /// Called before the hidden state lifts (the poll's
+  /// ordering rule) and before the stop menu opens (the
+  /// menu supersedes the popup).
+  void _dismissHiddenAppAlert() {
+    if (_alertDialogOpen) _alertCloser?.call();
+  }
+
   /// The stop menu (v0.6.205): opened by the banner's
   /// 断开连接 button and by the floating bar (through the
   /// pump's pending check). The freeze is set FIRST, in this
@@ -3847,6 +3975,10 @@ class _HostSessionPageState extends State<HostSessionPage>
   /// freeze; dismissing the menu counts as continuing.
   Future<void> _openStopMenu() async {
     if (_menuOpen || _ended) return;
+    // The menu supersedes the owner-alert popup (v0.6.206):
+    // one modal at a time, and the menu is the one that
+    // decides what happens next.
+    _dismissHiddenAppAlert();
     _menuOpen = true;
     setState(() => _menuFrozen = true);
     HapticFeedback.lightImpact();
@@ -4097,39 +4229,25 @@ class _HostSessionPageState extends State<HostSessionPage>
                             alignment: Alignment.centerLeft,
                             child: Text('已暂停协助'),
                           )
-                        : _sensitivePaused
+                        : _appHidden
                             ? const Align(
-                                key: ValueKey<String>('paused'),
+                                key: ValueKey<String>('appHidden'),
                                 alignment: Alignment.centerLeft,
-                                child: Text('敏感应用已暂停共享'),
+                                child: Text('名单应用已暂停共享'),
                               )
-                            : _captureRevoked
-                                ? Column(
-                                    key: const ValueKey<String>('stopped'),
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Text('共享已被系统停止，点按钮重新开始。'),
-                                      const SizedBox(height: 12),
-                                      FilledButton(
-                                        onPressed:
-                                            _startBusy ? null : _startSharing,
-                                        child: const Text('开始共享屏幕'),
-                                      ),
-                                    ],
+                            : _sensitivePaused
+                                ? const Align(
+                                    key: ValueKey<String>('paused'),
+                                    alignment: Alignment.centerLeft,
+                                    child: Text('敏感应用已暂停共享'),
                                   )
-                                : _sharing
-                                    ? Align(
-                                        key: const ValueKey<String>('sharing'),
-                                        alignment: Alignment.centerLeft,
-                                        child: Text('共享中，已发送 $_sentFrames 帧。'),
-                                      )
-                                    : Column(
-                                        key: const ValueKey<String>('idle'),
+                                : _captureRevoked
+                                    ? Column(
+                                        key: const ValueKey<String>('stopped'),
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          const Text('点按钮开始共享，系统会弹窗确认。'),
+                                          const Text('共享已被系统停止，点按钮重新开始。'),
                                           const SizedBox(height: 12),
                                           FilledButton(
                                             onPressed: _startBusy
@@ -4138,7 +4256,30 @@ class _HostSessionPageState extends State<HostSessionPage>
                                             child: const Text('开始共享屏幕'),
                                           ),
                                         ],
-                                      ),
+                                      )
+                                    : _sharing
+                                        ? Align(
+                                            key: const ValueKey<String>(
+                                                'sharing'),
+                                            alignment: Alignment.centerLeft,
+                                            child:
+                                                Text('共享中，已发送 $_sentFrames 帧。'),
+                                          )
+                                        : Column(
+                                            key: const ValueKey<String>('idle'),
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              const Text('点按钮开始共享，系统会弹窗确认。'),
+                                              const SizedBox(height: 12),
+                                              FilledButton(
+                                                onPressed: _startBusy
+                                                    ? null
+                                                    : _startSharing,
+                                                child: const Text('开始共享屏幕'),
+                                              ),
+                                            ],
+                                          ),
                   ),
                 ],
               ),
@@ -4234,6 +4375,12 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
   /// from both automatic pauses; only the owner can resume,
   /// and this side gets no resume-request affordance.
   bool _ownerPaused = false;
+
+  /// Invisible-apps list hit (v0.6.206): the host's current
+  /// app is hidden by the owner's list. The face is neutral
+  /// by design — it never says which list, which mode, or
+  /// that the owner was alerted.
+  bool _appHidden = false;
   DateTime? _lastFrameAt;
   DateTime _lastActivity = DateTime.now();
   final List<DateTime> _frameTimes = <DateTime>[];
@@ -4342,6 +4489,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
     _capturePaused = false;
     _sensitivePaused = false;
     _ownerPaused = false;
+    _appHidden = false;
     // The transfer ledgers settle at the same boundary
     // (v0.6.93): a receive expectation or an unanswered
     // send from the previous leg must not live into this
@@ -4373,6 +4521,10 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
           }
           if (msg['t'] == 'ownerPaused') {
             setState(() => _ownerPaused = msg['on'] == true);
+            return;
+          }
+          if (msg['t'] == 'appHidden') {
+            setState(() => _appHidden = msg['on'] == true);
             return;
           }
           if (msg['t'] == 'keyResult') {
@@ -4647,13 +4799,18 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
 
   /// Remote input (gestures + quick keys) is narrower than
   /// the other controls (v0.6.54): while the host's sharing
-  /// is paused — sensitive app in front, capture revoked, or
-  /// the owner deliberately paused (v0.6.205) — this side is
-  /// looking at a frozen frame, so input would land blind.
+  /// is paused — sensitive app in front, capture revoked,
+  /// the owner deliberately paused (v0.6.205), or a listed
+  /// app in front (v0.6.206) — this side is looking at a
+  /// frozen frame, so input would land blind.
   /// Text and file sending keep _controlsLive: they never
   /// touch the host's foreground app.
   bool get _inputLive =>
-      _controlsLive && !_sensitivePaused && !_capturePaused && !_ownerPaused;
+      _controlsLive &&
+      !_sensitivePaused &&
+      !_capturePaused &&
+      !_ownerPaused &&
+      !_appHidden;
 
   String get _statusCategory {
     if (_peerGone) return 'gone';
@@ -4667,6 +4824,10 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
     // being helped outranks the automatic sensitive pause —
     // if both apply, this is the one they chose to show.
     if (_ownerPaused) return 'ownerPaused';
+    // List hit (v0.6.206): mutually exclusive with the
+    // sensitive pause by construction (the host's decision
+    // returns one reason); ranked above it for determinism.
+    if (_appHidden) return 'appHidden';
     if (_sensitivePaused) return 'sensitive';
     if (_frameStale) return 'stale';
     return 'connected';
@@ -4683,6 +4844,8 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
         return '对方的屏幕共享被系统暂停，等对方重新开始。';
       case 'ownerPaused':
         return '对方已暂停协助';
+      case 'appHidden':
+        return '当前应用已被对方设为不可见';
       case 'sensitive':
         return '敏感应用已暂停共享';
       case 'stale':

@@ -35,7 +35,9 @@ void main() {
     // bottom control bar joined in v0.6.203, the scan-report
     // card in v0.6.204); the 24 pair is the two centred
     // placeholder faces (scanner error, frame wait).
-    expect(_count('EdgeInsets.all(16)'), 34);
+    // The hidden-apps page (v0.6.206) added five: its
+    // list padding, mode card, two picker faces, note card.
+    expect(_count('EdgeInsets.all(16)'), 39);
     expect(_count('EdgeInsets.all(24)'), 2);
     // Block gaps: the two card steps plus the micro steps.
     // Height 12 gained one net site in v0.6.203: the scanner
@@ -47,9 +49,9 @@ void main() {
     // card's section break), height 8 +1 (its title gap),
     // height 4 +1 (the annotation gap), width 8 +2 (its
     // two icon rows).
-    expect(_count('SizedBox(height: 12'), 32);
+    expect(_count('SizedBox(height: 12'), 35);
     expect(_count('SizedBox(height: 16'), 18);
-    expect(_count('SizedBox(height: 8'), 30);
+    expect(_count('SizedBox(height: 8'), 31);
     expect(_count('SizedBox(height: 4'), 17);
     expect(_count('SizedBox(width: 8'), 24);
   });

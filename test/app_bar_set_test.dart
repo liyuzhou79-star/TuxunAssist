@@ -44,14 +44,15 @@ int _count(String needle) => needle.allMatches(_lib()).length;
 
 void main() {
   test('every scaffold carries exactly one app bar', () {
-    expect(_count('Scaffold('), 11);
-    expect(_count('AppBar('), 11);
+    expect(_count('Scaffold('), 12);
+    expect(_count('AppBar('), 12);
   });
 
-  test('title forms: constant 9, dynamic 1, brand 1', () {
+  test('title forms: constant 10, dynamic 1, brand 1', () {
     // One-liner constant titles (the scanner's bar became
-    // a one-liner in v0.6.203 when its actions moved out).
-    expect(_count('AppBar(title: const Text('), 8);
+    // a one-liner in v0.6.203 when its actions moved out;
+    // the hidden-apps page joined in v0.6.206).
+    expect(_count('AppBar(title: const Text('), 9);
     // Constant title on the one multi-line action bar.
     expect(_count('AppBar( title: const Text('), 1);
     // The controller's live session title.

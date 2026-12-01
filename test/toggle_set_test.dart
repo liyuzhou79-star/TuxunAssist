@@ -1,8 +1,10 @@
-// v0.6.196 toggle set pass: this app has exactly three
-// user-flippable controls, and each one's FORM is its
-// meaning. A switch is a persistent setting — the only
-// two switches are the settings page's SwitchListTiles,
-// each writing straight to AppSettings
+// v0.6.196 toggle set pass: this app's user-flippable
+// controls are few, and each one's FORM is its
+// meaning. A switch is a persistent setting — the
+// switches are SwitchListTiles (two on the settings
+// page; a third, the invisible-apps auto-home, joined
+// on the hidden-apps page in v0.6.206), each writing
+// straight to AppSettings
 // (SharedPreferences) so the choice survives a restart.
 // A checkbox is a one-time "I have read and accept" —
 // the only checkbox is the anti-fraud acknowledgment,
@@ -12,9 +14,10 @@
 // switch would dress a per-launch safety read as a
 // saved preference. There is no raw Switch anywhere —
 // every 'Switch(' hit in lib/ is the fadeSwitch motion
-// helper (tabled in v0.6.185) — no radio group (the one
-// multi-value preference, stream quality, is a
-// SegmentedButton that also persists), and no slider.
+// helper (tabled in v0.6.185) — no radio group (the
+// multi-value preferences — stream quality, and the
+// invisible-apps mode since v0.6.206 — are
+// SegmentedButtons that also persist), and no slider.
 // The permissions page deliberately has no toggles: a
 // permission is system-owned state the app can only
 // detect and deep-link to, never switch. This ledger
@@ -34,12 +37,14 @@ String _lib() => Directory('lib')
 int _count(String needle) => needle.allMatches(_lib()).length;
 
 void main() {
-  test('switches are exactly the two persisted settings', () {
-    expect(_count('SwitchListTile('), 2);
+  test('switches are exactly the three persisted settings', () {
+    expect(_count('SwitchListTile('), 3);
     expect(_count("title: const Text('会话时保持屏幕常亮')"), 1);
     expect(_count("title: const Text('启动时提醒连接 Shizuku')"), 1);
+    expect(_count("title: const Text('名单应用打开时自动回到桌面')"), 1);
     expect(_count('AppSettings.setKeepScreenOn'), 1);
     expect(_count('AppSettings.setShizukuPromptOnLaunch'), 1);
+    expect(_count('AppSettings.setHiddenAppsAutoHome'), 1);
   });
 
   test('the only checkbox is the anti-fraud acknowledgment', () {
@@ -58,8 +63,12 @@ void main() {
     expect(_count('Slider('), 0);
   });
 
-  test('the one multi-value preference is a segmented button', () {
+  test('the multi-value preferences are segmented buttons', () {
     expect(_count('SegmentedButton<int>('), 1);
     expect(_count('AppSettings.setStreamWidth'), 1);
+    // The invisible-apps mode (v0.6.206): the second
+    // multi-value preference takes the same form.
+    expect(_count('SegmentedButton<String>('), 1);
+    expect(_count('AppSettings.setHiddenAppsMode'), 1);
   });
 }

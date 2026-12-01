@@ -34,20 +34,23 @@ String _lib() => Directory('lib')
 int _count(String needle) => needle.allMatches(_lib()).length;
 
 void main() {
-  test('raw list tiles are fifteen, beside the two toggle forms', () {
-    expect(_count('ListTile('), 18);
-    expect(_count('SwitchListTile('), 2);
+  test('raw list tiles are seventeen, beside the two toggle forms', () {
+    // v0.6.206 added two raw sites: the settings 名单
+    // entry (navigation) and the hidden-apps picker row
+    // (a tap-to-toggle pick row, kin to the device rows).
+    expect(_count('ListTile('), 21);
+    expect(_count('SwitchListTile('), 3);
     expect(_count('CheckboxListTile('), 1);
     expect(
       _count('ListTile(') -
           _count('SwitchListTile(') -
           _count('CheckboxListTile('),
-      15,
+      17,
     );
   });
 
-  test('chevrons are the eight tile arrows plus the hero arrow', () {
-    expect(_count('Icons.chevron_right'), 9);
+  test('chevrons are the nine tile arrows plus the hero arrow', () {
+    expect(_count('Icons.chevron_right'), 10);
   });
 
   test('the twin rows keep their leading icons', () {
