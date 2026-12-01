@@ -1,0 +1,60 @@
+// v0.6.182 spacing-rhythm set pass: paddings and gaps speak one
+// rhythm (page 16, card padding 16, block gaps 4/8/12/16, section
+// break 20). The off-rhythm values that remain are tabled families,
+// not drift. Read-the-source ledger in the theme_tokens_test style.
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+String _lib() => Directory('lib')
+    .listSync()
+    .whereType<File>()
+    .where((f) => f.path.endsWith('.dart'))
+    .map((f) => f.readAsStringSync())
+    .join('\n');
+
+int _count(String needle) => needle.allMatches(_lib()).length;
+
+void main() {
+  test('the v0.6.182 drift forms are gone', () {
+    // Home hero-stack gaps were the only card-stack gaps outside
+    // {12, 16, 20}; the hero padding (22, 26) exceeded the design
+    // card's own 16-24 card-padding range and its avatar gap 18 was
+    // an app-wide singleton; the host banner's fps line had the
+    // app's only sub-4 spacing.
+    expect(_count('SizedBox(height: 14'), 0);
+    expect(_count('SizedBox(width: 18'), 0);
+    expect(_count('horizontal: 22, vertical: 26'), 0);
+    expect(_count('EdgeInsets.only(top: 2)'), 0);
+    // The hero now sits at the top of the carded range.
+    expect(_count('horizontal: 24, vertical: 24'), 1);
+  });
+
+  test('the rhythm standards hold their counts', () {
+    // Card padding is one value everywhere; the 24 pair is the two
+    // centred placeholder faces (scanner error, frame wait).
+    expect(_count('EdgeInsets.all(16)'), 32);
+    expect(_count('EdgeInsets.all(24)'), 2);
+    // Block gaps: the two card steps plus the micro steps.
+    expect(_count('SizedBox(height: 12'), 29);
+    expect(_count('SizedBox(height: 16'), 17);
+    expect(_count('SizedBox(height: 8'), 29);
+    expect(_count('SizedBox(height: 4'), 16);
+    expect(_count('SizedBox(width: 8'), 22);
+  });
+
+  test('the deliberate off-rhythm families keep their counts', () {
+    // Small-icon (16-18dp) inline rows: elapsed timer, controller
+    // lock status, accessibility hint.
+    expect(_count('SizedBox(width: 6'), 3);
+    // Text-list item gaps: the anti-fraud numbered list and the
+    // about bullet list, twins with an 8 title gap.
+    expect(_count('SizedBox(height: 6'), 7);
+    // Medium-visual rows: title app icon, discovery icon, connect
+    // spinner, countdown ring — the gap scales with the visual.
+    expect(_count('SizedBox(width: 10'), 4);
+    // Section breaks: home lower group, permissions optional
+    // section.
+    expect(_count('SizedBox(height: 20'), 2);
+  });
+}

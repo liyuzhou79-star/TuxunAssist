@@ -3512,7 +3512,7 @@ class _HostSessionPageState extends State<HostSessionPage>
                       style: Theme.of(context).textTheme.bodySmall),
                   if (_peerFps != null && _peerFps! > 0)
                     Padding(
-                      padding: const EdgeInsets.only(top: 2),
+                      padding: const EdgeInsets.only(top: 4),
                       child: Text(
                         '对方画面${formatFps(_peerFps!)}',
                         style: Theme.of(context).textTheme.bodySmall,

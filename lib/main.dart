@@ -15,7 +15,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.181';
+const String kAppVersion = '0.6.182';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -293,7 +293,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               onTap: _openJoin,
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           Entrance(
             key: const ValueKey('homeHost'),
             delayMs: 60,
@@ -307,7 +307,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
           ),
           if (_latest != null) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             Entrance(
               key: const ValueKey('homeLatest'),
               delayMs: 120,
@@ -465,7 +465,7 @@ class _HeroCardState extends State<_HeroCard> {
               widget.onTap();
             },
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
               child: Row(
                 children: [
                   CircleAvatar(
@@ -474,7 +474,7 @@ class _HeroCardState extends State<_HeroCard> {
                     child:
                         Icon(widget.icon, size: 30, color: widget.foreground),
                   ),
-                  const SizedBox(width: 18),
+                  const SizedBox(width: 16),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
