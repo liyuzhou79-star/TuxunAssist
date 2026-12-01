@@ -17,7 +17,8 @@ class SettingsPage extends StatefulWidget {
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends State<SettingsPage> {
+class _SettingsPageState extends State<SettingsPage>
+    with WidgetsBindingObserver {
   String _shizuku = 'unavailable';
   String _root = 'unavailable';
 
@@ -31,6 +32,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
     // Shizuku status comes from the shared service (v0.6.3):
     // refresh on entry, then follow every change while open.
@@ -73,10 +75,40 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     ShizukuStatusService.instance.removeListener(_onShizukuChanged);
     RootStatusService.instance.removeListener(_onRootChanged);
     _nameInput.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    // Resume re-reads (v0.6.157): this page was the one
+    // status-displaying page with no resume trigger, so two
+    // externally-mutable values went stale behind it — the
+    // system device name (renamed in system settings; the
+    // name row's hint kept the page-entry value, the cache
+    // v0.6.94 recorded as out of scope when it fixed the
+    // diagnostics line) and the Shizuku / Root service
+    // states (authorized in their own apps; nothing ever
+    // refreshed the services, so the tier row stood still
+    // until the page was re-entered). Both are display-only
+    // (effective values are read fresh at use, v0.6.98),
+    // but a stale display is the v0.6.29 family. The four
+    // stored settings need no resume read: this page is
+    // their only writer (v0.6.98).
+    _refreshSystemName();
+    ShizukuStatusService.instance.refresh();
+    RootStatusService.instance.refresh();
+  }
+
+  Future<void> _refreshSystemName() async {
+    final system = await NativeBridge.deviceName();
+    if (mounted && system != _systemName) {
+      setState(() => _systemName = system);
+    }
   }
 
   /// Copy a plain-text status snapshot for troubleshooting
