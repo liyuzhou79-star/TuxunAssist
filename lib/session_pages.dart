@@ -1653,6 +1653,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                   Center(
                     child: AnimatedSwitcher(
                       duration: motionDuration(context, 300),
+                      reverseDuration: motionDuration(context, 200),
                       transitionBuilder: (child, animation) => FadeTransition(
                         opacity: CurvedAnimation(
                             parent: animation, curve: kEmphasizedDecelerate),
@@ -1768,6 +1769,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                         child: AnimatedOpacity(
                           opacity: expired ? 0.38 : 1.0,
                           duration: motionDuration(context, 200),
+                          curve: kEmphasizedDecelerate,
                           child: QrImageView(
                             data: qrData,
                             version: QrVersions.auto,
@@ -1789,6 +1791,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           ),
           AnimatedSwitcher(
             duration: motionDuration(context, 300),
+            reverseDuration: motionDuration(context, 200),
             transitionBuilder: (child, animation) => FadeTransition(
               opacity: CurvedAnimation(
                   parent: animation, curve: kEmphasizedDecelerate),

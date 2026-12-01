@@ -9541,8 +9541,104 @@ M3 默认 iconSize 皆 24；带字按钮的图
   iconSize 覆盖保持零——以后任何图
   标私自定尺寸先红在台账上。
 
+### 动画时长与曲线成套复查（v0.6.185）
+
+全应用的动画时长与曲线合成一面。
+令牌只住 motion.dart：三条曲线
+（强调减速/强调加速/按压回弹）与
+减动态门 motionDuration；lib 内零
+Curves.、零裸 Cubic（三处 Cubic
+全在 motion.dart 的令牌定义里）。
+
+- 时长档（皆经减动态门，系统开减
+  动态即归零）：160 ×1 主页双主卡
+  按压缩放；200 一档——fadeSwitch
+  文字切换 ×14 与配对二维码失效变
+  暗；300 一档——fadeSwitch ×3、
+  AnimatedSize ×5、裸 Animated-
+  Switcher ×3、对话框入场；450 ×1
+  主页入场（Entrance，自带减动态
+  检查）；600 ×2 数值平滑孪生（倒
+  计时圆环、控制端帧率数字）。
+- 曲线档：入场与状态切换一律强调
+  减速；退出走 fadeSwitch 的强调
+  加速（反向时长 = 正向 2/3）；按
+  压回弹只此一处（主页双主卡松
+  手）。
+- 实修一：配对二维码失效变暗是全
+  应用唯一没给曲线的动画——
+  AnimatedOpacity 不写 curve 时框
+  架默认线性（对回随附工具链源码
+  implicit_animations.dart：曲线默
+  认 Curves.linear），与全应用强
+  调减速一档不合。补 curve: 强调
+  减速，时长 200、变暗目标 0.38
+  （v0.6.105）都不变。
+- 实修二：三处裸 AnimatedSwitcher
+  （配对码文字 ×2 孪生、连接请求
+  卡 ×1）没写 reverseDuration，退
+  出按框架默认等于正向 300，与
+  fadeSwitch 已立的「退出 = 正向
+  2/3」令牌规矩不合。三处补
+  reverseDuration = 200（=
+  (300×2)÷3，与 fadeSwitch 同公
+  式），入场 300 与自定义过渡
+  （码文字淡入+缩放 0.96、请求卡
+  淡入+下滑）全不变，两处码文字
+  切换保持逐字孪生。
+- 保留（对清）：AnimatedSize ×5
+  不设反向时长——尺寸是连续量动
+  画、没有退出中的子件，2/3 规矩
+  只管子件换入换出，两向同速是对
+  的；showM3Dialog 只有一个
+  transitionDuration 300 两向共
+  用——showGeneralDialog 没有独
+  立的反向时长参数，框架形态如
+  此；页面切换 Zoom 构建器、
+  SnackBar、Dismissible 皆框架默
+  认，无一处覆盖。
+- 集外：全部 Timer/超时/延时的
+  Duration 是功能计时不是动画
+  （心跳 3 秒、帧泵 250 毫秒、握
+  手与连接等待超时、NSD 轮询、
+  投屏状态轮询、入场错峰延时——
+  错峰延时本身受 Entrance 的减动
+  态检查管辖），不进动画表。
+- 新 test/motion_tokens_test.dart
+  钉：Curves. 零、Cubic 只在令牌
+  定义 3 处、curve 强调减速计数、
+  motionDuration 各档计数（160
+  ×1、200 ×1、300 ×8、600 ×2）、
+  fadeSwitch 两档（ms 200 ×14、
+  300 ×3）、reverseDuration 新形
+  ×3 与 fadeSwitch 公式 ×1、裸
+  duration 动画参数零——以后任
+  何动画绕开减动态门或私自定时
+  长/曲线，先红在台账上。
+
 ## 落地对照（每版交付时更新）
 
+- v0.6.185 动画时长与曲线成套复查落地：全应用动
+  画时长与曲线合成一面——令牌只住 motion.dart
+  （三条曲线 + 减动态门），lib 内零 Curves.、零
+  裸 Cubic，全部 duration 参数皆经 motionDuration
+  （唯一 const 例外是 Entrance 控制器，自带减动
+  态检查）。时长五档对清：160 按压缩放 ×1、200
+  文字切换与变暗一档、300 状态切换一档、450 入
+  场 ×1、600 数值平滑孪生 ×2；fadeSwitch 两档
+  ms 200 ×14、300 ×3。实修 2 类：配对二维码失
+  效变暗补上强调减速曲线（此前是全应用唯一线性
+  动画，框架默认，对回工具链源码）；三处裸
+  AnimatedSwitcher 补 reverseDuration 200，对齐
+  「退出 = 正向 2/3」令牌规矩（码文字孪生保持逐
+  字一致，自定义过渡不变）。保留对清：Animated-
+  Size 两向同速（连续量、无退出子件）、对话框单
+  时长两向共用（框架无独立反向参数）、页面切换/
+  SnackBar/Dismissible 框架默认；功能计时（心
+  跳/帧泵/超时/轮询）不进动画表。新 motion_
+  tokens_test 钉曲线与各档计数、反向时长新形与
+  裸 duration 零计数。180 Dart + 19 Rust 本地绿，
+  待 CI 双绿。
 - v0.6.184 图标尺寸成套复查落地：全应用图
   标尺寸合成一面——机制对回随附工具链源码
   （零 IconTheme/零 iconSize 覆盖，裸图
