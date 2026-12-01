@@ -2074,6 +2074,16 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
           _devices.removeWhere((_, v) => v['name'] == event['name']);
         }
       });
+    }, onError: (_, __) {
+      // Deliberate swallow (v0.6.151): the native sink only
+      // ever sends success events, but an event-channel error
+      // envelope (platform teardown, say) bypasses the total
+      // transform in NativeBridge.nsdEvents and would surface
+      // here as an unhandled async error — the gap the
+      // v0.6.131 card already noted. There is nothing to
+      // settle: the 2 s status poll owns the status line and
+      // the device list is best-effort display, so an error
+      // must neither clear the list nor fight the poll.
     });
   }
 
