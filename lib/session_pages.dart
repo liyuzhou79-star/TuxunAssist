@@ -786,6 +786,9 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   Future<SessionCrypto>? _cryptoFuture;
   ServerSocket? _server;
   bool _listenFailed = false;
+  // In-flight gate for the listen retry (v0.6.161), same spec
+  // as the session page's _startBusy (v0.6.108).
+  bool _serverBusy = false;
   String? _ip;
   String _status = '正在准备…';
   JoinRequest? _pending;
@@ -910,12 +913,28 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
 
   /// Retry after a failed listen start (v0.6.13).
   Future<void> _retryServer() async {
-    final ok = await _startServer();
-    if (!mounted) return;
-    setState(() {
-      _listenFailed = !ok;
-      _status = ok ? '把码给对方，等对方连接。' : '监听没能启动，对方连不进来。';
-    });
+    // In-flight gate (v0.6.161): this was the page's last
+    // unguarded async flow (the v0.6.103/108 family). The
+    // button stays live during the bind await, and a double
+    // tap binds TWO listeners — shared:true lets both
+    // succeed, _server keeps only the second, and dispose
+    // closes only that one. The leaked listener keeps
+    // answering hellos against this dead page's pairing: a
+    // joiner holding the LIVE page's code can be routed to
+    // it and refused as a wrong code (counted against the
+    // dead pairing's lock, too).
+    if (_serverBusy) return;
+    _serverBusy = true;
+    try {
+      final ok = await _startServer();
+      if (!mounted) return;
+      setState(() {
+        _listenFailed = !ok;
+        _status = ok ? '把码给对方，等对方连接。' : '监听没能启动，对方连不进来。';
+      });
+    } finally {
+      if (mounted) _serverBusy = false;
+    }
   }
 
   void _regenerate() {
@@ -1155,6 +1174,18 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
             hasPending: _pending != null, sessionActive: _sessionActive)) {
           channel.sendJson(<String, dynamic>{'t': 'reject', 'why': 'user'});
           await channel.destroy();
+          // The verify above CONSUMED the single-use code
+          // (v0.6.161): reachable with a verified hello only
+          // while a session is up — in practice a resumed
+          // leg, whose end does NOT regenerate (v0.6.33
+          // assumed resume leaves the on-screen code alone,
+          // but a fresh hello inside the window spends it).
+          // Swap in a fresh code now: the fields change
+          // silently under the session page (its crypto and
+          // the ResumeGuard are separate objects), and the
+          // page the user returns to shows a live code
+          // instead of a spent one presented as live.
+          _regenerate();
           return;
         }
         final request = JoinRequest(
@@ -1201,6 +1232,14 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
             // waiting even after the request had ended.
             final peerGone = _pendingPeerGone;
             _pendingPeerGone = false;
+            // The rejected requester verified against the
+            // on-screen code, which consumed it (v0.6.161):
+            // issue a fresh one, the same rule the accepted
+            // path applies when its session ends — otherwise
+            // the card keeps presenting a spent code as live
+            // and the next person reads it into a 'used'
+            // refusal this page never mentions.
+            _regenerate();
             setState(() {
               _pending = null;
               _status = hostRejectStatusText(peerGone: peerGone);
@@ -1256,6 +1295,16 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           // joiner hears nothing and times out honestly.
           _sessionActive = false;
           await channel.destroy();
+          // The code was still consumed by the verify
+          // (v0.6.161): swap in a fresh one and put the
+          // status line back to waiting — it otherwise keeps
+          // claiming a request is waiting for a decision
+          // that already failed. _regenerate is field-only,
+          // safe even if the page is on its way out.
+          _regenerate();
+          if (mounted) {
+            setState(() => _status = '把码给对方，等对方连接。');
+          }
           return;
         }
         final secure = SecureChannel(channel, crypto);
@@ -1766,7 +1815,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton(
-                        onPressed: _retryServer,
+                        onPressed: _serverBusy ? null : _retryServer,
                         child: const Text('重新开启监听'),
                       ),
                     ),
