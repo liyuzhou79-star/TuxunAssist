@@ -15,7 +15,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.167';
+const String kAppVersion = '0.6.168';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -232,6 +232,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final connect = await showM3Dialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('检测到 Shizuku 正在运行'),
         content: const Text('连接后，远程点击和按键会更稳。是否现在连接？'),
         actions: [

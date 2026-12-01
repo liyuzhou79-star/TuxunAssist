@@ -137,6 +137,47 @@ void main() {
     expect(sanitizeFileName(''), 'file');
   });
 
+  test('sanitizeFileName caps length at kMaxFileNameLength graphemes', () {
+    // At the cap the name passes through untouched.
+    final atCap = 'a' * kMaxFileNameLength;
+    expect(sanitizeFileName(atCap), atCap);
+    // Past the cap it is truncated to exactly the cap, so the
+    // offer dialog, the save path and the received-file card
+    // (all fed by this one value) stay bounded (v0.6.168).
+    final capped = sanitizeFileName('a' * (kMaxFileNameLength + 50));
+    expect(capped.length, kMaxFileNameLength);
+    // The cap counts graphemes, not code units: an emoji name
+    // is never split mid-surrogate.
+    final emoji = sanitizeFileName('😀' * (kMaxFileNameLength + 10));
+    expect(emoji, '😀' * kMaxFileNameLength);
+    // Path stripping still happens before the cap.
+    expect(
+      sanitizeFileName('/x/${'b' * (kMaxFileNameLength + 5)}.txt')
+          .length,
+      kMaxFileNameLength,
+    );
+  });
+
+  test('receivedTextMaxHeight scales with the viewport and clamps', () {
+    expect(receivedTextMaxHeight(800), 240.0);
+    expect(receivedTextMaxHeight(400), 120.0);
+    // Tiny heights keep the floor, huge heights the ceiling.
+    expect(receivedTextMaxHeight(300), 120.0);
+    expect(receivedTextMaxHeight(2000), 260.0);
+  });
+
+  test('bigQrSize keeps the whole dialog on short screens', () {
+    // Tall portrait keeps the full-size code.
+    expect(bigQrSize(900), 260.0);
+    expect(bigQrSize(640), 260.0);
+    // Landscape heights shrink the code by the dialog's
+    // non-QR budget (208) instead of overflowing.
+    expect(bigQrSize(400), 192.0);
+    expect(bigQrSize(360), 152.0);
+    // The floor keeps the code scannable on tiny screens.
+    expect(bigQrSize(300), 120.0);
+  });
+
   test('receivedFileDisplaySize reports the actual payload size', () {
     // Every padding shape: 1, 2 and 3-byte payloads encode with
     // two, one and zero '=' respectively.

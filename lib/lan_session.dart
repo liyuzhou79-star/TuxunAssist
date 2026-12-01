@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:characters/characters.dart';
+
 import 'native_bridge.dart';
 import 'security_core.dart';
 
@@ -490,12 +492,47 @@ String hostRejectStatusText({required bool peerGone}) {
   return '把码给对方，等对方连接。';
 }
 
-/// Strip any path components from a peer-supplied file name.
+/// Cap on a peer-supplied file name's length, in grapheme
+/// clusters (v0.6.168). The sanitizer is the one choke point:
+/// the name the receiver confirms in the offer dialog, the
+/// name the file is saved under and the name the received-
+/// file card shows are all this one value (v0.6.145), so a
+/// cap here bounds all three surfaces at once. Without it a
+/// foreign sender could offer a name long enough to wrap
+/// the confirm dialog and the card to any height.
+const int kMaxFileNameLength = 100;
+
+/// Strip any path components from a peer-supplied file name
+/// and cap its length at [kMaxFileNameLength] graphemes.
 String sanitizeFileName(String name) {
   final base = name.replaceAll('\\', '/').split('/').last.trim();
   if (base.isEmpty || base == '.' || base == '..') return 'file';
-  return base;
+  final chars = base.characters;
+  return chars.length <= kMaxFileNameLength
+      ? base
+      : chars.take(kMaxFileNameLength).toString();
 }
+
+/// Max height of the received-text card's text region, from
+/// the viewport height (v0.6.168). The text itself is capped
+/// at 500 graphemes, but 500 newlines would otherwise render
+/// a card thousands of dp tall — a giant card inside the
+/// host page's list, and a hard overflow inside the
+/// controller page's non-scrolling column. Past this height
+/// the text scrolls inside the card instead.
+double receivedTextMaxHeight(double viewportHeight) =>
+    (viewportHeight * 0.30).clamp(120.0, 260.0).toDouble();
+
+/// Side length of the big-QR dialog's QR code, from the
+/// viewport height (v0.6.168). 208 dp is the dialog's
+/// non-QR vertical budget at 1.0 text scale (hint line,
+/// countdown line, gaps, content padding, action row,
+/// dialog insets): sizing the QR to what remains keeps the
+/// whole code on screen in landscape, where the fixed
+/// 260 dp side overflowed. Tall portrait screens keep the
+/// full 260 dp.
+double bigQrSize(double viewportHeight) =>
+    (viewportHeight - 208.0).clamp(120.0, 260.0).toDouble();
 
 /// Length-prefixed frame writer/reader over a [Socket].
 class FrameChannel {

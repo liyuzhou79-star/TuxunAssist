@@ -122,6 +122,7 @@ class _BigCodeDialogState extends State<_BigCodeDialog> {
       letterSpacing: 4,
     );
     return AlertDialog(
+      scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

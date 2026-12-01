@@ -75,6 +75,7 @@ class _TextInputDialogState extends State<_TextInputDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       title: const Text('发文字给对方'),
       content: TextField(
         controller: _input,
@@ -131,6 +132,7 @@ class _RenameDeviceDialogState extends State<_RenameDeviceDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       title: const Text('设备备注名'),
       content: TextField(
         controller: _input,
@@ -190,7 +192,21 @@ class _ReceivedTextCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 4),
-            SelectableText(text),
+            // The text region is height-capped and scrolls
+            // internally (v0.6.168): the 500-grapheme cap
+            // alone does not bound the rendered height —
+            // a text full of newlines would otherwise grow
+            // this card without limit (a hard overflow in
+            // the controller page's non-scrolling column).
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: receivedTextMaxHeight(
+                    MediaQuery.sizeOf(context).height),
+              ),
+              child: SingleChildScrollView(
+                child: SelectableText(text),
+              ),
+            ),
             const SizedBox(height: 8),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
@@ -456,6 +472,7 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
       ok = await showM3Dialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
+          scrollable: true,
           title: const Text('对方想发来文件'),
           content: Text('$name\n${formatBytes(size)}'),
           actions: [
@@ -727,6 +744,7 @@ class _BigQrDialogState extends State<_BigQrDialog> {
     final scheme = theme.colorScheme;
     final expired = _expired;
     return AlertDialog(
+      scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -739,7 +757,11 @@ class _BigQrDialogState extends State<_BigQrDialog> {
               child: QrImageView(
                 data: _data,
                 version: QrVersions.auto,
-                size: 260,
+                // Sized to the viewport height (v0.6.168):
+                // the fixed 260 side overflowed the dialog
+                // on short (landscape) screens; the whole
+                // code must stay in one view to be scanned.
+                size: bigQrSize(MediaQuery.sizeOf(context).height),
               ),
             ),
           ),
@@ -1421,6 +1443,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     final ok = await showM3Dialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('清除协助记录？'),
         content: const Text('只清除这台手机上「别人协助你」的记录。'),
         actions: [
@@ -1909,6 +1932,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                         confirmDismiss: (_) => showM3Dialog<bool>(
                           context: context,
                           builder: (ctx) => AlertDialog(
+                            scrollable: true,
                             title: const Text('删除这条协助记录？'),
                             content: const Text('只删这台手机上的这条记录。'),
                             actions: [
@@ -1998,6 +2022,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
     final ok = await showM3Dialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('清除协助记录？'),
         content: const Text('只清除这台手机上「你协助别人」的记录。'),
         actions: [
@@ -2185,6 +2210,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
     final ok = await showM3Dialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('清除最近设备？'),
         content: const Text('只清除这台手机上的记录。'),
         actions: [
@@ -2546,6 +2572,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                         confirmDismiss: (_) => showM3Dialog<bool>(
                           context: context,
                           builder: (ctx) => AlertDialog(
+                            scrollable: true,
                             title: const Text('删除这条设备记录？'),
                             content: Text('只删这台手机上的「${r.displayName}」记录。'),
                             actions: [
@@ -2805,6 +2832,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                         confirmDismiss: (_) => showM3Dialog<bool>(
                           context: context,
                           builder: (ctx) => AlertDialog(
+                            scrollable: true,
                             title: const Text('删除这条协助记录？'),
                             content: const Text('只删这台手机上的这条记录。'),
                             actions: [
