@@ -11781,7 +11781,62 @@ DateTime _startedAt = DateTime.now();'
 .now().difference(_start).inSeconds) 1；
 「已进行 」1。本版无行为变更。
 
+## 三阶跨面复查 #11：剩余时间呈现设计（v0.6.218）
+
+#6/#7 钉的是配对码的文字与过期时刻来源；
+#11 钉从那个时刻算出来的「还剩几秒」
+在各处是不是同一个数，以及别把另一种
+倒计时（重连 30 秒）混进来。
+
+对照（审计结论）：
+
+- 三处计算、一个输入：剩余秒数有三处
+  计算——卡片上的倒计时组件、大码弹
+  窗、大码二维码弹窗——但三处都是同
+  一个 expiresAtUnix 的纯函数（各自减
+  当前时刻），没有任何一处自己存一份
+  「还剩多少」的副本状态。弹窗打开晚
+  几秒，数字自然就少几秒，不存在弹窗
+  显示旧剩余的可能。
+- 换新码不留旧数：倒计时组件按
+  expiresAtUnix 挂 ValueKey（v0.6.142
+  口径），重新生成即整组件换新状态，
+  旧剩余不可能残留在新码上。
+- 重连倒计时是另一个事实：会话里的
+  「连接中断，正在重连…（还剩 N 秒）」
+  数的是重连窗口的截止时刻
+  （_reconnectDeadline），走独立的
+  reconnectStatusText 助手，与配对过期
+  时刻零关系——同词不同事实，来源分
+  家正是应该的，本版钉住两边互不串。
+
+钉账（test/countdown_value_surfaces_test
+.dart）：组件计算式 'widget.expiresAtUnix
+- DateTime.now()' 1；大码计算式
+'widget.expiresAtUnix! - _nowUnix' 1；
+大 QR 计算式 '(_expiresAt ?? 0) -
+_nowUnix' 1；'reconnectStatusText(' 2
+（1 定义＋1 调用）；重连句式
+「正在重连…（还剩」1。本版无行为变更。
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.218 三阶跨面 #11 剩余
+  落地：审计确认三算一源——
+  卡片倒计时/大码弹窗/大 QR
+  弹窗三处剩余秒数都是同一
+  expiresAtUnix 的纯函数、无
+  副本状态，弹窗晚开数字自
+  然变小；换码 ValueKey 整组
+  件换新（v0.6.142）不留旧
+  数；重连倒计时是另一事实
+  （_reconnectDeadline +
+  reconnectStatusText 独立
+  句），与配对过期零串扰、钉
+  住分家。新钉账
+  countdown_value_surfaces
+  （4 测）逐项锁计数。本版无
+  行为变更；本地门全绿后发布。
 
 - v0.6.217 三阶跨面 #10 已进行
   落地：审计确认单钟——
