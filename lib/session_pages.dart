@@ -4937,7 +4937,12 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                         duration: motionDuration(context, 600),
                         curve: kEmphasizedDecelerate,
                         builder: (context, value, _) => Text(
-                          '约 ${value.toStringAsFixed(1)} 帧/秒 · ',
+                          // Through formatFps (v0.6.210): the
+                          // live readout and the recorded fps
+                          // share ONE format definition — the
+                          // hand-built twin that lived here
+                          // could have drifted silently.
+                          '${formatFps(value)} · ',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ),
