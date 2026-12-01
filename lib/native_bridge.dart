@@ -372,6 +372,24 @@ class NativeBridge {
     }
   }
 
+  /// Takes the pending 扫码报号 deep link (v0.6.203), if the
+  /// app was opened through one: a map with 'ip' (and 'port',
+  /// informational only), or null. Taking clears it natively,
+  /// so a link is consumed exactly once; validation of the
+  /// address itself is the caller's (joinLinkIp).
+  static Future<Map<String, dynamic>?> takePendingJoinLink() async {
+    try {
+      final r = await _channel
+          .invokeMethod<Map<dynamic, dynamic>>('takePendingJoinLink');
+      if (r == null) return null;
+      return r.map((k, v) => MapEntry(k.toString(), v));
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   static Future<Map<String, int>> screenSize() async {
     try {
       final res = await _channel.invokeMapMethod<String, dynamic>('screenSize');

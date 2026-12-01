@@ -36,8 +36,9 @@ void main() {
     expect(_count('size: 36'), 1);
     // Placeholder faces: scanner error + waiting for first frame.
     expect(_count('size: 44'), 2);
-    // Adjacent, not an icon: the host pairing QR image size.
-    expect(_count('size: 180'), 1);
+    // Adjacent, not icons: the two 180 QR images (pairing
+    // card + scan-report card, spec twins since v0.6.204).
+    expect(_count('size: 180'), 2);
   });
 
   test('the private small scales removed in this pass stay gone', () {

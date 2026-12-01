@@ -64,6 +64,17 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- 扫码报号 deep link (v0.6.203): the visitor page's
+                 "open in TuxunAssist" button. Carries only the host
+                 address — no pairing code, no auto-connect; the
+                 Dart side validates the address and merely prefills
+                 the join form. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="tuxunassist" android:host="join"/>
+            </intent-filter>
         </activity>
         <!-- Required by Shizuku (per the official demo): the Shizuku
              server delivers its binder into this app through this

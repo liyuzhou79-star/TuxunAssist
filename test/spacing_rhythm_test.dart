@@ -32,20 +32,26 @@ void main() {
 
   test('the rhythm standards hold their counts', () {
     // Card padding is one value everywhere (the scanner's
-    // bottom control bar joined in v0.6.203); the 24 pair is
-    // the two centred placeholder faces (scanner error,
-    // frame wait).
-    expect(_count('EdgeInsets.all(16)'), 33);
+    // bottom control bar joined in v0.6.203, the scan-report
+    // card in v0.6.204); the 24 pair is the two centred
+    // placeholder faces (scanner error, frame wait).
+    expect(_count('EdgeInsets.all(16)'), 34);
     expect(_count('EdgeInsets.all(24)'), 2);
     // Block gaps: the two card steps plus the micro steps.
     // Height 12 gained one net site in v0.6.203: the scanner
     // start face moved (+1 cover, −1 library placeholder)
     // and its control bar added one.
-    expect(_count('SizedBox(height: 12'), 30);
-    expect(_count('SizedBox(height: 16'), 17);
-    expect(_count('SizedBox(height: 8'), 29);
-    expect(_count('SizedBox(height: 4'), 16);
-    expect(_count('SizedBox(width: 8'), 22);
+    // v0.6.204 (scan-report card + request annotation +
+    // join tail hint) moved five needles: height 12 +2
+    // (the card's two state branches), height 16 +1 (the
+    // card's section break), height 8 +1 (its title gap),
+    // height 4 +1 (the annotation gap), width 8 +2 (its
+    // two icon rows).
+    expect(_count('SizedBox(height: 12'), 32);
+    expect(_count('SizedBox(height: 16'), 18);
+    expect(_count('SizedBox(height: 8'), 30);
+    expect(_count('SizedBox(height: 4'), 17);
+    expect(_count('SizedBox(width: 8'), 24);
   });
 
   test('the deliberate off-rhythm families keep their counts', () {

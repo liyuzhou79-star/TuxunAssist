@@ -7,7 +7,12 @@
 // the viewport height (bigQrSize — the whole code
 // must fit one screen to be scanned) and dims
 // through the face swap; the mechanisms differ by
-// surface structure under one spec (v0.6.187). The
+// surface structure under one spec (v0.6.187).
+// v0.6.204 adds a fifth surface, a third QR: the
+// scan-report card's web QR — same auto version rule,
+// same fixed 180, same AnimatedOpacity dim (its token
+// dies with the pairing, so it shares the pairing
+// card's expired face exactly). The
 // one session frame (Image.memory): BoxFit.fill is
 // NOT a stretch — the surrounding Stack is sized to
 // the frame's true displayed rect (computed with
@@ -42,8 +47,8 @@ String _lib() {
 int _count(String needle) => needle.allMatches(_lib()).length;
 
 void main() {
-  test('four image surfaces: QR 2, frame 1, brand icon 1', () {
-    expect(_count('QrImageView('), 2);
+  test('five image surfaces: QR 3, frame 1, brand icon 1', () {
+    expect(_count('QrImageView('), 3);
     expect(_count('Image.memory('), 1);
     expect(_count('Image.asset('), 1);
   });
@@ -55,8 +60,8 @@ void main() {
   });
 
   test('both QRs ride the auto version rule', () {
-    expect(_count('QrVersions.auto'), 2);
-    expect(_count('size: 180'), 1);
+    expect(_count('QrVersions.auto'), 3);
+    expect(_count('size: 180'), 2);
     expect(_count('bigQrSize('), 2);
   });
 

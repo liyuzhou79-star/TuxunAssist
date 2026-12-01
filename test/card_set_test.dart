@@ -1,6 +1,6 @@
 // v0.6.198 card set pass: a card's construction must
 // match its content role. COLOUR is the nature of the
-// content: theme default (28) for ordinary cards,
+// content: theme default (29) for ordinary cards,
 // secondaryContainer (3) for "arrived from the peer"
 // (received text / received file / the host's request
 // card), errorContainer (2) for warnings only (the
@@ -10,7 +10,7 @@
 // secondaryContainer because the hero pair is the
 // home's face; no other page may borrow that colour.
 // STRUCTURE is the layout role: content form
-// Padding(16) > Column (20), banner form
+// Padding(16) > Column (21), banner form
 // Padding(16) > Row (2, one-line items read in a
 // glance), row-group form Column of tiles directly
 // (4) and its header variant (2, the Shizuku / Root
@@ -44,8 +44,8 @@ String _lib() {
 int _count(String needle) => needle.allMatches(_lib()).length;
 
 void main() {
-  test('raw cards are 34 of the 44 Card( sites', () {
-    expect(_count('Card('), 44);
+  test('raw cards are 35 of the 45 Card( sites', () {
+    expect(_count('Card('), 45);
     expect(_count('_ReceivedTextCard('), 3);
     expect(_count('_ReceivedFileCard('), 2);
     expect(_count('_HeroCard('), 3);
@@ -56,13 +56,18 @@ void main() {
           _count('_ReceivedFileCard(') -
           _count('_HeroCard(') -
           _count('_LatestSessionCard('),
-      34,
+      35,
     );
   });
 
   test('the chassis lives in the theme only', () {
     expect(_count('CardTheme('), 1);
-    expect(_count('margin:'), 0);
+    // No WIDGET sets a margin. The three hits are CSS
+    // margins inside the scan-report visitor page's HTML
+    // string (lib/scan_report.dart, v0.6.204) — a served
+    // web page, not a widget; a fourth hit means a real
+    // widget margin crept in.
+    expect(_count('margin:'), 3);
     expect(_count('clipBehavior:'), 1);
   });
 
@@ -82,10 +87,12 @@ void main() {
   });
 
   test('content form is Padding(16) over a Column, twenty strong', () {
+    // The scan-report card joined the default-colour
+    // content form in v0.6.204.
     expect(
       _count(
           'Card( child: Padding( padding: const EdgeInsets.all(16), child: Column('),
-      17,
+      18,
     );
     expect(
       _count(

@@ -718,10 +718,18 @@ class JoinRequest {
     required this.peerPublic,
     required this.channel,
     required this.crypto,
+    this.remoteAddress = '',
   });
 
   final String deviceName;
   final Uint8List peerPublic;
   final FrameChannel channel;
   final SessionCrypto crypto;
+
+  /// The requester's source address on the LAN (v0.6.203):
+  /// compared against the 扫码报号 visitor the owner marked
+  /// as expected, so the consent card can say the request
+  /// comes from the phone that just scanned. Display only —
+  /// it never feeds a decision.
+  final String remoteAddress;
 }

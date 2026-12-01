@@ -33,10 +33,11 @@ void main() {
 
   test('every curve parameter is the emphasized decelerate', () {
     // fadeSwitch/dialog/entrance internals in motion.dart (2),
-    // countdown ring (1), session pages (10 after the QR-dim fix),
-    // main (3 curve: sites + the hero press ternary is counted
-    // under kPressRelease above, not here).
-    expect(_count('curve: kEmphasizedDecelerate'), 16);
+    // countdown ring (1), session pages (11 after the
+    // scan-report QR dim joined in v0.6.204), main (3 curve:
+    // sites + the hero press ternary is counted under
+    // kPressRelease above, not here).
+    expect(_count('curve: kEmphasizedDecelerate'), 17);
   });
 
   test('animation durations route through the reduced-motion gate', () {
@@ -50,13 +51,16 @@ void main() {
     expect(_count('motionDuration(context, 160)'), 1); // hero press
     expect(_count('motionDuration(context, 300)'), 8); // size x5, raw switchers x3
     expect(_count('motionDuration(context, 600)'), 2); // smoothing twins
-    // 200 appears once as a forward duration (QR dim) and three
-    // times as the raw switchers' reverse duration below.
-    expect(_count('motionDuration(context, 200)'), 4);
+    // 200 appears twice as a forward duration (the two QR
+    // dims) and three times as the raw switchers' reverse
+    // duration below.
+    expect(_count('motionDuration(context, 200)'), 5);
   });
 
   test('fadeSwitch call sites use only the 200/300 steps', () {
-    expect(_count('ms: 200'), 14);
+    // 200: the tabled fourteen + the scan-report visitor
+    // row and the join tail-completion hint (v0.6.204).
+    expect(_count('ms: 200'), 16);
     expect(_count('ms: 300'), 3);
   });
 
@@ -73,7 +77,8 @@ void main() {
     expect(_count('AnimatedSwitcher('), 4); // fadeSwitch internal + 3 raw
     expect(_count('AnimatedSize('), 5);
     expect(_count('TweenAnimationBuilder'), 2);
-    expect(_count('AnimatedOpacity('), 1);
+    // The pairing QR dim + the scan-report QR dim (v0.6.204).
+    expect(_count('AnimatedOpacity('), 2);
     expect(_count('AnimatedScale('), 1);
     // Entrance (motion.dart) + the scanner sweep (v0.6.203).
     expect(_count('AnimationController('), 2);

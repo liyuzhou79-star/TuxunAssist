@@ -8,6 +8,7 @@ import 'countdown_ring.dart';
 import 'history.dart';
 import 'lan_session.dart';
 import 'native_bridge.dart';
+import 'scan_report.dart';
 import 'security_core.dart';
 import 'session_pages.dart';
 import 'motion.dart';
@@ -15,7 +16,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.203';
+const String kAppVersion = '0.6.204';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -156,6 +157,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _reloadLatest();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _maybePromptShizuku();
+      _checkPendingJoinLink();
+    });
+  }
+
+  /// A 扫码报号 deep link may have opened the app (v0.6.204):
+  /// it only prefills the join page's address — no code, no
+  /// auto-connect, exactly like tapping 协助别人 by hand.
+  /// Checked after the first frame and on every resume (a
+  /// warm app re-surfaced by a link fires onNewIntent, whose
+  /// only Dart-visible trace is the resume).
+  Future<void> _checkPendingJoinLink() async {
+    final ip = joinLinkIp(await NativeBridge.takePendingJoinLink());
+    if (ip == null || !mounted) return;
+    await _guardedNav(() async {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+            builder: (_) => JoinPage(initialAddress: ip)),
+      );
+      _reloadLatest();
     });
   }
 
@@ -208,6 +228,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ShizukuStatusService.instance.refresh();
       RootStatusService.instance.refresh();
       _reloadLatest();
+      _checkPendingJoinLink();
     }
   }
 

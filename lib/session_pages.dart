@@ -17,6 +17,7 @@ import 'motion.dart';
 import 'sensitive_apps.dart';
 import 'lan_session.dart';
 import 'native_bridge.dart';
+import 'scan_report.dart';
 import 'security_core.dart';
 
 /// Cap for in-session text messages (v0.4.6), enforced on both sides.
@@ -861,6 +862,17 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
   Map<String, dynamic> _nsd = <String, dynamic>{};
   bool _a11y = false;
 
+  // 扫码报号 (v0.6.204): the report token rides the pairing —
+  // minted in _regenerate, dead the moment the pairing is.
+  // The server lives only while this page does and no
+  // session is active; _syncReportServer owns its lifecycle.
+  String _reportToken = '';
+  final ScanReportServer _reportServer = ScanReportServer();
+  bool _reportBusy = false;
+  bool _reportFailed = false;
+  String? _scannedIp;
+  String? _expectedGuestIp;
+
   /// Tier states feeding the status-card input line
   /// (v0.6.60): read and refreshed together with _a11y, so
   /// the line can name a working tier instead of claiming
@@ -898,6 +910,9 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           _nsd = s;
           if (ipChanged) _ip = ip;
         });
+        // The report server binds the address itself
+        // (v0.6.204): a Wi-Fi switch moves it too.
+        if (ipChanged) _syncReportServer();
       }
     });
   }
@@ -924,6 +939,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     await NativeBridge.startNsdHost(customName.isEmpty ? null : customName);
     final listening = await _startServer();
     _regenerate();
+    await _syncReportServer();
     if (mounted) {
       setState(() {
         _listenFailed = !listening;
@@ -998,6 +1014,50 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     _hostPairing = HostPairing(pairing.code, pairing.expiresAtUnix);
     _codeExpired = false;
     _cryptoFuture = SessionCrypto.create();
+    // The report token rotates with the pairing (v0.6.204):
+    // the old scan-report URL dies here, the server reads the
+    // token through a closure so no restart is needed.
+    _reportToken = mintReportToken();
+  }
+
+  /// Owns the 扫码报号 server's lifecycle (v0.6.204): runs
+  /// only while this page is alive, has an address, and no
+  /// session is active. Called after setup, after an IP
+  /// change, and around session pushes; dispose stops it
+  /// directly. The busy gate mirrors _retryServer's
+  /// (v0.6.161): overlapping starts must not stack listeners.
+  Future<void> _syncReportServer() async {
+    if (_reportBusy) return;
+    _reportBusy = true;
+    try {
+      final ip = _ip;
+      if (!mounted || ip == null || _sessionActive) {
+        await _reportServer.stop();
+        return;
+      }
+      final ok = await _reportServer.start(
+        bindIp: ip,
+        token: () => _reportToken,
+        hostIp: () => _ip ?? '',
+        sessionPort: sessionPort,
+        onVisit: (visitorIp) {
+          if (!mounted) return;
+          setState(() => _scannedIp = visitorIp);
+        },
+      );
+      if (!mounted) {
+        // The page left while the bind was in flight
+        // (v0.6.88 shape): no listener outlives its page.
+        await _reportServer.stop();
+        return;
+      }
+      final failed = !ok;
+      if (failed != _reportFailed) {
+        setState(() => _reportFailed = failed);
+      }
+    } finally {
+      _reportBusy = false;
+    }
   }
 
   /// The value the accept's 'a11y' field carries (v0.6.59):
@@ -1095,6 +1155,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           // the slot is released again instead of wedging
           // the busy gate shut (v0.6.73).
           _sessionActive = true;
+          _syncReportServer();
           // Re-report the input-path state on every leg
           // (v0.6.59): it may have been toggled during the
           // break, and the controller's hint otherwise keeps
@@ -1104,6 +1165,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
             resumeA11y = await _acceptInputCapable();
           } catch (_) {
             _sessionActive = false;
+            _syncReportServer();
             // Nothing was sent; close the socket so the
             // joiner fails at once instead of hanging on
             // a host that keeps holding it (v0.6.79).
@@ -1120,6 +1182,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
             // The slot was claimed above, but no session
             // ever started — release it again (v0.6.72).
             _sessionActive = false;
+            _syncReportServer();
             // The accept already went out, but nobody owns
             // this channel now: close it so the joiner's
             // leg ends at once instead of idling until its
@@ -1137,6 +1200,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
             ),
           );
           _sessionActive = false;
+          _syncReportServer();
           await _reloadHistory();
           // The input states may have changed mid-session;
           // the status card is the guidance for the NEXT
@@ -1248,6 +1312,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           peerPublic: peerPublic,
           channel: channel,
           crypto: crypto,
+          remoteAddress: socket.remoteAddress.address,
         );
         if (!mounted) {
           // The page is gone before the request could be
@@ -1325,6 +1390,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
         // rule as the resume branch: whoever commits
         // first, claims first.
         _sessionActive = true;
+        _syncReportServer();
         try {
           await crypto.derive(peerPublic);
           // Tell the controller whether input can land at all
@@ -1349,6 +1415,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           // of wedging the busy gate shut (v0.6.73). The
           // joiner hears nothing and times out honestly.
           _sessionActive = false;
+          _syncReportServer();
           await channel.destroy();
           // The code was still consumed by the verify
           // (v0.6.161): swap in a fresh one and put the
@@ -1368,6 +1435,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           // no session ever started — release it again
           // (v0.6.73).
           _sessionActive = false;
+          _syncReportServer();
           // The accept already went out; close the
           // orphaned channel so the joiner's leg ends at
           // once (v0.6.79, same as the resume twin above).
@@ -1384,6 +1452,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
           ),
         );
         _sessionActive = false;
+        _syncReportServer();
         await _reloadHistory();
         // Same return refresh as the resume path (v0.6.64).
         _refreshInputState();
@@ -1617,6 +1686,9 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
     _nsdTimer?.cancel();
     _decision?.complete(false);
     _server?.close();
+    // The report server dies with the page (v0.6.204):
+    // no scan-report listener ever runs in the background.
+    _reportServer.stop();
     NativeBridge.stopNsdHost();
     super.dispose();
   }
@@ -1789,6 +1861,80 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
               ),
             ),
           ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.qr_code_2),
+                      const SizedBox(width: 8),
+                      Text('扫码报号',
+                          style: Theme.of(context).textTheme.titleMedium),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Text('对方用自带相机扫一扫，就能看到他的号码。'),
+                  if (_reportFailed) ...[
+                    const SizedBox(height: 12),
+                    const Text('扫码报号暂时不可用。'),
+                  ] else ...[
+                    const SizedBox(height: 12),
+                    Center(
+                      // Same expired face as the pairing QR
+                      // (v0.6.204): the token dies with the
+                      // pairing, so the web QR dims on the
+                      // same 0.38 / 200 ms spec.
+                      child: _ip == null
+                          ? const SizedBox.square(dimension: 180)
+                          : AnimatedOpacity(
+                              opacity: expired ? 0.38 : 1.0,
+                              duration: motionDuration(context, 200),
+                              curve: kEmphasizedDecelerate,
+                              child: QrImageView(
+                                data: buildReportUrl(_ip!, _reportToken),
+                                version: QrVersions.auto,
+                                size: 180,
+                              ),
+                            ),
+                    ),
+                  ],
+                  fadeSwitch(
+                    context: context,
+                    ms: 200,
+                    child: _scannedIp == null
+                        ? const SizedBox.shrink(
+                            key: ValueKey<String>('no-visit'))
+                        : Padding(
+                            key: ValueKey<String>('visit-$_scannedIp'),
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.phone_android),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                      '刚刚扫码的设备：$_scannedIp（号码 ${reportTail(_scannedIp!) ?? '?'}）'),
+                                ),
+                                if (_expectedGuestIp == _scannedIp)
+                                  const Text('已带入')
+                                else
+                                  TextButton(
+                                    onPressed: () => setState(
+                                        () => _expectedGuestIp = _scannedIp),
+                                    child: const Text('带入'),
+                                  ),
+                              ],
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
           AnimatedSwitcher(
             duration: motionDuration(context, 300),
             reverseDuration: motionDuration(context, 200),
@@ -1829,6 +1975,12 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                               const SizedBox(height: 8),
                               Text(
                                   '「${_pending!.deviceName}」想协助您，同意后能看您的屏幕并操作。'),
+                              if (_expectedGuestIp != null &&
+                                  _pending!.remoteAddress ==
+                                      _expectedGuestIp) ...[
+                                const SizedBox(height: 4),
+                                const Text('刚刚扫码的就是这台。'),
+                              ],
                               const SizedBox(height: 12),
                               Row(
                                 children: [
@@ -2016,7 +2168,13 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
 
 /// Controller side: discover nearby devices, enter/scan the code, connect.
 class JoinPage extends StatefulWidget {
-  const JoinPage({super.key});
+  const JoinPage({super.key, this.initialAddress});
+
+  /// Address prefilled on open (v0.6.204): set only by the
+  /// 扫码报号 deep link, which carries an address and nothing
+  /// else — the code still has to be typed, the host still
+  /// has to tap 同意.
+  final String? initialAddress;
 
   @override
   State<JoinPage> createState() => _JoinPageState();
@@ -2036,6 +2194,20 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
   List<RecentDevice> _recents = <RecentDevice>[];
   String? _pickedName;
   List<SessionRecord> _guestHistory = <SessionRecord>[];
+
+  // Tail-number completion (v0.6.204): this phone's own
+  // address supplies the subnet a bare tail number is
+  // completed with; _tailCompletion is the derived hint,
+  // recomputed whenever the field text or the address moves.
+  String? _ownIp;
+  String? _tailCompletion;
+
+  void _refreshTailCompletion() {
+    final c = completeTailAddress(_ipInput.text, _ownIp);
+    if (c != _tailCompletion && mounted) {
+      setState(() => _tailCompletion = c);
+    }
+  }
 
   /// Recent devices shown above the form; loaded on entry and
   /// again when the app comes back to the foreground (v0.6.12).
@@ -2144,15 +2316,37 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _reloadRecents();
     _reloadGuestHistory();
+    // Deep-link prefill (v0.6.204): address only — the code
+    // is still typed by hand, the host still has to agree.
+    final initial = widget.initialAddress;
+    if (initial != null) {
+      _ipInput.text = initial;
+      _message = '已填入地址，输入配对码即可。';
+    }
+    NativeBridge.localIp().then((ip) {
+      if (!mounted || ip == null || ip.isEmpty) return;
+      _ownIp = ip;
+      _refreshTailCompletion();
+    });
     // Manually editing the address clears the remembered device name;
     // the tap handlers below set the name after setting the text.
     _ipInput.addListener(() => _pickedName = null);
+    _ipInput.addListener(_refreshTailCompletion);
     NativeBridge.startDiscovery();
     _nsdTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
       final s = await NativeBridge.nsdStatus();
+      final ip = await NativeBridge.localIp();
+      if (!mounted) return;
       // Identical polls skip the rebuild (v0.6.47), same guard
-      // as the host page's poll.
-      if (mounted && !mapEquals(_nsd, s)) setState(() => _nsd = s);
+      // as the host page's poll. The own address rides the
+      // same tick (v0.6.204): after a Wi-Fi switch the tail
+      // completion must complete against the NEW subnet.
+      final ipChanged = ip != null && ip.isNotEmpty && ip != _ownIp;
+      if (ipChanged) _ownIp = ip;
+      if (!mapEquals(_nsd, s) || ipChanged) {
+        setState(() => _nsd = s);
+        if (ipChanged) _refreshTailCompletion();
+      }
     });
     _nsdSub = NativeBridge.nsdEvents.listen((event) {
       if (!mounted) return;
@@ -2346,7 +2540,15 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
 
   Future<void> _connect() async {
     HapticFeedback.lightImpact();
-    final host = _ipInput.text.trim();
+    // One effective address for the whole attempt (v0.6.204):
+    // a bare tail number is completed against this phone's
+    // own subnet FIRST — dialling, the recent-device record
+    // and the session page all read this same value. The
+    // completion runs before the broken-IP check on purpose:
+    // a bare '23' is digits-only and that check would call
+    // it malformed.
+    final host = completeTailAddress(_ipInput.text, _ownIp) ??
+        _ipInput.text.trim();
     final code = _codeInput.text.trim();
     if (host.isEmpty || code.length != 6) {
       setState(() => _message = '请填写对方的地址和 6 位配对码。');
@@ -2723,6 +2925,21 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                     decoration: const InputDecoration(
                       labelText: '对方地址（如 192.168.1.23）',
                     ),
+                  ),
+                  fadeSwitch(
+                    context: context,
+                    ms: 200,
+                    child: _tailCompletion == null
+                        ? const SizedBox.shrink(
+                            key: ValueKey<String>('no-tail'))
+                        : Padding(
+                            key: ValueKey<String>('tail-$_tailCompletion'),
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text('只输了尾号，将连接 $_tailCompletion',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall),
+                          ),
                   ),
                   const SizedBox(height: 12),
                   TextField(

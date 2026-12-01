@@ -44,6 +44,7 @@ void main() {
     // Card titles and emphasized leads all speak titleMedium: the
     // long-standing sixteen plus the three v0.6.181 alignments
     // (anti-fraud lead, anti-fraud card title, about card title).
-    expect(_count('textTheme.titleMedium'), 19);
+    // The scan-report card title joined in v0.6.204.
+    expect(_count('textTheme.titleMedium'), 20);
   });
 }

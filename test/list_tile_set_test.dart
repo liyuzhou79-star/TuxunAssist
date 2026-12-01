@@ -51,8 +51,10 @@ void main() {
   });
 
   test('the twin rows keep their leading icons', () {
-    // Pick rows: discovered + recent devices.
-    expect(_count('Icons.phone_android'), 2);
+    // Pick rows: discovered + recent devices. The third
+    // phone glyph is the scan-report visitor row's icon
+    // (v0.6.204 — a plain Row, not a tile).
+    expect(_count('Icons.phone_android'), 3);
     // Display rows: host + guest history.
     expect(_count('Icons.person_outline'), 2);
   });

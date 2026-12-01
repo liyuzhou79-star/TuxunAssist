@@ -5,7 +5,7 @@
 // shared hero widget. v0.6.203 adds a fifth site in hex-literal
 // form: the scanner scrim (black at 0x66) painted around the
 // scan frame — a painter colour, not a widget opacity, tabled
-// here so the alpha census stays complete. The two QR dims are twins in spec (target
+// here so the alpha census stays complete. The QR dims are twins in spec (target
 // 0.38, 200 ms, emphasized family, reduced-motion zero) with
 // different mechanisms by surface: the long-lived pairing card
 // animates the property, the big-QR dialog rides its family's
@@ -28,13 +28,15 @@ void main() {
   test('the expired face is one value in three written forms', () {
     // Big-code dialog digits: colour form.
     expect(_count('withOpacity(0.38)'), 1);
-    // Both QR surfaces: the same ternary to the same target.
-    expect(_count('opacity: expired ? 0.38 : 1.0'), 2);
+    // All three QR surfaces: the same ternary to the same
+    // target (the scan-report QR joined in v0.6.204 — its
+    // token dies with the pairing, so it dims with it).
+    expect(_count('opacity: expired ? 0.38 : 1.0'), 3);
   });
 
-  test('the two QR dim mechanisms stay one each', () {
-    // Pairing card: implicit property animation.
-    expect(_count('AnimatedOpacity('), 1);
+  test('the QR dim mechanisms stay tabled by surface', () {
+    // The two card QRs: implicit property animation.
+    expect(_count('AnimatedOpacity('), 2);
     // Big-QR dialog: static child of the keyed face swap.
     expect(_count(' Opacity('), 1);
   });

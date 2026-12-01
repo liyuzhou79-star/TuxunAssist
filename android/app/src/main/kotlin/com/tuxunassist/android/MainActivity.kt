@@ -25,6 +25,32 @@ class MainActivity : FlutterActivity() {
     private val reqCapture = 1001
     private var pendingResult: MethodChannel.Result? = null
 
+    // 扫码报号 deep link (v0.6.203): a tuxunassist://join?ip=…
+    // intent that opened (or re-surfaced) the app, held until
+    // the Dart side takes it exactly once. Carries an address
+    // only — no pairing code, and taking it never connects.
+    private var pendingJoinLink: Map<String, Any?>? = null
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        captureJoinLink(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        captureJoinLink(intent)
+    }
+
+    private fun captureJoinLink(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme != "tuxunassist" || data.host != "join") return
+        val ip = data.getQueryParameter("ip") ?: return
+        pendingJoinLink = mapOf(
+            "ip" to ip,
+            "port" to (data.getQueryParameter("port")?.toIntOrNull() ?: 0),
+        )
+    }
+
     // Text-to-speech for reading the pairing code aloud (v0.5.6).
     private var tts: android.speech.tts.TextToSpeech? = null
     private var ttsReady = false
@@ -657,6 +683,11 @@ class MainActivity : FlutterActivity() {
                     }
                     "deviceName" -> result.success(deviceName())
                     "localIp" -> result.success(localIp())
+                    "takePendingJoinLink" -> {
+                        val link = pendingJoinLink
+                        pendingJoinLink = null
+                        result.success(link)
+                    }
                     "screenSize" -> {
                         val m = resources.displayMetrics
                         result.success(

@@ -41,7 +41,8 @@ void main() {
   });
 
   test('text is the light family', () {
-    expect(_count('TextButton('), 16);
+    // The scan-report card's 带入 action joined in v0.6.204.
+    expect(_count('TextButton('), 17);
     expect(_count('TextButton.icon('), 2);
   });
 
