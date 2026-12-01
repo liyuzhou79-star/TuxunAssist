@@ -4852,7 +4852,11 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
   String get _statusText {
     switch (_statusCategory) {
       case 'gone':
-        return '对方已断开。';
+        // Wording unified with the connect-wait peer-gone
+        // line (connectFailureText) in v0.6.209: same role,
+        // same event, one sentence — the in-session face
+        // had drifted to a shorter variant in v0.6.78's era.
+        return '对方已断开连接。';
       case 'reconnecting':
         final left = _reconnectDeadline?.difference(DateTime.now()).inSeconds;
         return reconnectStatusText(left);
