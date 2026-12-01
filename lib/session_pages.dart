@@ -669,7 +669,17 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
   }
 }
 
-String _rejectText(String why) {
+/// Join-page reject copy (v0.6.177): the reject-reason
+/// vocabulary is a closed set of six (code / locked /
+/// expired / used / user / busy — the host sends all six,
+/// 'busy' on its resume branch). Every member has its own
+/// line; anything else a peer sends lands on the generic
+/// line WITHOUT interpolation — before v0.6.177 the
+/// default branch spliced the peer's raw string into the
+/// sentence, so a 'busy' reaching the fresh path showed
+/// the English word to the user and any peer could put
+/// arbitrary text on this screen in the app's own voice.
+String rejectText(String why) {
   switch (why) {
     case 'code':
       return '配对码不对或已失效。';
@@ -681,8 +691,10 @@ String _rejectText(String why) {
       return '这个配对码已经用过了，请对方重新生成。';
     case 'user':
       return '对方没有同意这次协助。';
+    case 'busy':
+      return '对方正忙，稍后再试。';
     default:
-      return '连接被拒绝（$why）。';
+      return '连接被拒绝。';
   }
 }
 
@@ -2364,7 +2376,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
         final why = msgString(msg, 'why') ?? '';
         setState(() {
           _connecting = false;
-          _message = _rejectText(why);
+          _message = rejectText(why);
           // A code the host calls used or expired is dead for
           // good (v0.6.37): leaving it in the field invites a
           // retry that can only fail the same way. Wrong-code,
