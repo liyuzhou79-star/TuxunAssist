@@ -753,6 +753,7 @@ class _BigQrDialogState extends State<_BigQrDialog> {
               opacity: expired ? 0.38 : 1.0,
               child: QrImageView(
                 data: _data,
+                semanticsLabel: '配对二维码',
                 version: QrVersions.auto,
                 // Sized to the viewport height (v0.6.168):
                 // the fixed 260 side overflowed the dialog
@@ -1708,26 +1709,34 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                   ),
                   const Divider(height: 24),
                   Center(
-                    child: InkWell(
-                      // Same disable rule as the button row above
-                      // (v0.6.105): an expired code's QR is not
-                      // tappable, matching 复制/分享/大字/朗读.
-                      onTap: expired || _pairing == null
-                          ? null
-                          : () => _showBigQr(),
-                      borderRadius: BorderRadius.circular(12),
-                      // Expired face, same spec as the two big
-                      // dialogs (v0.6.99/v0.6.104): the QR dims to
-                      // 0.38 over 200 ms instead of presenting a
-                      // dead code at full strength under the
-                      // card's own 已过期 line.
-                      child: AnimatedOpacity(
-                        opacity: expired ? 0.38 : 1.0,
-                        duration: motionDuration(context, 200),
-                        child: QrImageView(
-                          data: qrData,
-                          version: QrVersions.auto,
-                          size: 180,
+                    // Spoken name for the tappable code
+                    // (v0.6.173): the QR paints no text, so
+                    // without this the button reaches a
+                    // screen reader with no label at all.
+                    child: Semantics(
+                      button: true,
+                      label: '放大配对二维码',
+                      child: InkWell(
+                        // Same disable rule as the button row above
+                        // (v0.6.105): an expired code's QR is not
+                        // tappable, matching 复制/分享/大字/朗读.
+                        onTap: expired || _pairing == null
+                            ? null
+                            : () => _showBigQr(),
+                        borderRadius: BorderRadius.circular(12),
+                        // Expired face, same spec as the two big
+                        // dialogs (v0.6.99/v0.6.104): the QR dims to
+                        // 0.38 over 200 ms instead of presenting a
+                        // dead code at full strength under the
+                        // card's own 已过期 line.
+                        child: AnimatedOpacity(
+                          opacity: expired ? 0.38 : 1.0,
+                          duration: motionDuration(context, 200),
+                          child: QrImageView(
+                            data: qrData,
+                            version: QrVersions.auto,
+                            size: 180,
+                          ),
                         ),
                       ),
                     ),
@@ -4263,6 +4272,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                                     _image!,
                                     fit: BoxFit.fill,
                                     gaplessPlayback: true,
+                                    semanticLabel: '对方的屏幕画面',
                                   ),
                                 ),
                                 // Received-frame resolution badge

@@ -15,7 +15,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.172';
+const String kAppVersion = '0.6.173';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -270,7 +270,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: Image.asset('assets/app_icon.png', width: 30, height: 30),
+              child: Image.asset('assets/app_icon.png',
+                  width: 30, height: 30, excludeFromSemantics: true),
             ),
             const SizedBox(width: 10),
             const Text('TuxunAssist'),
@@ -1067,7 +1068,10 @@ class _PermissionsPageState extends State<PermissionsPage>
       appBar: AppBar(
         title: const Text('权限检查'),
         actions: [
-          IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh)),
+          IconButton(
+              onPressed: _refresh,
+              tooltip: '刷新状态',
+              icon: const Icon(Icons.refresh)),
         ],
       ),
       body: ListView(

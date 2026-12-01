@@ -8918,8 +8918,60 @@ VisualDensity.compact 的密度调整是每轴
 原生层悬浮停止条（约 48dp，v0.6.134）不在
 Dart 集合内，记录对清。
 
+## 语义标签成套复查（v0.6.173，先审计后实现）
+
+每个「只有图标、没有文字」的面，它的朗读
+名合成一面：屏幕阅读器念出来的名字从哪
+来，此前从未成套对过（全仓零显式
+Semantics，全靠控件默认）。
+
+成套对清：
+- IconButton 的朗读名来自 tooltip：11 处
+  里 10 处有（关闭/分享/手电筒/切换摄像
+  头/发文字/发文件/断开等）。唯一缺的：权
+  限页顶栏刷新按钮（只有 refresh 图标、无
+  tooltip）——补 tooltip: '刷新状态'。
+- 带文字的面自己就是标签：按钮（图标 +
+  文字）、ListTile 行、防诈骗勾选行（完整
+  标题）、主页英雄卡（图标 + 标题 + 副题
+  并入卡按钮）——全部成立。
+- 无文字的图片面 4 处，此前全无声明：
+  （1）配对小二维码是可点的（点开大码），
+  画布无字、InkWell 的按钮节点没有名字
+  ——外包 Semantics(button + '放大配对
+  二维码')；（2）大二维码对话框里的码是
+  纯展示，QrImageView 补 semanticsLabel
+  '配对二维码'（下方已有说明文字）；
+  （3）控制端画面 Image.memory 是整帧手
+  势面，补 semanticLabel '对方的屏幕画
+  面'（操作说明由状态行与提示行承担）；
+  （4）主页标题行的应用图标紧挨
+  TuxunAssist 文字、属装饰——
+  excludeFromSemantics，不再留无名图片
+  节点。
+
+台账钉死：新增 test/semantics_label_test
+.dart——每处 IconButton 构造的窗口内必须
+有 tooltip（总数钉 11），且上述四处声明
+逐字在位；新增图标按钮不带朗读名、或删
+掉任一声明，先红。
+
 ## 落地对照（每版交付时更新）
 
+- v0.6.173：语义标签成套复查落地——对照
+  「语义标签成套复查」一节：四处实修——
+  权限页刷新 IconButton 补 tooltip '刷新
+  状态'（11 处 IconButton 至此全有朗读
+  名）；可点的配对小二维码外包 Semantics
+  (button + '放大配对二维码')；大二维码
+  补 semanticsLabel '配对二维码'；控制端
+  画面补 semanticLabel '对方的屏幕画面'；
+  主页标题行装饰图标 excludeFrom
+  Semantics。其余成立：带文字的按钮/行/
+  勾选行/英雄卡自己就是标签。新增
+  semantics_label 台账测试钉死（IconButton
+  总数 11 且个个带 tooltip、四处声明逐字
+  在位）。149 Dart + 19 Rust 测试绿。
 - v0.6.172：点按目标尺寸成套复查落地——对
   照「点按目标尺寸成套复查」一节：一处实
   修——5 处 IconButton 的 VisualDensity
