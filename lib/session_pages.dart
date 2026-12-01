@@ -2939,6 +2939,93 @@ bool scannerActionsLive({
 }) =>
     isInitialized && !hasError;
 
+/// Scan-frame geometry (v0.6.203): the guide frame is a
+/// centred square whose side is 72% of the preview area's
+/// shortest side — big enough to aim another phone's screen
+/// at, with a scrim margin left on every side. The frame is
+/// a guide only; decoding always uses the whole preview.
+double scanFrameSide(Size size) => size.shortestSide * 0.72;
+
+Rect scanFrameRect(Size size) {
+  final side = scanFrameSide(size);
+  return Rect.fromLTWH(
+    (size.width - side) / 2,
+    (size.height - side) / 2,
+    side,
+    side,
+  );
+}
+
+/// Paints the scanner overlay (v0.6.203): the scrim outside
+/// the frame, the four corner brackets, and the sweep line
+/// at [lineT] (0..1) inside the frame. The brackets take
+/// [bracketColor] — the primary accent while scanning, the
+/// tertiary accent for the detected flash.
+class _ScanOverlayPainter extends CustomPainter {
+  _ScanOverlayPainter({
+    required this.frame,
+    required this.bracketColor,
+    required this.lineColor,
+    required this.lineT,
+  });
+
+  final Rect frame;
+  final Color bracketColor;
+  final Color lineColor;
+  final double lineT;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Scrim outside the frame: the one tabled scanner alpha.
+    final scrim = Path()
+      ..addRect(Rect.fromLTWH(0, 0, size.width, size.height))
+      ..addRect(frame)
+      ..fillType = PathFillType.evenOdd;
+    canvas.drawPath(
+        scrim, Paint()..color = const Color(0x66000000));
+    final bracket = Paint()
+      ..color = bracketColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    const arm = 26.0;
+    final l = frame.left;
+    final t = frame.top;
+    final r = frame.right;
+    final b = frame.bottom;
+    final corners = Path()
+      ..moveTo(l, t + arm)
+      ..lineTo(l, t)
+      ..lineTo(l + arm, t)
+      ..moveTo(r - arm, t)
+      ..lineTo(r, t)
+      ..lineTo(r, t + arm)
+      ..moveTo(r, b - arm)
+      ..lineTo(r, b)
+      ..lineTo(r - arm, b)
+      ..moveTo(l + arm, b)
+      ..lineTo(l, b)
+      ..lineTo(l, b - arm);
+    canvas.drawPath(corners, bracket);
+    final y = frame.top + 6 + (frame.height - 12) * lineT;
+    canvas.drawLine(
+      Offset(frame.left + 10, y),
+      Offset(frame.right - 10, y),
+      Paint()
+        ..color = lineColor
+        ..strokeWidth = 2.5
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ScanOverlayPainter old) =>
+      old.frame != frame ||
+      old.bracketColor != bracketColor ||
+      old.lineT != lineT;
+}
+
 class ScannerPage extends StatefulWidget {
   const ScannerPage({super.key});
 
@@ -2946,118 +3033,220 @@ class ScannerPage extends StatefulWidget {
   State<ScannerPage> createState() => _ScannerPageState();
 }
 
-class _ScannerPageState extends State<ScannerPage> {
+class _ScannerPageState extends State<ScannerPage>
+    with SingleTickerProviderStateMixin {
   final MobileScannerController _controller = MobileScannerController();
   bool _done = false;
+  bool _detected = false;
+
+  // Sweep line (v0.6.203), Entrance-shaped: gated by its
+  // own disableAnimations check in didChangeDependencies.
+  // Under reduced motion the controller never runs and the
+  // line rests at the frame's middle.
+  late final AnimationController _sweep = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2600),
+  );
+  bool _sweepStarted = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_sweepStarted) return;
+    _sweepStarted = true;
+    if (MediaQuery.of(context).disableAnimations) {
+      _sweep.value = 0.5;
+      return;
+    }
+    _sweep.repeat(reverse: true);
+  }
 
   @override
   void dispose() {
+    _sweep.dispose();
     _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('扫描配对二维码'),
-        actions: [
-          // Both actions are driven by the controller state:
-          // the icons always show the real state (v0.6.0), and
-          // the buttons only call into the controller while it
-          // is live — during start-up and in the error state
-          // switchCamera/toggleTorch would throw the library's
-          // uninitialized exception into a discarded future
-          // (v0.6.101).
-          ValueListenableBuilder<MobileScannerState>(
-            valueListenable: _controller,
-            builder: (context, state, _) {
-              final live = scannerActionsLive(
-                isInitialized: state.isInitialized,
-                hasError: state.error != null,
-              );
-              final torch = state.torchState;
-              return Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: Icon(
-                      torch == TorchState.on
-                          ? Icons.flashlight_on
-                          : Icons.flashlight_off,
-                    ),
-                    tooltip: '手电筒',
-                    onPressed: !live || torch == TorchState.unavailable
-                        ? null
-                        : () => _controller.toggleTorch(),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.cameraswitch_outlined),
-                    tooltip: '切换摄像头',
-                    onPressed:
-                        live ? () => _controller.switchCamera() : null,
-                  ),
-                ],
-              );
-            },
+      appBar: AppBar(title: const Text('扫描配对二维码')),
+      body: Column(
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                MobileScanner(
+                  controller: _controller,
+                  // The error builder stays: without it the
+                  // library shows a bare black box (plus a
+                  // lone error icon on failure) — no words at
+                  // all on the one page whose failure mode
+                  // (camera permission denied) is the most
+                  // common. The starting face moved to the
+                  // overlay below (v0.6.203), which covers
+                  // the camera's black warm-up window too.
+                  errorBuilder: (context, error, child) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.photo_camera_outlined,
+                                size: 44,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .outline),
+                            const SizedBox(height: 12),
+                            Text(
+                              scannerErrorText(error.errorCode),
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 16),
+                            FilledButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              child: const Text('返回手动输入'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                  onDetect: (capture) {
+                    if (_done) return;
+                    for (final barcode in capture.barcodes) {
+                      final raw = barcode.rawValue;
+                      if (raw != null && raw.isNotEmpty) {
+                        _done = true;
+                        // Detected flash (v0.6.203): the
+                        // brackets swap to the tertiary accent
+                        // in the same frame as the pop, so the
+                        // exit transition carries the
+                        // confirmation — no artificial hold,
+                        // the join flow's timing is unchanged.
+                        setState(() => _detected = true);
+                        HapticFeedback.lightImpact();
+                        Navigator.of(context).pop(raw);
+                        return;
+                      }
+                    }
+                  },
+                ),
+                ValueListenableBuilder<MobileScannerState>(
+                  valueListenable: _controller,
+                  builder: (context, state, _) {
+                    if (state.error != null) {
+                      // The error face owns the area; the
+                      // overlay draws nothing over it.
+                      return const SizedBox.shrink();
+                    }
+                    if (!state.isInitialized) {
+                      // Starting face (v0.6.203): an opaque
+                      // cover in the permissions-gate
+                      // composition (spinner + 12 gap + one
+                      // line), so the camera's black warm-up
+                      // window never reads as a broken page.
+                      return ColoredBox(
+                        color: scheme.surface,
+                        child: const Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              CircularProgressIndicator(),
+                              SizedBox(height: 12),
+                              Text('正在打开相机…'),
+                            ],
+                          ),
+                        ),
+                      );
+                    }
+                    return AnimatedBuilder(
+                      animation: _sweep,
+                      builder: (context, _) {
+                        return LayoutBuilder(
+                          builder: (context, constraints) {
+                            return CustomPaint(
+                              painter: _ScanOverlayPainter(
+                                frame: scanFrameRect(constraints.biggest),
+                                bracketColor: _detected
+                                    ? scheme.tertiary
+                                    : scheme.primary,
+                                lineColor: scheme.primary,
+                                lineT: _sweep.value,
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
-        ],
-      ),
-      body: MobileScanner(
-        controller: _controller,
-        // Without these two builders the library shows a
-        // bare black box (plus a lone error icon on failure):
-        // no words at all on the one page whose failure mode
-        // (camera permission denied) is the most common.
-        placeholderBuilder: (context, child) {
-          return const Center(
+          // Bottom control bar (v0.6.203): the guide line
+          // plus the two camera actions as labelled buttons,
+          // moved down from the app bar for reachability.
+          // Both actions are driven by the controller state:
+          // the torch icon always shows the real state
+          // (v0.6.0), and the buttons only call into the
+          // controller while it is live — during start-up
+          // and in the error state switchCamera/toggleTorch
+          // would throw the library's uninitialized
+          // exception into a discarded future (v0.6.101).
+          Padding(
+            padding: const EdgeInsets.all(16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 12),
-                Text('正在打开相机…'),
+                const Text('将对方屏幕上的配对二维码放入框内'),
+                const SizedBox(height: 12),
+                ValueListenableBuilder<MobileScannerState>(
+                  valueListenable: _controller,
+                  builder: (context, state, _) {
+                    final live = scannerActionsLive(
+                      isInitialized: state.isInitialized,
+                      hasError: state.error != null,
+                    );
+                    final torch = state.torchState;
+                    return Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            icon: Icon(
+                              torch == TorchState.on
+                                  ? Icons.flashlight_on
+                                  : Icons.flashlight_off,
+                            ),
+                            label: const Text('手电筒'),
+                            onPressed:
+                                !live || torch == TorchState.unavailable
+                                    ? null
+                                    : () => _controller.toggleTorch(),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            icon: const Icon(Icons.cameraswitch_outlined),
+                            label: const Text('切换摄像头'),
+                            onPressed: live
+                                ? () => _controller.switchCamera()
+                                : null,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
               ],
             ),
-          );
-        },
-        errorBuilder: (context, error, child) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.photo_camera_outlined,
-                      size: 44,
-                      color: Theme.of(context).colorScheme.outline),
-                  const SizedBox(height: 12),
-                  Text(
-                    scannerErrorText(error.errorCode),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('返回手动输入'),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-        onDetect: (capture) {
-          if (_done) return;
-          for (final barcode in capture.barcodes) {
-            final raw = barcode.rawValue;
-            if (raw != null && raw.isNotEmpty) {
-              _done = true;
-              HapticFeedback.lightImpact();
-              Navigator.of(context).pop(raw);
-              return;
-            }
-          }
-        },
+          ),
+        ],
       ),
     );
   }

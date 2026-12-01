@@ -5,22 +5,26 @@
 // labelled buttons (the v0.6.195 button families),
 // never by filling an icon button, so an icon-only
 // action is always a quiet, secondary action. The
-// eleven sites split by surface: six in app bars
-// (permissions refresh, the scanner's torch and
-// camera switch, the controller's send-file /
-// send-text / disconnect — tabled in v0.6.199) and
-// five at card corners (the received-text close, the
-// received-file share + close, and the two history
-// cards' share buttons — twins; their destructive
-// partner action, clear, is a labelled TextButton,
-// not an icon). EVERY icon button carries a tooltip:
-// tooltip: occurs exactly eleven times app-wide, one
-// per button, and there are no other tooltip uses —
-// no bare glyph is left for the user (or the screen
-// reader) to guess. BackButton / CloseButton are
-// zero: page back is the framework's bar default and
-// dialogs close through labelled actions. Counts run
-// on whitespace-normalised source. This ledger pins
+// nine sites split by surface: four in app bars
+// (permissions refresh and the controller's
+// send-file / send-text / disconnect — tabled in
+// v0.6.199) and five at card corners (the
+// received-text close, the received-file share +
+// close, and the two history cards' share buttons —
+// twins; their destructive partner action, clear, is
+// a labelled TextButton, not an icon). The scanner's
+// torch / camera-switch pair left this family in
+// v0.6.203: they graduated to labelled buttons in the
+// scanner's bottom control bar, where a bare glyph
+// was too easy to miss on a camera page. EVERY icon
+// button carries a tooltip: tooltip: occurs exactly
+// nine times app-wide, one per button, and there are
+// no other tooltip uses — no bare glyph is left for
+// the user (or the screen reader) to guess.
+// BackButton / CloseButton are zero: page back is
+// the framework's bar default and dialogs close
+// through labelled actions. Counts run on
+// whitespace-normalised source. This ledger pins
 // the census so a variant or a tooltip-less icon
 // button fails here first.
 import 'dart:io';
@@ -40,15 +44,15 @@ String _lib() {
 int _count(String needle) => needle.allMatches(_lib()).length;
 
 void main() {
-  test('plain icon buttons are eleven, variants are zero', () {
-    expect(_count('IconButton('), 11);
+  test('plain icon buttons are nine, variants are zero', () {
+    expect(_count('IconButton('), 9);
     expect(_count('IconButton.filled'), 0);
     expect(_count('IconButton.tonal'), 0);
     expect(_count('IconButton.outlined'), 0);
   });
 
   test('every icon button carries the app\'s only tooltips', () {
-    expect(_count('tooltip:'), 11);
+    expect(_count('tooltip:'), 9);
     expect(_count('tooltip:'), _count('IconButton('));
   });
 

@@ -40,11 +40,12 @@ void main() {
   });
 
   test('animation durations route through the reduced-motion gate', () {
-    // No raw duration argument on any animated widget; the one
-    // const exception is Entrance's controller in motion.dart,
-    // gated by its own disableAnimations check.
+    // No raw duration argument on any animated widget; the two
+    // const exceptions are controllers gated by their own
+    // disableAnimations checks: Entrance's in motion.dart and
+    // the scanner sweep's (v0.6.203, Entrance-shaped twin).
     expect(_count('duration: Duration('), 0);
-    expect(_count('duration: const Duration'), 1);
+    expect(_count('duration: const Duration'), 2);
     // The duration steps by role.
     expect(_count('motionDuration(context, 160)'), 1); // hero press
     expect(_count('motionDuration(context, 300)'), 8); // size x5, raw switchers x3
@@ -74,6 +75,7 @@ void main() {
     expect(_count('TweenAnimationBuilder'), 2);
     expect(_count('AnimatedOpacity('), 1);
     expect(_count('AnimatedScale('), 1);
-    expect(_count('AnimationController('), 1); // Entrance, motion.dart
+    // Entrance (motion.dart) + the scanner sweep (v0.6.203).
+    expect(_count('AnimationController('), 2);
   });
 }

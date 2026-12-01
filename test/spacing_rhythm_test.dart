@@ -31,12 +31,17 @@ void main() {
   });
 
   test('the rhythm standards hold their counts', () {
-    // Card padding is one value everywhere; the 24 pair is the two
-    // centred placeholder faces (scanner error, frame wait).
-    expect(_count('EdgeInsets.all(16)'), 32);
+    // Card padding is one value everywhere (the scanner's
+    // bottom control bar joined in v0.6.203); the 24 pair is
+    // the two centred placeholder faces (scanner error,
+    // frame wait).
+    expect(_count('EdgeInsets.all(16)'), 33);
     expect(_count('EdgeInsets.all(24)'), 2);
     // Block gaps: the two card steps plus the micro steps.
-    expect(_count('SizedBox(height: 12'), 29);
+    // Height 12 gained one net site in v0.6.203: the scanner
+    // start face moved (+1 cover, −1 library placeholder)
+    // and its control bar added one.
+    expect(_count('SizedBox(height: 12'), 30);
     expect(_count('SizedBox(height: 16'), 17);
     expect(_count('SizedBox(height: 8'), 29);
     expect(_count('SizedBox(height: 4'), 16);

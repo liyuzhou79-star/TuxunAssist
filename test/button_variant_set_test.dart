@@ -35,7 +35,9 @@ void main() {
 
   test('outlined is the secondary family', () {
     expect(_count('OutlinedButton('), 8);
-    expect(_count('OutlinedButton.icon('), 20);
+    // The scanner's bottom-bar camera pair joined the
+    // .icon ranks in v0.6.203 (labelled utility toggles).
+    expect(_count('OutlinedButton.icon('), 22);
   });
 
   test('text is the light family', () {

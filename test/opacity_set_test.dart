@@ -2,7 +2,10 @@
 // exactly four values, each with its role — the 0.38 expired-face
 // family (one fact, three surfaces), the theme input fill at
 // 0.45, and the hero-card tint pair 0.12/0.85 inside the one
-// shared hero widget. The two QR dims are twins in spec (target
+// shared hero widget. v0.6.203 adds a fifth site in hex-literal
+// form: the scanner scrim (black at 0x66) painted around the
+// scan frame — a painter colour, not a widget opacity, tabled
+// here so the alpha census stays complete. The two QR dims are twins in spec (target
 // 0.38, 200 ms, emphasized family, reduced-motion zero) with
 // different mechanisms by surface: the long-lived pairing card
 // animates the property, the big-QR dialog rides its family's
@@ -41,6 +44,10 @@ void main() {
     expect(_count('withOpacity(0.12)'), 1); // hero avatar tint
     expect(_count('withOpacity(0.85)'), 1); // hero subtitle
     expect(_count('withOpacity('), 4); // no fifth hand-written alpha
+  });
+
+  test('the scanner scrim is the one hex-literal alpha', () {
+    expect(_count('Color(0x66000000)'), 1);
   });
 
   test('stock black54 stays at its two tabled roles', () {

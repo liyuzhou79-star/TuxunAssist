@@ -18,9 +18,13 @@ int _count(String needle) => needle.allMatches(_lib()).length;
 
 void main() {
   test('raw colours are only the tabled exceptions', () {
-    // The one raw hex in the app is the theme seed.
-    expect(_count('Color(0x'), 1);
+    // Two raw hexes: the theme seed, and the scanner scrim
+    // (v0.6.203 — black at 0x66 painted around the scan
+    // frame; a painter colour, also tabled in the opacity
+    // ledger).
+    expect(_count('Color(0x'), 2);
     expect(_lib().contains('seedColor: const Color(0xFF6750A4)'), isTrue);
+    expect(_lib().contains('Color(0x66000000)'), isTrue);
     // Scrim black: the shared dialog barrier and the frame-size
     // chip over the live picture. White: the chip's text only.
     expect(_count('Colors.black54'), 2);

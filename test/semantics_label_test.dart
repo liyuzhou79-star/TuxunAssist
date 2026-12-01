@@ -44,9 +44,11 @@ void main() {
         from = at + 1;
       }
     }
-    expect(total, 11,
+    expect(total, 9,
         reason: 'the IconButton count drifted; table the new '
-            'button\'s spoken name in the v0.6.173 ledger');
+            'button\'s spoken name in the v0.6.173 ledger '
+            '(the scanner pair left the family in v0.6.203, '
+            'graduating to labelled bottom-bar buttons)');
   });
 
   test('the four image-surface declarations are in place', () {

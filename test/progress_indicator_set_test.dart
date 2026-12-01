@@ -10,9 +10,11 @@ import 'package:flutter_test/flutter_test.dart';
 /// spinners (strokeWidth 2.5 in 20dp boxes: the connect
 /// button and the two file-send confirm faces), and two
 /// full-area placeholder faces at the default stroke (the
-/// permissions first-frame gate and the scanner camera
-/// placeholder — composition twins, Center > Column >
-/// spinner + 12 gap + one line). LinearProgressIndicator
+/// permissions first-frame gate and the scanner start
+/// cover — composition twins, Center > Column > spinner
+/// + 12 gap + one line; the scanner face moved from the
+/// library placeholder to the page's own overlay cover
+/// in v0.6.203, same composition, same counts). LinearProgressIndicator
 /// and RefreshProgressIndicator are zero by design: file
 /// transfer is whole-file confirm-based (no chunked
 /// progress exists to show) and no list is pull-to-refresh
@@ -45,7 +47,7 @@ void main() {
     expect(count(mainDart, 'CircularProgressIndicator('), 1,
         reason: 'main.dart carries only the permissions gate face');
     expect(count(session, 'CircularProgressIndicator('), 4,
-        reason: 'connect button + scanner placeholder + the two '
+        reason: 'connect button + scanner start cover + the two '
             'file-send busy faces');
   });
 
@@ -64,7 +66,7 @@ void main() {
     expect(count(mainDart, '正在检查权限…'), 1,
         reason: 'the permissions gate face line');
     expect(count(session, '正在打开相机…'), 1,
-        reason: 'the scanner placeholder face line');
+        reason: 'the scanner start-cover face line');
   });
 
   test('zero-by-design indicator and widget families', () {

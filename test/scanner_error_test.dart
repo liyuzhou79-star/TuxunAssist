@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:tuxunassist/session_pages.dart';
@@ -11,6 +13,24 @@ void main() {
         '相机打不开，可以先返回手动输入。');
     expect(scannerErrorText(MobileScannerErrorCode.unsupported),
         '相机打不开，可以先返回手动输入。');
+  });
+
+  test('scanFrameRect is a centred square at 72% of the short side', () {
+    // Portrait preview: width is the short side.
+    final portrait = scanFrameRect(const Size(400, 800));
+    expect(portrait.width, closeTo(288, 0.001));
+    expect(portrait.height, portrait.width);
+    expect(portrait.left, closeTo(56, 0.001));
+    expect(portrait.top, closeTo(256, 0.001));
+    // Landscape preview: height is the short side.
+    final landscape = scanFrameRect(const Size(800, 400));
+    expect(landscape.width, closeTo(288, 0.001));
+    expect(landscape.left, closeTo(256, 0.001));
+    expect(landscape.top, closeTo(56, 0.001));
+    // Square preview: margins are 14% on every side.
+    final square = scanFrameRect(const Size(300, 300));
+    expect(square.left, closeTo(42, 0.001));
+    expect(square.top, closeTo(42, 0.001));
   });
 
   test('scannerActionsLive only when initialized and error-free', () {
