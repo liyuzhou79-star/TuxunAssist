@@ -73,6 +73,18 @@ class _SettingsPageState extends State<SettingsPage>
     });
   }
 
+  /// The name card's one save path (v0.6.175): the 保存
+  /// button and the keyboard's done key both land here —
+  /// before, the field's action key was dead and only
+  /// the button saved.
+  Future<void> _saveName() async {
+    await AppSettings.setDeviceName(_nameInput.text);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('已保存')),
+    );
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -215,6 +227,8 @@ class _SettingsPageState extends State<SettingsPage>
                   const SizedBox(height: 12),
                   TextField(
                     controller: _nameInput,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _saveName(),
                     decoration: InputDecoration(
                       labelText: '名称',
                       hintText: _loaded ? '留空则用系统名（$_systemName）' : '',
@@ -224,13 +238,7 @@ class _SettingsPageState extends State<SettingsPage>
                   Align(
                     alignment: Alignment.centerRight,
                     child: FilledButton(
-                      onPressed: () async {
-                        await AppSettings.setDeviceName(_nameInput.text);
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('已保存')),
-                        );
-                      },
+                      onPressed: _saveName,
                       child: const Text('保存'),
                     ),
                   ),

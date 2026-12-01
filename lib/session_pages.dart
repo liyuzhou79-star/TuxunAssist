@@ -138,6 +138,13 @@ class _RenameDeviceDialogState extends State<_RenameDeviceDialog> {
         controller: _input,
         autofocus: true,
         maxLength: 12,
+        // The keyboard's done key is the 保存 button
+        // (v0.6.175): every other single-line field in
+        // the app submits from its action key, this one
+        // used to leave it dead.
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) =>
+            Navigator.of(context).pop(_input.text.trim()),
         decoration: const InputDecoration(hintText: '比如：妈妈的手机'),
       ),
       actions: [
