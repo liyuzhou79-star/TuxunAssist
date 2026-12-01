@@ -219,15 +219,24 @@ class MainActivity : FlutterActivity() {
     }
 
     /** Whether a strong biometric can authenticate
-     *  (v0.6.207): API 28+ with hardware present and at
-     *  least one fingerprint enrolled. */
+     *  (v0.6.207): BiometricManager exists from API 29
+     *  (its authenticators form from API 30; API 29 uses
+     *  the no-arg form). Below 29, or with nothing
+     *  enrolled, the lock is PIN-only. */
     private fun biometricAvailable(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
         return try {
             val manager = getSystemService(BiometricManager::class.java)
-            manager.canAuthenticate(
-                BiometricManager.Authenticators.BIOMETRIC_STRONG
-            ) == BiometricManager.BIOMETRIC_SUCCESS
+                ?: return false
+            val status = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                manager.canAuthenticate(
+                    BiometricManager.Authenticators.BIOMETRIC_STRONG
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                manager.canAuthenticate()
+            }
+            status == BiometricManager.BIOMETRIC_SUCCESS
         } catch (e: Exception) {
             false
         }
@@ -243,7 +252,7 @@ class MainActivity : FlutterActivity() {
      *  offers no system-credential alternative: the app
      *  PIN is the fallback, inside the app. */
     private fun authenticateBiometric(result: MethodChannel.Result) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P ||
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
             !biometricAvailable()
         ) {
             result.success("unavailable")
@@ -266,7 +275,7 @@ class MainActivity : FlutterActivity() {
             androidx.core.content.ContextCompat.getMainExecutor(this),
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(
-                    r: BiometricPrompt.AuthenticationResult?
+                    r: BiometricPrompt.AuthenticationResult
                 ) {
                     biometricResult?.success("ok")
                     biometricResult = null
@@ -274,7 +283,7 @@ class MainActivity : FlutterActivity() {
 
                 override fun onAuthenticationError(
                     errorCode: Int,
-                    errString: CharSequence?
+                    errString: CharSequence
                 ) {
                     val out = when (errorCode) {
                         BiometricPrompt.ERROR_USER_CANCELED,

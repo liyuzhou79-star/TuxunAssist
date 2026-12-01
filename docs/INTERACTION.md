@@ -11237,7 +11237,7 @@ shouldRelock(elapsedSeconds, enabled, hasPin) 宽限判定——单测覆
   Random.secure——9 测覆盖明文
   不落盘/同 PIN 不同盐/篡改不
   过。指纹走框架 BiometricPrompt
-  （API 28 守卫、BIOMETRIC_
+  （API 29 守卫、BIOMETRIC_
   STRONG、无系统凭据备选），桥
   接三态 ok/cancel/unavailable，
   无硬件诚实降 PIN-only（设置副
@@ -11269,7 +11269,16 @@ shouldRelock(elapsedSeconds, enabled, hasPin) 宽限判定——单测覆
   字段/键盘/掩码/上限/装饰四本
   账收 PIN 家族、应用栏账记锁面
   为无栏例外。本地门 290 测全
-  绿，待 CI 双绿。
+  绿。CI 首跑红于 Kotlin 编译：
+  getSystemService 可空接收者直
+  接点调用＋回调参数可空与 SDK
+  @NonNull 冲突，且 Biometric-
+  Manager 实为 API 29+（28 守卫
+  会撞 NoClassDefFoundError）——
+  三处同批修：空判返回、参数改
+  非空、守卫升 29 并按 29/30 分
+  canAuthenticate 两式。修复后
+  重跑发布。
 
 - v0.6.206 不可见应用名单落地
   （用户点名＋机主提醒追加）：
