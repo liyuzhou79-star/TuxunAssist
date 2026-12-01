@@ -946,16 +946,29 @@ class MainActivity : FlutterActivity() {
     private var nsdHosting = false
     private var nsdDiscovering = false
     private val nsdHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private var hostRetry: Runnable? = null
-    private var discoveryRetry: Runnable? = null
-    private var hostAttempts = 0
-    private var discoveryAttempts = 0
-    private var hostState = "idle"
-    private var hostActualName: String? = null
-    private var hostError = 0
-    private var discoveryState = "idle"
-    private var discoveryError = 0
-    private val foundNames = mutableSetOf<String>()
+    // NSD listener callbacks are delivered on NsdManager's
+    // internal thread, not the main thread, while the state
+    // below is read (nsdStatusMap) and reset on the main
+    // thread. These fields therefore publish with @Volatile
+    // — the same convention as rootGranted and shizukuInput
+    // (whole-layer audit, v0.6.165) — and foundNames is a
+    // concurrent set: it is mutated inside resolve/lost
+    // callbacks while the main thread reads its size and
+    // clears it. The attempts counters' ++ is not atomic
+    // against a main-thread reset; the worst outcome is one
+    // retry step more or fewer, which the 3-attempt cap and
+    // the terminal-state logic are insensitive to.
+    @Volatile private var hostRetry: Runnable? = null
+    @Volatile private var discoveryRetry: Runnable? = null
+    @Volatile private var hostAttempts = 0
+    @Volatile private var discoveryAttempts = 0
+    @Volatile private var hostState = "idle"
+    @Volatile private var hostActualName: String? = null
+    @Volatile private var hostError = 0
+    @Volatile private var discoveryState = "idle"
+    @Volatile private var discoveryError = 0
+    private val foundNames: MutableSet<String> =
+        java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /** Nearby-discovery permission state (v0.6.3): NEARBY_WIFI_DEVICES
      *  on API 33+, ACCESS_FINE_LOCATION below that (same split as the

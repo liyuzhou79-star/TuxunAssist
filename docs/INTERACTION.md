@@ -8413,8 +8413,137 @@ remove 两边都落地。界面与动画零变化（纯存储层）；
 更新说明照实写「修一处记录可能被覆盖的毛病」，
 不包装成新功能。
 
+## 原生 Kotlin 层整面合并记账审计（v0.6.165，先审计后实现）
+
+整页合并集（v0.6.157–164）之后，最后一层从未整面
+审过的：原生 Kotlin 层四件——MainActivity（桥 +
+NSD + Shizuku/Root）、CaptureService、
+AssistAccessibilityService、ShizukuInputService
+（协议 + 代理 + 用户服务）。其零件各自已闭合（采集
+管线 v0.6.123/124/127、NSD 生命周期 v0.6.92/114、
+Shizuku 状态与协议 v0.6.121、Root 命令面
+v0.6.120、清单 v0.6.129、桥双向全量化
+v0.6.131/132/133）；本版按四条轴成套列表：通道
+处理器寿命对 Activity 生命周期、服务静态状态对
+进程死亡、回调注册与注销、线程 confinement。
+
+一、通道寿命：MethodChannel/EventChannel 在
+configureFlutterEngine 里挂引擎信使，引擎随
+Activity 一同销毁（默认 shouldDestroyEngine
+WithHost），进程级注册由旧实例 onDestroy 摘除
+（v0.6.128）。pendingResult 单槽 + busy 拒绝；
+无等待者的授权什么都不启动（v0.6.125）。
+rootExecutor 每实例一个，onDestroy 用 shutdown()
+（非 shutdownNow）：排队中的注入任务跑完后把唯一
+一次回复投给已死引擎的 Result，是静默丢弃——记录
+保持。TTS 懒建：初始化回调投递在创建线程（主）
+的 looper 上；销毁后才落地的回调打在已 shutdown
+的引擎上，全程 try/catch、speak 只回错误码不抛；
+字段在 onDestroy 置空。保持。
+
+二、服务静态状态对进程死亡：CaptureService 的
+companion 静态（running/frameCount/stopReason/
+targetWidth/latestFrame）全 @Volatile；进程死亡
+时静态与服务同灭，captureStatus 永不谎称一个不
+存在的采集。START_STICKY 重启投来 null intent →
+走 data==null 分支 stopSelf——粘性重启永不能在
+没有新授权的情况下复活采集（授权数据从不落盘）。
+frameCount 一进程内不重置（单调即可：FrameData.
+frames 的去重只需要泵寿命内单调，泵不活过进程）。
+stopReason 在下一次启动时才清，停后可读正是它的
+用途（v0.4.3）。无障碍 instance：@Volatile +
+onDestroy 身份守卫清除；不覆写 onUnbind——用户/
+系统停用该服务时服务被销毁，清除必然落地；瞬时
+解绑留下的陈旧 instance 派发只会诚实返回 false。
+保持。
+
+三、注册台账（全集）：MainActivity——网络回调
+（configure 注册 / onDestroy 注销 ✓）、Shizuku
+三监听（具名实例，configure 加 / onDestroy 摘
+✓）、TTS（懒建 / onDestroy shutdown ✓）、
+rootExecutor（每实例建 / onDestroy shutdown
+✓）、EventChannel sink（onListen/onCancel
+✓）、NSD 注册+发现监听（启动先注销/停旧再装新；
+stop 函数 + onDestroy ✓）、重试 Runnable 与
+netRestart（stop 函数 / onDestroy 摘除 ✓）。
+CaptureService——投屏回调（releaseCapture
+Pipeline 里最先注销 + onStop 身份守卫 ✓）、
+ImageReader 监听（null handler = 主 looper 投
+递，reader.close() 即终止；整条管线主线程
+confinement，无关闭竞态 ✓）、悬浮条（幂等添加
+v0.6.123 / onDestroy 摘除；进程死亡窗口随进程
+消失 ✓）。Shizuku 用户服务绑定**故意不在
+onDestroy 解绑**：它是按参数键控的进程级绑定
+（daemon(false)，客户端进程死亡由服务端凭
+binder 死亡回收），重建的 Activity 可经
+ensureShizukuInputBound 重新接入；与监听的不
+对称正是要点——监听是进程全局静态、每重建叠一
+套（v0.6.128），绑定不叠（同参数 bind 返回同一
+服务）。迟到的 onServiceConnected 只写那个已死
+实例自己的字段。记录保持。
+
+四、线程 confinement——**本版唯一实修**：桥
+处理器跑在平台（主）线程，唯一的跳线程是注入/
+Root 分支上 rootExecutor、各经 mainHandler 恰
+回复一次；saveReceivedFile 在主线程同步跑，
+Base64 解码 + 写盘被 4 MiB 上限界定（正确性干
+净，记录保持，非本版修点）；采集管线全主线程
+（onStartCommand 与 null-handler 的监听/回调都
+落主 looper），FrameData 仍以单个 @Volatile
+不可变快照发布（v0.6.107），桥读不依赖上述事实；
+Shizuku 代理 transact 只从 rootExecutor 发
+（派发路径），永不在主线程阻塞。但 NSD 一面是
+例外：NsdManager 的监听回调投递在其内部
+（ConnectivityThread）looper 上，不是主线程
+——本文件里 sink 投递包 runOnUiThread 正是为此；
+然而状态字段本身全是裸字段：hostState/
+hostActualName/hostError/discoveryState/
+discoveryError 在监听回调里写、在主线程的
+nsdStatusMap 里读；hostAttempts/discovery
+Attempts 在 scheduleRetry（回调线程调用）里
+自增、在主线程重置；hostRetry/discoveryRetry
+在回调线程赋值、在主线程 removeCallbacks 消费；
+foundNames 是裸 HashSet，解析回调里 add、
+onServiceLost 里 remove，主线程读 size 并
+clear。这组跨线程读写没有任何发布屏障（对照
+rootGranted v0.6.4、shizukuInput v0.6.121 的
+@Volatile 先例与 CaptureService 静态的全
+@Volatile 口径，本面是全层最后一处裸奔）。修
+法：九个标量字段加 @Volatile（与既有先例同一
+发布约定）；foundNames 换 ConcurrentHashMap.
+newKeySet()（add/remove/clear/size 语义不变）。
+attempts 自增与重置的原子性说明：竞态最坏只移
+动一次重试步数，3 次上限与终态判定对此不敏感，
+记录在案。反面对照（不改）：nsdHosting/
+nsdDiscovering、registrationListener/
+discoveryListener 字段、multicastLock、
+lastHostCustomName 只在主线程写读（桥、stop、
+netRestart、releaseMulticastLockIfIdle），
+主线程 confinement 成立。行为预期零变化：状态
+行、重试节奏、终态口径逐字不变；界面与动画零
+变化（纯原生层）。Kotlin 本地无法编译（Gradle
+守护进程不可用），CI 是唯一的 Kotlin 门——改动
+刻意保持机械（注解 + 一个集合实现替换）。
+
 ## 落地对照（每版交付时更新）
 
+- v0.6.165：原生 Kotlin 层整面合并记账审计落地
+  ——对照「原生 Kotlin 层整面合并记账审计」一节：
+  四件原生文件按通道寿命、服务静态对进程死亡、
+  注册台账、线程 confinement 四轴成套对清。一处
+  实修：NSD 状态跨线程无发布屏障——九个标量字段
+  （hostState/hostActualName/hostError/
+  discoveryState/discoveryError/两 attempts/
+  两 retry Runnable）加 @Volatile，与
+  rootGranted/shizukuInput 同一发布约定；
+  foundNames 换 ConcurrentHashMap.newKeySet()。
+  记录保持：Shizuku 用户服务绑定故意不在
+  onDestroy 解绑（进程级、参数键控、服务端凭
+  binder 死亡回收）；粘性重启永不复活采集；
+  rootExecutor 销毁后回复静默丢弃；saveReceived
+  File 主线程同步跑由 4 MiB 上限界定。行为与界
+  面零变化。Dart 141 例全绿，analyze 干净；
+  Kotlin 改动机械（注解 + 集合替换），以 CI 为门。
 - v0.6.164：本地存储写入串行化落地——对照「本地
   存储写入串行化」一节：两家存储各加一条写入链，
   十个改表方法的读-改-写整段顺序执行，load() 不
