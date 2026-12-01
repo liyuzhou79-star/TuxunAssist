@@ -81,7 +81,7 @@ class _SettingsPageState extends State<SettingsPage>
     await AppSettings.setDeviceName(_nameInput.text);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('已保存')),
+      const SnackBar(content: Text('已保存。')),
     );
   }
 
