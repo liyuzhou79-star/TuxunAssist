@@ -11220,7 +11220,61 @@ shouldRelock(elapsedSeconds, enabled, hasPin) 宽限判定——单测覆
 盖哈希校验全分支与宽限边界（29/30/31 秒）。桥接只做系统指纹框
 一件事，三态回字符串，Dart 侧 total 解码。
 
+## 三阶跨面复查 #1：本机设备名呈现设计（v0.6.208）
+
+三阶＝跨面组合一致性：单个面都对，组合起来
+是否还是同一个事实。本版查「本机是谁」这一
+事实在所有对外面上的呈现。
+
+不变量：设备名只有一个解析规则——设了自定
+义名用自定义名，没设用系统名
+（AppSettings.effectiveDeviceName，单点定
+义）。凡是把「本机」介绍给对方或记进诊断的
+面，都必须走它：
+
+- 被协助端接受请求时报的名字（session 接受
+  路径）；
+- 协助端 hello 的名字（含 30 秒重连的 resume
+  hello）；
+- 设置页诊断行里的本机名；
+- NSD 注册名（原生侧：Dart 传自定义名，原生
+  以同规则回退系统名——MainActivity 的
+  deviceName() 读 Settings.Global.DEVICE_NAME，
+  注册处 customName 空则回退）。
+
+一个有意的区别（审计确认、非漂移）：设置页
+名字编辑卡里的「系统名」显示位按角色就该显
+示原始系统名（它是自定义名的回退提示），不
+走 effective 解析；它在 _load 与回前台重读
+两处成对出现。
+
+钉账（test/device_name_surfaces_test.dart）：
+effectiveDeviceName( 在 lib/ 共 5 处（1 定义
+＋4 调用）；NativeBridge.deviceName() 共 6
+处（4 处喂统一解析＋2 处喂设置编辑位）。任
+一新面对外报名字而绕过解析，此账先红。
+本版无行为变更。
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.208 三阶跨面 #1 设备名
+  落地：审计确认统一——
+  effectiveDeviceName 单点定义
+  （自定义名非空优先、否则系
+  统名），四调用点全走解析
+  （被协助接受名/协助 hello/
+  重连 hello/设置诊断行）；原
+  生侧 NSD 注册同规则回退
+  （MainActivity deviceName()
+  读 Settings.Global、注册处空
+  则回退）。设置编辑卡的「系
+  统名」显示位确认是有意区别
+  （回退提示、本就该原始名，
+  _load＋回前台成对两读）。
+  新钉账 device_name_surfaces：
+  解析 5 处（1 定义＋4 调用）、
+  桥读 6 处全表。无行为变更；
+  本地门全绿后发布。
 
 - v0.6.207 应用锁落地（用户点
   名）：根部 AppLockGate 用
