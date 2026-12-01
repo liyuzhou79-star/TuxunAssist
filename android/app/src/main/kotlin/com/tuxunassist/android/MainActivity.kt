@@ -263,41 +263,60 @@ class MainActivity : FlutterActivity() {
             return
         }
         biometricResult = result
-        val prompt = BiometricPrompt.Builder(this)
+        val executor =
+            androidx.core.content.ContextCompat.getMainExecutor(this)
+        // Framework Builder shapes (NOT the AndroidX ones):
+        // the negative button takes an executor + listener,
+        // and setAllowedAuthenticators exists only from
+        // API 30 — on API 29 the prompt runs with its
+        // default biometric strength.
+        val builder = BiometricPrompt.Builder(this)
             .setTitle("解锁 TuxunAssist")
-            .setNegativeButtonText("取消")
-            .setAllowedAuthenticators(
+            .setNegativeButton("取消", executor) { _, _ ->
+                answerBiometricOnce("cancel")
+            }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setAllowedAuthenticators(
                 BiometricManager.Authenticators.BIOMETRIC_STRONG
             )
-            .build()
-        prompt.authenticate(
+        }
+        builder.build().authenticate(
             CancellationSignal(),
-            androidx.core.content.ContextCompat.getMainExecutor(this),
+            executor,
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(
                     r: BiometricPrompt.AuthenticationResult
-                ) {
-                    biometricResult?.success("ok")
-                    biometricResult = null
-                }
+                ) = answerBiometricOnce("ok")
 
                 override fun onAuthenticationError(
                     errorCode: Int,
                     errString: CharSequence
                 ) {
+                    // Framework error codes: the constants
+                    // are not exposed on the public
+                    // framework class, so the documented
+                    // values are used — 10 user cancelled,
+                    // 13 negative button.
                     val out = when (errorCode) {
-                        BiometricPrompt.ERROR_USER_CANCELED,
-                        BiometricPrompt.ERROR_NEGATIVE_BUTTON ->
-                            "cancel"
+                        10, 13 -> "cancel"
                         else -> "unavailable"
                     }
-                    biometricResult?.success(out)
-                    biometricResult = null
+                    answerBiometricOnce(out)
                 }
                 // onAuthenticationFailed is not terminal:
                 // the prompt stays up for another try.
             }
         )
+    }
+
+    /** Answers the in-flight biometric channel result
+     *  exactly once (v0.6.207): one dismissal can reach
+     *  both the negative-button listener and the error
+     *  callback, so every exit funnels through here. */
+    private fun answerBiometricOnce(out: String) {
+        val pending = biometricResult ?: return
+        biometricResult = null
+        pending.success(out)
     }
 
     /** Save an in-session received file into the app-specific

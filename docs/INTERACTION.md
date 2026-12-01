@@ -11277,8 +11277,19 @@ shouldRelock(elapsedSeconds, enabled, hasPin) 宽限判定——单测覆
   会撞 NoClassDefFoundError）——
   三处同批修：空判返回、参数改
   非空、守卫升 29 并按 29/30 分
-  canAuthenticate 两式。修复后
-  重跑发布。
+  canAuthenticate 两式。CI 二跑
+  日志坐实余下三处为框架版与
+  AndroidX 的 API 混淆（本地无
+  法编 Kotlin、靠 CI 日志定位）：
+  setNegativeButtonText 是
+  AndroidX 名，框架版为带监听的
+  setNegativeButton；错误码常数
+  不在框架公开类上，改用文档数
+  值 10/13；setAllowedAuthen-
+  ticators 为 API 30+、29 跳过。
+  应答改走 answerBiometricOnce
+  单出口（负按钮监听与错误回调
+  可能同至）。修复后重跑发布。
 
 - v0.6.206 不可见应用名单落地
   （用户点名＋机主提醒追加）：
