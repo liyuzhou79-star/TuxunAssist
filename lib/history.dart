@@ -67,6 +67,28 @@ class RecentDevices {
   static const String _key = 'recent_devices';
   static const int maxEntries = 8;
 
+  /// Write serialization (v0.6.164): every mutation is a
+  /// load-modify-save over the whole stored list, and two
+  /// mutations in flight together used to interleave —
+  /// the later save overwrote the earlier one with its
+  /// stale load (a device deleted during the connect wait
+  /// came back when the connect flow's own record landed;
+  /// a rename in the same window was lost the same way).
+  /// All mutations now run inside this chain, one whole
+  /// load-modify-save at a time. load() stays outside:
+  /// callers await their own writes, so read-after-write
+  /// already holds. A failed op still completes its own
+  /// returned future with the error (the callers' rulings
+  /// rely on it) but the chain itself swallows it, so one
+  /// failure never wedges the writes behind it.
+  static Future<void> _chain = Future<void>.value();
+
+  static Future<void> _enqueue(Future<void> Function() op) {
+    final run = _chain.then((_) => op());
+    _chain = run.catchError((_) {});
+    return run;
+  }
+
   /// Newest first; an existing entry for the same host is replaced.
   static List<RecentDevice> upsert(
       List<RecentDevice> list, RecentDevice device) {
@@ -103,6 +125,12 @@ class RecentDevices {
   }
 
   static Future<void> record({
+    required String name,
+    required String host,
+  }) =>
+      _enqueue(() => _record(name: name, host: host));
+
+  static Future<void> _record({
     required String name,
     required String host,
   }) async {
@@ -144,7 +172,9 @@ class RecentDevices {
   static List<RecentDevice> without(List<RecentDevice> list, String host) =>
       list.where((d) => d.host != host).toList();
 
-  static Future<void> remove(String host) async {
+  static Future<void> remove(String host) => _enqueue(() => _remove(host));
+
+  static Future<void> _remove(String host) async {
     // Internal read via the total load() (v0.6.152), same
     // ruling as record above.
     final list = await load();
@@ -153,13 +183,19 @@ class RecentDevices {
   }
 
   /// Replace the whole list (undo restore, v0.6.2).
-  static Future<void> saveAll(List<RecentDevice> list) async {
+  static Future<void> saveAll(List<RecentDevice> list) =>
+      _enqueue(() => _saveAll(list));
+
+  static Future<void> _saveAll(List<RecentDevice> list) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_key, encode(list.take(maxEntries).toList()));
   }
 
   /// Set (or clear, with an empty string) a device's local alias.
-  static Future<void> setAlias(String host, String alias) async {
+  static Future<void> setAlias(String host, String alias) =>
+      _enqueue(() => _setAlias(host, alias));
+
+  static Future<void> _setAlias(String host, String alias) async {
     // Internal read via the total load() (v0.6.152), same
     // ruling as record above.
     final list = await load();
@@ -172,10 +208,10 @@ class RecentDevices {
     );
   }
 
-  static Future<void> clear() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_key);
-  }
+  static Future<void> clear() => _enqueue(() async {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_key);
+      });
 }
 
 class SessionRecord {
@@ -233,6 +269,21 @@ class SessionRecord {
 class SessionHistory {
   static const String _key = 'session_history';
 
+  /// Write serialization (v0.6.164): twin of the
+  /// RecentDevices chain above — the session-end add and
+  /// the history cards' remove/undo/clear mutations are
+  /// all load-modify-save over one stored list, and an
+  /// interleave lost one of them. Same failure semantics:
+  /// the error reaches only its own caller, the chain
+  /// keeps moving.
+  static Future<void> _chain = Future<void>.value();
+
+  static Future<void> _enqueue(Future<void> Function() op) {
+    final run = _chain.then((_) => op());
+    _chain = run.catchError((_) {});
+    return run;
+  }
+
   /// Retention cap per direction (v0.6.44): host and guest
   /// records are presented as two independent lists, so
   /// each direction keeps its own [maxEntries].
@@ -288,7 +339,10 @@ class SessionHistory {
     }
   }
 
-  static Future<void> add(SessionRecord record) async {
+  static Future<void> add(SessionRecord record) =>
+      _enqueue(() => _add(record));
+
+  static Future<void> _add(SessionRecord record) async {
     // Internal read via the total load() (v0.6.152), same
     // ruling as RecentDevices.record above — the callers'
     // v0.6.143 containment stays for the write step itself.
@@ -319,7 +373,10 @@ class SessionHistory {
     return out;
   }
 
-  static Future<void> remove(SessionRecord record) async {
+  static Future<void> remove(SessionRecord record) =>
+      _enqueue(() => _remove(record));
+
+  static Future<void> _remove(SessionRecord record) async {
     // Internal read via the total load() (v0.6.152), same
     // ruling as RecentDevices.record above.
     final list = await load();
@@ -334,7 +391,10 @@ class SessionHistory {
       list.where((r) => r.role != role).toList();
 
   /// Clear only one direction's records, keeping the other side's.
-  static Future<void> clearRole(String role) async {
+  static Future<void> clearRole(String role) =>
+      _enqueue(() => _clearRole(role));
+
+  static Future<void> _clearRole(String role) async {
     // Internal read via the total load() (v0.6.152), same
     // ruling as RecentDevices.record above.
     final list = await load();
@@ -344,15 +404,18 @@ class SessionHistory {
 
   /// Replace the whole list (undo restore, v0.6.5), capped
   /// per direction like every other write (v0.6.44).
-  static Future<void> saveAll(List<SessionRecord> list) async {
+  static Future<void> saveAll(List<SessionRecord> list) =>
+      _enqueue(() => _saveAll(list));
+
+  static Future<void> _saveAll(List<SessionRecord> list) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_key, encode(capPerRole(list)));
   }
 
-  static Future<void> clear() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_key);
-  }
+  static Future<void> clear() => _enqueue(() async {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_key);
+      });
 }
 
 /// 'M月d日 HH:mm' for a unix-seconds timestamp (local time).
