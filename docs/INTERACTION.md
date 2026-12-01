@@ -9927,7 +9927,70 @@ Curves.、零裸 Cubic（三处 Cubic
   right/justify/left）零——以
   后任何一处新对齐先红。
 
+### 输入行为成套复查（v0.6.192）
+
+全应用输入框只有六个（
+v0.6.189 普查），按键盘与
+输入行为合成一面：
+
+- 带 keyboardType 的三处，
+  全部按角色选键盘：
+  - 加入页地址框 ×1：
+    TextInputType.url——要输
+    的是 IP 地址，URL 键盘自
+    带数字与点号、输入法不弹
+    联想纠正，正合角色。
+  - 配对码输入框 ×2 孪生
+    （加入页 + 演示页）：
+    TextInputType.number +
+    digitsOnly 格式化器 +
+    maxLength 6（v0.5.7 钉
+    的口径）——数字键盘只进
+    数字，与五分钟单次码的
+    核对场景一致，两面逐项
+    相同。
+- 不带 keyboardType 的三处
+  全是自由文字，走框架默认
+  文字键盘：会话中发文字
+  （多行消息）、设备备注名
+  （短名）、设置页本机名称
+  ——都是自然语言，联想与
+  纠正是平台默认且正合需
+  要，不做覆盖。
+- 四类行为覆盖全应用为零：
+  textCapitalization /
+  autocorrect /
+  enableSuggestions /
+  obscureText 一处都没有
+  ——尤其没有任何密码式
+  输入框，与无账号设计一
+  致（没有密码可输）。
+- 结论：六框键盘全部对得
+  上角色，零实修（纯审计
+  版）。新 test/
+  input_behaviour_set_test.
+  dart 钉：TextField 6、
+  TextFormField 0、
+  keyboardType 3（url 1 /
+  number 2）、digitsOnly 2、
+  四类覆盖全零——以后任何
+  新输入框或键盘改动先红。
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.192 输入行为成套复查落地（纯审
+  计版，无代码改动）：全应用六个输入框的
+  键盘按角色成一面——地址框 url ×1、输
+  码孪生 number + digitsOnly ×2、自由文
+  字三框（发文字/备注名/本机名称）走默认
+  文字键盘；textCapitalization /
+  autocorrect / enableSuggestions /
+  obscureText 四类覆盖全零，无密码式输
+  入框、与无账号设计一致。六框键盘全部
+  对得上角色，零实修。新
+  input_behaviour_set_test 钉六框与各计
+  数。204 Dart + 19 Rust 本地绿，待 CI
+  双绿。
 
 - v0.6.191 文本对齐成套复查落地：一处实
   修——全应用 textAlign 只有居中一档四处
