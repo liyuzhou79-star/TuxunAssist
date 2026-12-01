@@ -201,7 +201,7 @@ class _ReceivedTextCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(Icons.chat_bubble_outline, size: 20),
+                const Icon(Icons.chat_bubble_outline),
                 const SizedBox(width: 8),
                 Text('对方发来文字',
                     style: Theme.of(context).textTheme.titleSmall),
@@ -235,7 +235,7 @@ class _ReceivedTextCard extends StatelessWidget {
               children: [
                 OutlinedButton.icon(
                   onPressed: () => NativeBridge.shareText(text),
-                  icon: const Icon(Icons.share, size: 18),
+                  icon: const Icon(Icons.share),
                   label: const Text('分享'),
                 ),
                 const SizedBox(width: 8),
@@ -246,7 +246,7 @@ class _ReceivedTextCard extends StatelessWidget {
                       const SnackBar(content: Text('已复制。')),
                     );
                   },
-                  icon: const Icon(Icons.content_copy, size: 18),
+                  icon: const Icon(Icons.content_copy),
                   label: const Text('复制'),
                 ),
               ],
@@ -1943,7 +1943,6 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                     Row(
                       children: [
                         Icon(Icons.history_outlined,
-                            size: 18,
                             color: Theme.of(context).colorScheme.outline),
                         const SizedBox(width: 8),
                         const Text('还没有协助记录。'),
@@ -2846,7 +2845,6 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                     Row(
                       children: [
                         Icon(Icons.history_outlined,
-                            size: 18,
                             color: Theme.of(context).colorScheme.outline),
                         const SizedBox(width: 8),
                         const Text('还没有协助记录。'),
