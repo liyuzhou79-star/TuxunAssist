@@ -3872,7 +3872,6 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
     _sub?.cancel();
     if (!_disconnected) {
       _disconnected = true;
-      _sendStats();
       // The bye must actually leave before the channel is
       // destroyed (v0.6.77): sendJson awaits the encryption
       // while destroy() closes the frame channel
@@ -3884,8 +3883,19 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
       // 'ended'). dispose cannot await; chain the destroy
       // behind the bye instead. Both steps are local and
       // always complete.
+      // The stats ride INSIDE the same chain, ahead of the
+      // bye (v0.6.156): fired loose, the stats send raced
+      // this chain — both sends await an async encrypt, so
+      // if the bye landed first the destroy closed the
+      // channel and the stats send became a silent no-op
+      // on a closed channel. _disconnect has always awaited
+      // stats before its bye; dispose now holds the same
+      // order: stats, bye, destroy. _sendStats never throws
+      // (internal catch, null early-return), so the chain
+      // cannot stall on it.
       final ch = secure;
       unawaited(() async {
+        await _sendStats();
         try {
           await ch.sendJson(<String, dynamic>{'t': 'bye'});
         } catch (_) {
