@@ -2324,9 +2324,17 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
       // "connect again" tap cannot replay a dead code, and
       // replace the pre-connect waiting line, which would
       // otherwise go on claiming we wait for consent after
-      // the session already ended (v0.6.37).
-      _codeInput.clear();
+      // the session already ended (v0.6.37). The clear now
+      // sits inside the mounted guard (v0.6.153): it was the
+      // continuation's only unguarded touch of a possibly
+      // disposed controller — if the whole stack was torn
+      // down during the session it fired on a dead
+      // TextEditingController. Clearing only has a purpose
+      // on a live page anyway (it guards a live user's
+      // reconnect tap); _reloadGuestHistory below guards
+      // itself.
       if (mounted) {
+        _codeInput.clear();
         setState(
             () => _message = '协助已结束。再次协助时，请输入对方的新配对码。');
       }
