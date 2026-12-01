@@ -19,6 +19,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
@@ -76,6 +77,25 @@ class CaptureService : Service() {
         var latestFrame: FrameData? = null
 
         const val ACTION_STOP = "com.tuxunassist.STOP_CAPTURE"
+        const val ACTION_OVERLAY_FACE = "com.tuxunassist.OVERLAY_FACE"
+        const val EXTRA_OVERLAY_PAUSED = "overlayPaused"
+
+        /** Native input freeze (v0.6.205): set synchronously by
+         *  the floating bar's tap, before any Dart code runs —
+         *  while set, the dispatch bridge entries refuse and
+         *  [latestFrameInfo] reads empty, so from the owner's
+         *  tap onward no remote gesture can land and no new
+         *  frame leaves. Dart clears it (bridge) when the stop
+         *  menu resolves; the service's onDestroy also clears
+         *  it, so it can never outlive the session. */
+        @Volatile
+        var inputFrozen = false
+
+        /** The floating bar asked Dart to open the stop menu
+         *  (v0.6.205): read via captureStatus, consumed exactly
+         *  once by the takeStopMenuRequest bridge call. */
+        @Volatile
+        var stopMenuPending = false
 
         /** Roughly every 15th source frame is converted to JPEG (~2-4 fps
          *  at typical refresh), which keeps LAN traffic modest. */
@@ -83,6 +103,17 @@ class CaptureService : Service() {
 
         /** Info map of the latest JPEG frame, for the Dart session layer. */
         fun latestFrameInfo(): Map<String, Any?> {
+            // Frozen by the floating bar's tap (v0.6.205): no
+            // new frame leaves from the tap onward, without
+            // waiting for Dart's pump to notice.
+            if (inputFrozen) {
+                return mapOf(
+                    "jpeg" to null,
+                    "width" to 0,
+                    "height" to 0,
+                    "frames" to frameCount
+                )
+            }
             val f = latestFrame
             return mapOf(
                 "jpeg" to (f?.let { Base64.encodeToString(it.jpeg, Base64.NO_WRAP) }),
@@ -98,6 +129,16 @@ class CaptureService : Service() {
     private var reader: ImageReader? = null
     private var display: VirtualDisplay? = null
     private var overlayView: View? = null
+    private var overlayParams: WindowManager.LayoutParams? = null
+
+    /** Dragged bar position for this session (v0.6.205): set
+     *  on a drag's release (after the edge snap), applied when
+     *  the bar is (re)shown, cleared in onDestroy so the next
+     *  session starts at the default top-centre. */
+    private var overlayX: Int? = null
+    private var overlayY: Int? = null
+    private var overlayAnchored = false
+    private var overlayPausedFace = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -106,6 +147,16 @@ class CaptureService : Service() {
             stopReason = "user"
             stopSelf()
             return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_OVERLAY_FACE) {
+            // Face change only (v0.6.205): never fall through
+            // to the capture-start path below, which would read
+            // this intent as a (tokenless) capture request and
+            // stop the service.
+            setOverlayPausedFace(
+                intent.getBooleanExtra(EXTRA_OVERLAY_PAUSED, false)
+            )
+            return START_STICKY
         }
         stopReason = null
         val notification = buildNotification()
@@ -265,7 +316,7 @@ class CaptureService : Service() {
         try {
             val wm = getSystemService(WINDOW_SERVICE) as WindowManager
             val label = TextView(this).apply {
-                text = "正在共享 · 点此断开"
+                text = if (overlayPausedFace) "已暂停 · 点按恢复" else "正在共享 · 点此断开"
                 setTextColor(Color.WHITE)
                 textSize = 14f
                 setPadding(
@@ -273,18 +324,11 @@ class CaptureService : Service() {
                     (24 * density).toInt(), (14 * density).toInt()
                 )
                 background = GradientDrawable().apply {
-                    setColor(Color.rgb(179, 38, 30))
-                    cornerRadius = 999f * density
-                }
-                setOnClickListener {
-                    // Route through ACTION_STOP so the stop counts as a
-                    // deliberate user stop, not a system revocation.
-                    startService(
-                        Intent(
-                            this@CaptureService,
-                            CaptureService::class.java
-                        ).apply { action = ACTION_STOP }
+                    setColor(
+                        if (overlayPausedFace) Color.rgb(66, 66, 66)
+                        else Color.rgb(179, 38, 30)
                     )
+                    cornerRadius = 999f * density
                 }
             }
             val params = WindowManager.LayoutParams(
@@ -294,14 +338,162 @@ class CaptureService : Service() {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT
             ).apply {
-                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                y = (24 * density).toInt()
+                val savedX = overlayX
+                val savedY = overlayY
+                if (savedX != null && savedY != null) {
+                    gravity = Gravity.TOP or Gravity.START
+                    x = savedX
+                    y = savedY
+                    overlayAnchored = true
+                } else {
+                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    y = (24 * density).toInt()
+                    overlayAnchored = false
+                }
             }
+            // Tap vs drag (v0.6.205): a tap opens the stop menu
+            // (freeze first — see onOverlayTap); a drag past
+            // 10dp repositions the bar, snapping to the nearer
+            // edge on release. Before v0.6.205 a tap stopped
+            // the capture directly through ACTION_STOP.
+            label.setOnTouchListener(
+                OverlayTouchListener(wm, label, params, density)
+            )
             wm.addView(label, params)
             overlayView = label
+            overlayParams = params
         } catch (e: Exception) {
             // Overlay is an enhancement only; never break capture for it.
             overlayView = null
+            overlayParams = null
+        }
+    }
+
+    /** Floating bar tap (v0.6.205): freeze FIRST, synchronously
+     *  — from this line the dispatch bridge refuses and frames
+     *  read empty — then flag the menu request for Dart and
+     *  bring the app forward so the menu has a surface. The
+     *  session itself is untouched; Dart's stop menu decides
+     *  what happens next (pause / end / continue). */
+    private fun onOverlayTap() {
+        inputFrozen = true
+        stopMenuPending = true
+        try {
+            startActivity(
+                Intent(this, MainActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
+                }
+            )
+        } catch (e: Exception) {
+            // The pending flag still reaches Dart on its next
+            // captureStatus poll whenever the app comes forward.
+        }
+    }
+
+    /** Switches the bar's face (v0.6.205): paused reads
+     *  已暂停 · 点按恢复 on dark grey; live reads 正在共享 · 点此断开
+     *  on the established red. Driven from Dart through
+     *  ACTION_OVERLAY_FACE, from the same owner-pause state
+     *  that drives the wire message — one source, no drift. */
+    private fun setOverlayPausedFace(paused: Boolean) {
+        overlayPausedFace = paused
+        val label = overlayView as? TextView ?: return
+        label.text = if (paused) "已暂停 · 点按恢复" else "正在共享 · 点此断开"
+        (label.background as? GradientDrawable)?.setColor(
+            if (paused) Color.rgb(66, 66, 66) else Color.rgb(179, 38, 30)
+        )
+    }
+
+    /** Tap-vs-drag handling for the floating bar (v0.6.205):
+     *  movement past 10dp is a drag — the bar follows, clamped
+     *  fully on screen, and snaps to the nearer horizontal
+     *  edge on release; the position is kept for the session.
+     *  Anything less is a tap. Because the whole bar is the
+     *  touch target in both modes, it can never be dragged
+     *  somewhere its own tap cannot reach. */
+    private inner class OverlayTouchListener(
+        private val wm: WindowManager,
+        private val view: View,
+        private val params: WindowManager.LayoutParams,
+        private val density: Float
+    ) : View.OnTouchListener {
+        private var downRawX = 0f
+        private var downRawY = 0f
+        private var startX = 0
+        private var startY = 0
+        private var dragging = false
+
+        override fun onTouch(v: View, event: MotionEvent): Boolean {
+            val metrics = resources.displayMetrics
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    if (!overlayAnchored) {
+                        // Convert the centred default into a
+                        // START-anchored absolute position, so
+                        // drags and later shows share one
+                        // coordinate system.
+                        params.x =
+                            (metrics.widthPixels - v.width) / 2 + params.x
+                        params.gravity = Gravity.TOP or Gravity.START
+                        overlayAnchored = true
+                    }
+                    startX = params.x
+                    startY = params.y
+                    dragging = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (!dragging &&
+                        (Math.abs(dx) > 10 * density ||
+                            Math.abs(dy) > 10 * density)
+                    ) {
+                        dragging = true
+                    }
+                    if (dragging) {
+                        params.x = (startX + dx).toInt().coerceIn(
+                            0, Math.max(0, metrics.widthPixels - v.width)
+                        )
+                        params.y = (startY + dy).toInt().coerceIn(
+                            0, Math.max(0, metrics.heightPixels - v.height)
+                        )
+                        try {
+                            wm.updateViewLayout(view, params)
+                        } catch (e: Exception) {
+                            // Bar already detached; the drag ends.
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (dragging) {
+                        val maxX =
+                            Math.max(0, metrics.widthPixels - v.width)
+                        params.x =
+                            if (params.x + v.width / 2 <
+                                metrics.widthPixels / 2
+                            ) 0 else maxX
+                        try {
+                            wm.updateViewLayout(view, params)
+                        } catch (e: Exception) {
+                            // Bar already detached.
+                        }
+                        overlayX = params.x
+                        overlayY = params.y
+                        dragging = false
+                    } else {
+                        onOverlayTap()
+                    }
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    dragging = false
+                }
+            }
+            return true
         }
     }
 
@@ -313,6 +505,7 @@ class CaptureService : Service() {
             // already gone
         }
         overlayView = null
+        overlayParams = null
     }
 
     /** Release the live capture pipeline, if any (v0.6.124): the
@@ -350,6 +543,15 @@ class CaptureService : Service() {
         hideStopOverlay()
         running = false
         latestFrame = null
+        // The stop-menu state dies with the session (v0.6.205):
+        // the freeze and the menu request must never leak into
+        // a later session, and the dragged position resets to
+        // the default for the next one.
+        inputFrozen = false
+        stopMenuPending = false
+        overlayX = null
+        overlayY = null
+        overlayPausedFace = false
         releaseCapturePipeline()
         super.onDestroy()
     }

@@ -204,6 +204,7 @@ class NativeBridge {
       // ignore
     }
   }
+
   static Future<void> openOverlaySettings() =>
       _voidMethod('openOverlaySettings');
   static Future<bool> batteryOptIgnored() => _boolMethod('batteryOptIgnored');
@@ -242,8 +243,7 @@ class NativeBridge {
   /// [shizukuRequestHint] to turn a code into a user hint.
   static Future<String> requestShizukuPermission() async {
     try {
-      return await _channel.invokeMethod<String>(
-              'requestShizukuPermission') ??
+      return await _channel.invokeMethod<String>('requestShizukuPermission') ??
           'unavailable';
     } on PlatformException {
       return 'unavailable';
@@ -256,8 +256,7 @@ class NativeBridge {
   /// authorized / unavailable. Passive: never executes su natively.
   static Future<String> rootStatus() async {
     try {
-      return await _channel.invokeMethod<String>('rootStatus') ??
-          'unavailable';
+      return await _channel.invokeMethod<String>('rootStatus') ?? 'unavailable';
     } on PlatformException {
       return 'unavailable';
     } on MissingPluginException {
@@ -372,7 +371,7 @@ class NativeBridge {
     }
   }
 
-  /// Takes the pending 扫码报号 deep link (v0.6.203), if the
+  /// Takes the pending 扫码报号 deep link (v0.6.204), if the
   /// app was opened through one: a map with 'ip' (and 'port',
   /// informational only), or null. Taking clears it natively,
   /// so a link is consumed exactly once; validation of the
@@ -387,6 +386,52 @@ class NativeBridge {
       return null;
     } on MissingPluginException {
       return null;
+    }
+  }
+
+  /// Takes the floating stop bar's menu request (v0.6.205):
+  /// true exactly once per bar tap. The tap itself already
+  /// froze native input dispatch (see setOverlayInputFrozen);
+  /// this only hands the "open the stop menu" intent to Dart.
+  static Future<bool> takeStopMenuRequest() async {
+    try {
+      final r = await _channel.invokeMethod<bool>('takeStopMenuRequest');
+      return r ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// Sets the native input freeze the floating bar's tap
+  /// raises on its own (v0.6.205): while set, the dispatch
+  /// bridge entries refuse and the frame slot reads empty.
+  /// Dart clears it when the stop menu resolves; the in-app
+  /// menu path never sets it (its freeze is Dart-side).
+  static Future<void> setOverlayInputFrozen(bool frozen) async {
+    try {
+      await _channel.invokeMethod<void>(
+          'setOverlayInputFrozen', <String, dynamic>{'frozen': frozen});
+    } on PlatformException {
+      // best effort: the Dart-side wire drop still applies
+    } on MissingPluginException {
+      // not on this platform
+    }
+  }
+
+  /// Switches the floating stop bar's face (v0.6.205):
+  /// paused shows 已暂停 · 点按恢复. Driven by Dart from the
+  /// same owner-pause state that drives the wire message, so
+  /// the bar and the controller's face never disagree.
+  static Future<void> setOverlayPaused(bool paused) async {
+    try {
+      await _channel.invokeMethod<void>(
+          'setOverlayPaused', <String, dynamic>{'paused': paused});
+    } on PlatformException {
+      // best effort only: the bar is an enhancement
+    } on MissingPluginException {
+      // not on this platform
     }
   }
 
@@ -470,8 +515,8 @@ class NativeBridge {
   /// listener registers no onError, so it surfaced as an
   /// unhandled async error.
   static Stream<Map<String, dynamic>> get nsdEvents {
-    return _nsdChannel.receiveBroadcastStream().map((e) =>
-        e is Map ? Map<String, dynamic>.from(e) : <String, dynamic>{});
+    return _nsdChannel.receiveBroadcastStream().map(
+        (e) => e is Map ? Map<String, dynamic>.from(e) : <String, dynamic>{});
   }
 }
 

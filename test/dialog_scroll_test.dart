@@ -8,11 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 /// unreachable — whenever its content outgrows a short or
 /// landscape viewport or a large font scale, the dialog
 /// form of the user's standing "no clipped content" rule.
-/// The fix is uniform (all twelve constructions carry the
-/// flag as their first parameter, where it changes nothing
-/// when the content fits), and this ledger keeps it that
-/// way: a future dialog added without the flag, or one of
-/// the twelve losing it, turns this test red. Same
+/// The fix is uniform (all thirteen constructions carry
+/// the flag as their first parameter, where it changes
+/// nothing when the content fits), and this ledger keeps
+/// it that way: a future dialog added without the flag,
+/// or one of the thirteen losing it, turns this test
+/// red. Same
 /// read-the-source pattern as version_consistency_test;
 /// the working directory is the package root in both the
 /// local and the CI `flutter test` steps.
@@ -37,8 +38,7 @@ void main() {
         expect(
           after.startsWith('AlertDialog(\n') &&
               after.contains('scrollable: true,') &&
-              after.indexOf('scrollable: true,') <
-                  _firstParamEnd(after),
+              after.indexOf('scrollable: true,') < _firstParamEnd(after),
           isTrue,
           reason: '$path has an AlertDialog without '
               'scrollable: true as its first parameter '
@@ -47,9 +47,10 @@ void main() {
         from = at + 1;
       }
     }
-    expect(total, 12,
+    expect(total, 13,
         reason: 'the dialog count drifted; update the '
-            'v0.6.168 ledger with the new dialog audited');
+            'v0.6.168 ledger with the new dialog audited '
+            '(the thirteenth is the v0.6.205 stop menu)');
   });
 }
 

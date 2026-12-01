@@ -397,10 +397,41 @@ class MainActivity : FlutterActivity() {
                         mapOf(
                             "running" to CaptureService.running,
                             "frames" to CaptureService.frameCount,
-                            "stopReason" to CaptureService.stopReason
+                            "stopReason" to CaptureService.stopReason,
+                            "stopMenuPending" to CaptureService.stopMenuPending
                         )
                     )
                     "captureFrame" -> result.success(CaptureService.latestFrameInfo())
+                    // Stop-menu bridge (v0.6.205): the floating
+                    // bar's tap froze input natively and flagged
+                    // a menu request; Dart takes it exactly once.
+                    "takeStopMenuRequest" -> {
+                        val pending = CaptureService.stopMenuPending
+                        CaptureService.stopMenuPending = false
+                        result.success(pending)
+                    }
+                    "setOverlayInputFrozen" -> {
+                        CaptureService.inputFrozen =
+                            call.argument<Boolean>("frozen") ?: false
+                        result.success(true)
+                    }
+                    "setOverlayPaused" -> {
+                        // Only while capture runs: starting the
+                        // service for a face change alone would
+                        // leave a stray started service behind.
+                        if (CaptureService.running) {
+                            startService(
+                                Intent(this, CaptureService::class.java).apply {
+                                    action = CaptureService.ACTION_OVERLAY_FACE
+                                    putExtra(
+                                        CaptureService.EXTRA_OVERLAY_PAUSED,
+                                        call.argument<Boolean>("paused") ?: false
+                                    )
+                                }
+                            )
+                        }
+                        result.success(true)
+                    }
                     "accessibilityEnabled" -> result.success(AssistAccessibilityService.instance != null)
                     "openAccessibilitySettings" -> {
                         openSettingsPage(
@@ -424,6 +455,14 @@ class MainActivity : FlutterActivity() {
                     // exactly once. Order is preserved (single
                     // thread), matching the old main-thread order.
                     "dispatchTap" -> {
+                        // Native input freeze (v0.6.205): the
+                        // floating bar's tap set this synchronously,
+                        // before any Dart code ran — while set, no
+                        // dispatch tier is even attempted.
+                        if (CaptureService.inputFrozen) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
                         // Coordinates are read WITHOUT a default
                         // (v0.6.133): a missing key must not become
                         // 0, because normalized (0,0) is the top-left
@@ -454,6 +493,12 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "dispatchSwipe" -> {
+                        // Native input freeze (v0.6.205): see
+                        // dispatchTap.
+                        if (CaptureService.inputFrozen) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
                         // Same coordinate ruling as dispatchTap
                         // (v0.6.133): no 0 default for a missing
                         // endpoint. durationMs keeps its 300 default
@@ -485,6 +530,12 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "dispatchKey" -> {
+                        // Native input freeze (v0.6.205): see
+                        // dispatchTap.
+                        if (CaptureService.inputFrozen) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
                         val key = call.argument<String>("key") ?: ""
                         rootExecutor.execute {
                             val ok = try {

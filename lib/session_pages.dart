@@ -160,8 +160,7 @@ class _RenameDeviceDialogState extends State<_RenameDeviceDialog> {
         // the app submits from its action key, this one
         // used to leave it dead.
         textInputAction: TextInputAction.done,
-        onSubmitted: (_) =>
-            Navigator.of(context).pop(_input.text.trim()),
+        onSubmitted: (_) => Navigator.of(context).pop(_input.text.trim()),
         decoration: const InputDecoration(hintText: '比如：妈妈的手机'),
       ),
       actions: [
@@ -170,8 +169,7 @@ class _RenameDeviceDialogState extends State<_RenameDeviceDialog> {
           child: const Text('取消'),
         ),
         FilledButton(
-          onPressed: () =>
-              Navigator.of(context).pop(_input.text.trim()),
+          onPressed: () => Navigator.of(context).pop(_input.text.trim()),
           child: const Text('保存'),
         ),
       ],
@@ -204,8 +202,7 @@ class _ReceivedTextCard extends StatelessWidget {
               children: [
                 const Icon(Icons.chat_bubble_outline),
                 const SizedBox(width: 8),
-                Text('对方发来文字',
-                    style: Theme.of(context).textTheme.titleSmall),
+                Text('对方发来文字', style: Theme.of(context).textTheme.titleSmall),
                 const Spacer(),
                 IconButton(
                   icon: const Icon(Icons.close),
@@ -223,8 +220,8 @@ class _ReceivedTextCard extends StatelessWidget {
             // the controller page's non-scrolling column).
             ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight: receivedTextMaxHeight(
-                    MediaQuery.sizeOf(context).height),
+                maxHeight:
+                    receivedTextMaxHeight(MediaQuery.sizeOf(context).height),
               ),
               child: SingleChildScrollView(
                 child: SelectableText(text),
@@ -382,8 +379,7 @@ mixin _FileTransfer<T extends StatefulWidget> on State<T> {
 
   void _snack(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(text)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   Future<void> sendFile() async {
@@ -806,8 +802,8 @@ class _BigQrDialogState extends State<_BigQrDialog> {
             Text(
               expired ? '配对码已失效，请重新生成。' : '还剩 $_left 秒',
               style: theme.textTheme.bodyMedium?.copyWith(
-                    color: expired ? scheme.error : scheme.onSurfaceVariant,
-                  ),
+                color: expired ? scheme.error : scheme.onSurfaceVariant,
+              ),
             ),
           ],
         ],
@@ -1798,18 +1794,15 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                         OutlinedButton.icon(
                           onPressed: expired || _pairing == null
                               ? null
-                              : () => showBigCodeDialog(
-                                  context, _pairing!.code,
-                                  expiresAtUnix:
-                                      _hostPairing?.expiresAtUnix),
+                              : () => showBigCodeDialog(context, _pairing!.code,
+                                  expiresAtUnix: _hostPairing?.expiresAtUnix),
                           icon: const Icon(Icons.format_size),
                           label: const Text('大字'),
                         ),
                         OutlinedButton.icon(
                           onPressed: expired || _pairing == null
                               ? null
-                              : () => speakPairingCode(
-                                  context, _pairing!.code),
+                              : () => speakPairingCode(context, _pairing!.code),
                           icon: const Icon(Icons.volume_up),
                           label: const Text('朗读'),
                         ),
@@ -2115,13 +2108,11 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                         background: Container(
                           alignment: Alignment.centerRight,
                           padding: const EdgeInsets.only(right: 16),
-                          color:
-                              Theme.of(context).colorScheme.errorContainer,
+                          color: Theme.of(context).colorScheme.errorContainer,
                           child: Icon(
                             Icons.delete_outline,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onErrorContainer,
+                            color:
+                                Theme.of(context).colorScheme.onErrorContainer,
                           ),
                         ),
                         confirmDismiss: (_) => showM3Dialog<bool>(
@@ -2132,14 +2123,12 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                             content: const Text('只删这台手机上的这条记录。'),
                             actions: [
                               TextButton(
-                                onPressed: () =>
-                                    Navigator.of(ctx).pop(false),
+                                onPressed: () => Navigator.of(ctx).pop(false),
                                 child: const Text('取消'),
                               ),
                               FilledButton(
                                 style: _destructiveConfirmStyle(ctx),
-                                onPressed: () =>
-                                    Navigator.of(ctx).pop(true),
+                                onPressed: () => Navigator.of(ctx).pop(true),
                                 child: const Text('删除'),
                               ),
                             ],
@@ -2547,8 +2536,8 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
     // completion runs before the broken-IP check on purpose:
     // a bare '23' is digits-only and that check would call
     // it malformed.
-    final host = completeTailAddress(_ipInput.text, _ownIp) ??
-        _ipInput.text.trim();
+    final host =
+        completeTailAddress(_ipInput.text, _ownIp) ?? _ipInput.text.trim();
     final code = _codeInput.text.trim();
     if (host.isEmpty || code.length != 6) {
       setState(() => _message = '请填写对方的地址和 6 位配对码。');
@@ -2675,8 +2664,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
       // itself.
       if (mounted) {
         _codeInput.clear();
-        setState(
-            () => _message = '协助已结束。再次协助时，请输入对方的新配对码。');
+        setState(() => _message = '协助已结束。再次协助时，请输入对方的新配对码。');
       }
       // The session page wrote a guest record on the way out
       // (v0.6.7); pick it up for the card below.
@@ -2747,8 +2735,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                     Row(
                       children: [
                         Icon(Icons.wifi_find,
-                            color:
-                                Theme.of(context).colorScheme.outline),
+                            color: Theme.of(context).colorScheme.outline),
                         const SizedBox(width: 10),
                         Expanded(
                             child: Text(discoveryEmptyText(
@@ -2808,13 +2795,11 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                         background: Container(
                           alignment: Alignment.centerRight,
                           padding: const EdgeInsets.only(right: 16),
-                          color:
-                              Theme.of(context).colorScheme.errorContainer,
+                          color: Theme.of(context).colorScheme.errorContainer,
                           child: Icon(
                             Icons.delete_outline,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onErrorContainer,
+                            color:
+                                Theme.of(context).colorScheme.onErrorContainer,
                           ),
                         ),
                         confirmDismiss: (_) => showM3Dialog<bool>(
@@ -2825,14 +2810,12 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                             content: Text('只删这台手机上的「${r.displayName}」记录。'),
                             actions: [
                               TextButton(
-                                onPressed: () =>
-                                    Navigator.of(ctx).pop(false),
+                                onPressed: () => Navigator.of(ctx).pop(false),
                                 child: const Text('取消'),
                               ),
                               FilledButton(
                                 style: _destructiveConfirmStyle(ctx),
-                                onPressed: () =>
-                                    Navigator.of(ctx).pop(true),
+                                onPressed: () => Navigator.of(ctx).pop(true),
                                 child: const Text('删除'),
                               ),
                             ],
@@ -2844,8 +2827,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                           title: Text(r.displayName),
                           subtitle: Text(
                               '${r.host} · ${formatSessionTime(r.lastConnectedUnix)}'),
-                          trailing:
-                              _pickedTrailing(r.host, 'recent-${r.host}'),
+                          trailing: _pickedTrailing(r.host, 'recent-${r.host}'),
                           // Null while connecting, same as the
                           // discovered rows (v0.6.55). Swipe
                           // delete / long-press rename / clear
@@ -2936,9 +2918,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                             key: ValueKey<String>('tail-$_tailCompletion'),
                             padding: const EdgeInsets.only(top: 8),
                             child: Text('只输了尾号，将连接 $_tailCompletion',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall),
+                                style: Theme.of(context).textTheme.bodySmall),
                           ),
                   ),
                   const SizedBox(height: 12),
@@ -3080,13 +3060,11 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                         background: Container(
                           alignment: Alignment.centerRight,
                           padding: const EdgeInsets.only(right: 16),
-                          color:
-                              Theme.of(context).colorScheme.errorContainer,
+                          color: Theme.of(context).colorScheme.errorContainer,
                           child: Icon(
                             Icons.delete_outline,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onErrorContainer,
+                            color:
+                                Theme.of(context).colorScheme.onErrorContainer,
                           ),
                         ),
                         confirmDismiss: (_) => showM3Dialog<bool>(
@@ -3097,14 +3075,12 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                             content: const Text('只删这台手机上的这条记录。'),
                             actions: [
                               TextButton(
-                                onPressed: () =>
-                                    Navigator.of(ctx).pop(false),
+                                onPressed: () => Navigator.of(ctx).pop(false),
                                 child: const Text('取消'),
                               ),
                               FilledButton(
                                 style: _destructiveConfirmStyle(ctx),
-                                onPressed: () =>
-                                    Navigator.of(ctx).pop(true),
+                                onPressed: () => Navigator.of(ctx).pop(true),
                                 child: const Text('删除'),
                               ),
                             ],
@@ -3198,8 +3174,7 @@ class _ScanOverlayPainter extends CustomPainter {
       ..addRect(Rect.fromLTWH(0, 0, size.width, size.height))
       ..addRect(frame)
       ..fillType = PathFillType.evenOdd;
-    canvas.drawPath(
-        scrim, Paint()..color = const Color(0x66000000));
+    canvas.drawPath(scrim, Paint()..color = const Color(0x66000000));
     final bracket = Paint()
       ..color = bracketColor
       ..style = PaintingStyle.stroke
@@ -3315,9 +3290,7 @@ class _ScannerPageState extends State<ScannerPage>
                           children: [
                             Icon(Icons.photo_camera_outlined,
                                 size: 44,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .outline),
+                                color: Theme.of(context).colorScheme.outline),
                             const SizedBox(height: 12),
                             Text(
                               scannerErrorText(error.errorCode),
@@ -3440,10 +3413,9 @@ class _ScannerPageState extends State<ScannerPage>
                                   : Icons.flashlight_off,
                             ),
                             label: const Text('手电筒'),
-                            onPressed:
-                                !live || torch == TorchState.unavailable
-                                    ? null
-                                    : () => _controller.toggleTorch(),
+                            onPressed: !live || torch == TorchState.unavailable
+                                ? null
+                                : () => _controller.toggleTorch(),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -3451,9 +3423,8 @@ class _ScannerPageState extends State<ScannerPage>
                           child: OutlinedButton.icon(
                             icon: const Icon(Icons.cameraswitch_outlined),
                             label: const Text('切换摄像头'),
-                            onPressed: live
-                                ? () => _controller.switchCamera()
-                                : null,
+                            onPressed:
+                                live ? () => _controller.switchCamera() : null,
                           ),
                         ),
                       ],
@@ -3498,7 +3469,31 @@ class _HostSessionPageState extends State<HostSessionPage>
   Timer? _sensitiveTimer;
   DateTime _lastActivity = DateTime.now();
   bool _sensitivePaused = false;
+
+  /// Owner pause (v0.6.205): the assisted side deliberately
+  /// paused — frames stop and input drops, but the session
+  /// (socket, keys, history leg) stays alive. Signalled to
+  /// the controller as its own wire state.
+  bool _ownerPaused = false;
+
+  /// Stop-menu freeze (v0.6.205): set synchronously the
+  /// moment a stop surface is tapped, before the menu
+  /// exists, and cleared when the menu resolves. While set,
+  /// input drops and frames pause exactly like a pause —
+  /// the controller can never reach a menu choice, because
+  /// its gestures stop being dispatched from here on.
+  bool _menuFrozen = false;
+  bool _menuOpen = false;
   bool _sharing = false;
+
+  /// The host's remote-input gate right now (v0.6.205): the
+  /// owner reason covers the deliberate pause and the stop
+  /// menu's open freeze alike.
+  bool get _inputDropped => hostInputPaused(
+        ownerPaused: _ownerPaused || _menuFrozen,
+        sensitivePaused: _sensitivePaused,
+        captureRevoked: _captureRevoked,
+      );
 
   /// _startSharing in-flight gate (v0.6.108): set synchronously
   /// at entry, cleared in a mounted-guarded finally; the start
@@ -3591,99 +3586,94 @@ class _HostSessionPageState extends State<HostSessionPage>
         try {
           _lastActivity = DateTime.now();
           if (msg['t'] == 'ping') {
-          await widget.secure.sendJson(<String, dynamic>{'t': 'pong'});
-          return;
-        }
-        if (msg['t'] == 'pong') return;
-        if (msg['t'] == 'stats') {
-          // Total decode (v0.6.147): a wrong-typed fps reads
-          // as absent instead of throwing into the guard —
-          // same posture as the text branch (v0.6.146).
-          final f = msgNum(msg, 'fps')?.toDouble();
-          if (f != null && f > 0 && mounted) {
-            // Same value that lands in the session record; the host
-            // page also shows it live (v0.6.1).
-            setState(() => _peerFps = f);
-          }
-          return;
-        }
-        if (msg['t'] == 'bye') {
-          // Peer ended the session: one tap so the host notices even
-          // without looking at the screen (v0.5.4).
-          HapticFeedback.lightImpact();
-          _end('ended');
-          return;
-        }
-        if (msg['t'] == 'key') {
-          // While sharing is paused the controller is looking
-          // at a frozen frame: never dispatch its keys into
-          // whatever app is really in front (v0.6.54). The
-          // false result lets the controller say so honestly.
-          if (hostInputPaused(
-              sensitivePaused: _sensitivePaused,
-              captureRevoked: _captureRevoked)) {
-            await widget.secure
-                .sendJson(<String, dynamic>{'t': 'keyResult', 'ok': false});
+            await widget.secure.sendJson(<String, dynamic>{'t': 'pong'});
             return;
           }
-          final ok =
-              await NativeBridge.dispatchKey(msgString(msg, 'key') ?? '');
-          await widget.secure
-              .sendJson(<String, dynamic>{'t': 'keyResult', 'ok': ok});
-          return;
-        }
-        if (msg['t'] == 'text') {
-          // Total decode (v0.6.146): a wrong-typed text field
-          // reads as absent and lands on the empty rule below
-          // instead of throwing into the per-message guard —
-          // the posture every other display field has had
-          // since v0.6.132.
-          final t = msgString(msg, 'text') ?? '';
-          if (t.isNotEmpty && mounted) {
-            setState(() => _receivedText = truncateTextMessage(t));
+          if (msg['t'] == 'pong') return;
+          if (msg['t'] == 'stats') {
+            // Total decode (v0.6.147): a wrong-typed fps reads
+            // as absent instead of throwing into the guard —
+            // same posture as the text branch (v0.6.146).
+            final f = msgNum(msg, 'fps')?.toDouble();
+            if (f != null && f > 0 && mounted) {
+              // Same value that lands in the session record; the host
+              // page also shows it live (v0.6.1).
+              setState(() => _peerFps = f);
+            }
+            return;
           }
-          return;
-        }
-        if (msg['t'] == 'fileAnswer' ||
-            msg['t'] == 'fileOffer' ||
-            msg['t'] == 'fileData') {
-          await handleFileMessage(msg);
-          return;
-        }
-        // Tap / swipe fall through to here. While sharing is
-        // paused they are dropped, not dispatched (v0.6.54):
-        // the controller's frame is frozen, so its gestures
-        // would land blind on the real foreground app.
-        if ((msg['t'] == 'tap' || msg['t'] == 'swipe') &&
-            hostInputPaused(
-                sensitivePaused: _sensitivePaused,
-                captureRevoked: _captureRevoked)) {
-          return;
-        }
-        final size = await NativeBridge.screenSize();
-        // The session ended while this gesture was in flight
-        // (its handler started before _end cancelled the
-        // subscription, v0.6.76): never dispatch into a
-        // session the host has already stopped. A dispatch
-        // already inside the native call cannot be recalled.
-        if (_ended) return;
-        final w = (size['width'] ?? 0).toDouble();
-        final h = (size['height'] ?? 0).toDouble();
-        if (w <= 0 || h <= 0) return;
-        if (msg['t'] == 'tap') {
-          await NativeBridge.dispatchTap(
-            ((msg['x'] as num?)?.toDouble() ?? 0) * w,
-            ((msg['y'] as num?)?.toDouble() ?? 0) * h,
-          );
-        } else if (msg['t'] == 'swipe') {
-          await NativeBridge.dispatchSwipe(
-            ((msg['x1'] as num?)?.toDouble() ?? 0) * w,
-            ((msg['y1'] as num?)?.toDouble() ?? 0) * h,
-            ((msg['x2'] as num?)?.toDouble() ?? 0) * w,
-            ((msg['y2'] as num?)?.toDouble() ?? 0) * h,
-            ((msg['ms'] as num?)?.toInt() ?? 300),
-          );
-        }
+          if (msg['t'] == 'bye') {
+            // Peer ended the session: one tap so the host notices even
+            // without looking at the screen (v0.5.4).
+            HapticFeedback.lightImpact();
+            _end('ended');
+            return;
+          }
+          if (msg['t'] == 'key') {
+            // While sharing is paused the controller is looking
+            // at a frozen frame: never dispatch its keys into
+            // whatever app is really in front (v0.6.54). The
+            // false result lets the controller say so honestly.
+            if (_inputDropped) {
+              await widget.secure
+                  .sendJson(<String, dynamic>{'t': 'keyResult', 'ok': false});
+              return;
+            }
+            final ok =
+                await NativeBridge.dispatchKey(msgString(msg, 'key') ?? '');
+            await widget.secure
+                .sendJson(<String, dynamic>{'t': 'keyResult', 'ok': ok});
+            return;
+          }
+          if (msg['t'] == 'text') {
+            // Total decode (v0.6.146): a wrong-typed text field
+            // reads as absent and lands on the empty rule below
+            // instead of throwing into the per-message guard —
+            // the posture every other display field has had
+            // since v0.6.132.
+            final t = msgString(msg, 'text') ?? '';
+            if (t.isNotEmpty && mounted) {
+              setState(() => _receivedText = truncateTextMessage(t));
+            }
+            return;
+          }
+          if (msg['t'] == 'fileAnswer' ||
+              msg['t'] == 'fileOffer' ||
+              msg['t'] == 'fileData') {
+            await handleFileMessage(msg);
+            return;
+          }
+          // Tap / swipe fall through to here. While sharing is
+          // paused they are dropped, not dispatched (v0.6.54):
+          // the controller's frame is frozen, so its gestures
+          // would land blind on the real foreground app.
+          if ((msg['t'] == 'tap' || msg['t'] == 'swipe') && _inputDropped) {
+            return;
+          }
+          final size = await NativeBridge.screenSize();
+          // The session ended while this gesture was in flight
+          // (its handler started before _end cancelled the
+          // subscription, v0.6.76): never dispatch into a
+          // session the host has already stopped. A dispatch
+          // already inside the native call cannot be recalled.
+          if (_ended) return;
+          final w = (size['width'] ?? 0).toDouble();
+          final h = (size['height'] ?? 0).toDouble();
+          if (w <= 0 || h <= 0) return;
+          if (msg['t'] == 'tap') {
+            await NativeBridge.dispatchTap(
+              ((msg['x'] as num?)?.toDouble() ?? 0) * w,
+              ((msg['y'] as num?)?.toDouble() ?? 0) * h,
+            );
+          } else if (msg['t'] == 'swipe') {
+            await NativeBridge.dispatchSwipe(
+              ((msg['x1'] as num?)?.toDouble() ?? 0) * w,
+              ((msg['y1'] as num?)?.toDouble() ?? 0) * h,
+              ((msg['x2'] as num?)?.toDouble() ?? 0) * w,
+              ((msg['y2'] as num?)?.toDouble() ?? 0) * h,
+              ((msg['ms'] as num?)?.toInt() ?? 300),
+            );
+          }
         } catch (_) {
           // dropped: one bad message, session carries on
         }
@@ -3745,8 +3735,8 @@ class _HostSessionPageState extends State<HostSessionPage>
       // Capture is back after a system revoke: lift the pause
       // notice on the controller (v0.6.38). First starts send
       // nothing — the controller defaults to not paused.
-      await widget.secure.sendJson(
-          <String, dynamic>{'t': 'capturePaused', 'on': false});
+      await widget.secure
+          .sendJson(<String, dynamic>{'t': 'capturePaused', 'on': false});
     }
     _pump?.cancel();
     _pump = Timer.periodic(const Duration(milliseconds: 250), (_) async {
@@ -3757,6 +3747,15 @@ class _HostSessionPageState extends State<HostSessionPage>
       // guard as the start flow (v0.6.68) and the message
       // handler (v0.6.76); the pump was the last one without.
       if (_ended) return;
+      if (status['stopMenuPending'] == true) {
+        // The floating bar was tapped (v0.6.205): input is
+        // already frozen natively; take the request exactly
+        // once and open the stop menu.
+        final asked = await NativeBridge.takeStopMenuRequest();
+        if (asked && mounted && !_ended) {
+          unawaited(_openStopMenu());
+        }
+      }
       if (status['running'] != true) {
         if (status['stopReason'] == 'revoked') {
           // System revoked the projection: keep the session alive and
@@ -3772,15 +3771,15 @@ class _HostSessionPageState extends State<HostSessionPage>
           // the session is alive, only capture is paused — without
           // this the controller sits on its stale-frame guess
           // ("maybe a static screen, maybe disconnected") forever.
-          await widget.secure.sendJson(
-              <String, dynamic>{'t': 'capturePaused', 'on': true});
+          await widget.secure
+              .sendJson(<String, dynamic>{'t': 'capturePaused', 'on': true});
         } else {
           // Capture was stopped by the user (floating bar/notification).
           _end('ended');
         }
         return;
       }
-      if (_sensitivePaused) return;
+      if (_sensitivePaused || _ownerPaused || _menuFrozen) return;
       final frame = await NativeBridge.captureFrame();
       if (_ended) return;
       final count = bridgeMapInt(frame, 'frames');
@@ -3820,6 +3819,89 @@ class _HostSessionPageState extends State<HostSessionPage>
     } catch (_) {
       // A dead channel is handled by the heartbeat check.
     }
+  }
+
+  /// Sets or clears the owner pause (v0.6.205): the wire
+  /// state and the floating bar's face both follow this one
+  /// field, so the controller, the bar and this page can
+  /// never disagree. The session itself is untouched.
+  Future<void> _setOwnerPaused(bool paused) async {
+    if (_ownerPaused == paused || _ended) return;
+    setState(() => _ownerPaused = paused);
+    await NativeBridge.setOverlayPaused(paused);
+    try {
+      await widget.secure
+          .sendJson(<String, dynamic>{'t': 'ownerPaused', 'on': paused});
+    } catch (_) {
+      // A dead channel is handled by the heartbeat check.
+    }
+  }
+
+  /// The stop menu (v0.6.205): opened by the banner's
+  /// 断开连接 button and by the floating bar (through the
+  /// pump's pending check). The freeze is set FIRST, in this
+  /// same synchronous step, before the menu exists — while
+  /// it is set, remote input drops and frames pause, so the
+  /// controller can never tap 继续协助 to veto the hangup,
+  /// and can never block it at all. Doing nothing keeps the
+  /// freeze; dismissing the menu counts as continuing.
+  Future<void> _openStopMenu() async {
+    if (_menuOpen || _ended) return;
+    _menuOpen = true;
+    setState(() => _menuFrozen = true);
+    HapticFeedback.lightImpact();
+    final paused = _ownerPaused;
+    final choice = await showM3Dialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        title: Text(paused ? '已暂停协助' : '协助已冻结'),
+        content: const Text('对方暂时点不了。'),
+        actions: [
+          if (!paused)
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop('pause'),
+              child: const Text('暂停协助'),
+            )
+          else
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop('resume'),
+              child: const Text('恢复协助'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop('end'),
+            child: const Text('结束协助'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop('close'),
+            child: Text(paused ? '关闭' : '继续协助'),
+          ),
+        ],
+      ),
+    );
+    _menuOpen = false;
+    if (!mounted || _ended) return;
+    switch (choice) {
+      case 'pause':
+        setState(() => _menuFrozen = false);
+        await _setOwnerPaused(true);
+      case 'resume':
+        setState(() => _menuFrozen = false);
+        await _setOwnerPaused(false);
+      case 'end':
+        // _end owns the teardown; the native freeze clears
+        // with the capture service's onDestroy.
+        _end('ended');
+        return;
+      default:
+        // 'close' or a dismissal: unfreeze to the pre-menu
+        // state (live, or still owner-paused).
+        setState(() => _menuFrozen = false);
+    }
+    // The native freeze (floating-bar path) clears on every
+    // non-end resolution; from here the Dart-side state owns
+    // any continuing pause.
+    await NativeBridge.setOverlayInputFrozen(false);
   }
 
   Future<void> _end([String result = 'ended']) async {
@@ -3913,8 +3995,7 @@ class _HostSessionPageState extends State<HostSessionPage>
                   const SizedBox(height: 8),
                   const Text('通知栏有“停止共享”，随时可断开。'),
                   const SizedBox(height: 4),
-                  _SessionElapsed(
-                      style: Theme.of(context).textTheme.bodySmall),
+                  _SessionElapsed(style: Theme.of(context).textTheme.bodySmall),
                   if (_peerFps != null && _peerFps! > 0)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -3927,11 +4008,31 @@ class _HostSessionPageState extends State<HostSessionPage>
                   Wrap(
                     spacing: 8,
                     children: [
-                      FilledButton.icon(
-                        onPressed: () => _end('ended'),
-                        icon: const Icon(Icons.stop_circle),
-                        label: const Text('断开连接'),
-                      ),
+                      // While owner-paused the lead action is
+                      // resume (v0.6.205); 断开连接 steps back
+                      // to the outlined slot. Both faces open
+                      // the stop menu — since v0.6.205 the
+                      // banner button freezes first and asks,
+                      // it no longer ends the session directly
+                      // (the notification's 停止共享 still does).
+                      if (_ownerPaused)
+                        FilledButton.icon(
+                          onPressed: () => _setOwnerPaused(false),
+                          icon: const Icon(Icons.play_circle),
+                          label: const Text('恢复协助'),
+                        ),
+                      if (_ownerPaused)
+                        OutlinedButton.icon(
+                          onPressed: _openStopMenu,
+                          icon: const Icon(Icons.stop_circle),
+                          label: const Text('断开连接'),
+                        )
+                      else
+                        FilledButton.icon(
+                          onPressed: _openStopMenu,
+                          icon: const Icon(Icons.stop_circle),
+                          label: const Text('断开连接'),
+                        ),
                       OutlinedButton.icon(
                         onPressed: _sendText,
                         icon: const Icon(Icons.chat_bubble),
@@ -3990,43 +4091,54 @@ class _HostSessionPageState extends State<HostSessionPage>
                   fadeSwitch(
                     context: context,
                     ms: 300,
-                    child: _sensitivePaused
+                    child: _ownerPaused
                         ? const Align(
-                            key: ValueKey<String>('paused'),
+                            key: ValueKey<String>('ownerPaused'),
                             alignment: Alignment.centerLeft,
-                            child: Text('敏感应用已暂停共享'),
+                            child: Text('已暂停协助'),
                           )
-                        : _captureRevoked
-                            ? Column(
-                                key: const ValueKey<String>('stopped'),
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text('共享已被系统停止，点按钮重新开始。'),
-                                  const SizedBox(height: 12),
-                                  FilledButton(
-                                    onPressed: _startBusy ? null : _startSharing,
-                                    child: const Text('开始共享屏幕'),
-                                  ),
-                                ],
-                              )
-                            : _sharing
-                            ? Align(
-                                key: const ValueKey<String>('sharing'),
+                        : _sensitivePaused
+                            ? const Align(
+                                key: ValueKey<String>('paused'),
                                 alignment: Alignment.centerLeft,
-                                child: Text('共享中，已发送 $_sentFrames 帧。'),
+                                child: Text('敏感应用已暂停共享'),
                               )
-                            : Column(
-                                key: const ValueKey<String>('idle'),
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text('点按钮开始共享，系统会弹窗确认。'),
-                                  const SizedBox(height: 12),
-                                  FilledButton(
-                                    onPressed: _startBusy ? null : _startSharing,
-                                    child: const Text('开始共享屏幕'),
-                                  ),
-                                ],
-                              ),
+                            : _captureRevoked
+                                ? Column(
+                                    key: const ValueKey<String>('stopped'),
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Text('共享已被系统停止，点按钮重新开始。'),
+                                      const SizedBox(height: 12),
+                                      FilledButton(
+                                        onPressed:
+                                            _startBusy ? null : _startSharing,
+                                        child: const Text('开始共享屏幕'),
+                                      ),
+                                    ],
+                                  )
+                                : _sharing
+                                    ? Align(
+                                        key: const ValueKey<String>('sharing'),
+                                        alignment: Alignment.centerLeft,
+                                        child: Text('共享中，已发送 $_sentFrames 帧。'),
+                                      )
+                                    : Column(
+                                        key: const ValueKey<String>('idle'),
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          const Text('点按钮开始共享，系统会弹窗确认。'),
+                                          const SizedBox(height: 12),
+                                          FilledButton(
+                                            onPressed: _startBusy
+                                                ? null
+                                                : _startSharing,
+                                            child: const Text('开始共享屏幕'),
+                                          ),
+                                        ],
+                                      ),
                   ),
                 ],
               ),
@@ -4116,6 +4228,12 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
   DateTime? _reconnectDeadline;
   bool _sensitivePaused = false;
   bool _capturePaused = false;
+
+  /// Owner pause (v0.6.205): the assisted side deliberately
+  /// paused from its stop menu / floating bar. Distinct face
+  /// from both automatic pauses; only the owner can resume,
+  /// and this side gets no resume-request affordance.
+  bool _ownerPaused = false;
   DateTime? _lastFrameAt;
   DateTime _lastActivity = DateTime.now();
   final List<DateTime> _frameTimes = <DateTime>[];
@@ -4171,6 +4289,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
       // best effort only
     }
   }
+
   Timer? _ticker;
   Timer? _heartbeat;
 
@@ -4222,6 +4341,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
     // over could otherwise stick forever.
     _capturePaused = false;
     _sensitivePaused = false;
+    _ownerPaused = false;
     // The transfer ledgers settle at the same boundary
     // (v0.6.93): a receive expectation or an unanswered
     // send from the previous leg must not live into this
@@ -4251,11 +4371,14 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
             setState(() => _capturePaused = msg['on'] == true);
             return;
           }
+          if (msg['t'] == 'ownerPaused') {
+            setState(() => _ownerPaused = msg['on'] == true);
+            return;
+          }
           if (msg['t'] == 'keyResult') {
             if (msg['ok'] != true && mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                    content: Text('对方未开启无障碍或 Shizuku，快捷键没生效。')),
+                const SnackBar(content: Text('对方未开启无障碍或 Shizuku，快捷键没生效。')),
               );
             }
             return;
@@ -4524,12 +4647,13 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
 
   /// Remote input (gestures + quick keys) is narrower than
   /// the other controls (v0.6.54): while the host's sharing
-  /// is paused — sensitive app in front, or capture revoked —
-  /// this side is looking at a frozen frame, so input would
-  /// land blind. Text and file sending keep _controlsLive:
-  /// they never touch the host's foreground app.
+  /// is paused — sensitive app in front, capture revoked, or
+  /// the owner deliberately paused (v0.6.205) — this side is
+  /// looking at a frozen frame, so input would land blind.
+  /// Text and file sending keep _controlsLive: they never
+  /// touch the host's foreground app.
   bool get _inputLive =>
-      _controlsLive && !_sensitivePaused && !_capturePaused;
+      _controlsLive && !_sensitivePaused && !_capturePaused && !_ownerPaused;
 
   String get _statusCategory {
     if (_peerGone) return 'gone';
@@ -4539,6 +4663,10 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
     // moot point while nothing is captured) and the stale
     // guess below.
     if (_capturePaused) return 'capturePaused';
+    // Owner pause (v0.6.205): a deliberate act by the person
+    // being helped outranks the automatic sensitive pause —
+    // if both apply, this is the one they chose to show.
+    if (_ownerPaused) return 'ownerPaused';
     if (_sensitivePaused) return 'sensitive';
     if (_frameStale) return 'stale';
     return 'connected';
@@ -4549,11 +4677,12 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
       case 'gone':
         return '对方已断开。';
       case 'reconnecting':
-        final left =
-            _reconnectDeadline?.difference(DateTime.now()).inSeconds;
+        final left = _reconnectDeadline?.difference(DateTime.now()).inSeconds;
         return reconnectStatusText(left);
       case 'capturePaused':
         return '对方的屏幕共享被系统暂停，等对方重新开始。';
+      case 'ownerPaused':
+        return '对方已暂停协助';
       case 'sensitive':
         return '敏感应用已暂停共享';
       case 'stale':
@@ -4655,12 +4784,10 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
               child: Row(
                 children: [
                   Icon(Icons.touch_app_outlined,
-                      size: 16,
-                      color: Theme.of(context).colorScheme.error),
+                      size: 16, color: Theme.of(context).colorScheme.error),
                   const SizedBox(width: 6),
                   const Expanded(
-                    child:
-                        Text('对方还没开无障碍：能看画面，点按和按键不会生效。'),
+                    child: Text('对方还没开无障碍：能看画面，点按和按键不会生效。'),
                   ),
                 ],
               ),
@@ -4756,8 +4883,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                                           horizontal: 8, vertical: 3),
                                       decoration: BoxDecoration(
                                         color: Colors.black54,
-                                        borderRadius:
-                                            BorderRadius.circular(8),
+                                        borderRadius: BorderRadius.circular(8),
                                       ),
                                       child: Text(
                                         '$_frameW × $_frameH',
@@ -4794,16 +4920,14 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                     ),
                   ),
           ),
-          receivedFileSlot(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0)),
+          receivedFileSlot(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0)),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: Row(
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed:
-                        _inputLive ? () => _sendKey('back') : null,
+                    onPressed: _inputLive ? () => _sendKey('back') : null,
                     icon: const Icon(Icons.arrow_back),
                     label: const Text('返回'),
                   ),
@@ -4811,8 +4935,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                 const SizedBox(width: 8),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed:
-                        _inputLive ? () => _sendKey('home') : null,
+                    onPressed: _inputLive ? () => _sendKey('home') : null,
                     icon: const Icon(Icons.home_outlined),
                     label: const Text('桌面'),
                   ),
@@ -4820,8 +4943,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                 const SizedBox(width: 8),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed:
-                        _inputLive ? () => _sendKey('recents') : null,
+                    onPressed: _inputLive ? () => _sendKey('recents') : null,
                     icon: const Icon(Icons.layers_outlined),
                     label: const Text('最近'),
                   ),

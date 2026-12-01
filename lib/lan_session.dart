@@ -470,6 +470,27 @@ String hostInputStatusText({
   return '无障碍未开启，对方只能看。';
 }
 
+/// One reason the host's sharing can be paused (v0.6.205):
+/// the pause state is a SET of these, and the stream is live
+/// only when the set is empty — resuming clears only its own
+/// reason, so an owner resume while a sensitive app is still
+/// in front correctly stays paused.
+enum PauseReason { owner, sensitive, captureRevoked }
+
+/// The current pause-reason set (v0.6.205; the two older
+/// reasons date to v0.6.54/v0.6.38). Pure composition, unit
+/// tested over all eight combinations.
+Set<PauseReason> pauseReasons({
+  required bool ownerPaused,
+  required bool sensitivePaused,
+  required bool captureRevoked,
+}) =>
+    <PauseReason>{
+      if (ownerPaused) PauseReason.owner,
+      if (sensitivePaused) PauseReason.sensitive,
+      if (captureRevoked) PauseReason.captureRevoked,
+    };
+
 /// Whether remote input (tap / swipe / key) must be dropped
 /// on the host right now (v0.6.54): while sharing is paused —
 /// a sensitive app is in the foreground, or the system has
@@ -477,11 +498,18 @@ String hostInputStatusText({
 /// frame, so its input would land blind on whatever is
 /// actually on screen. The frame pump has always stopped
 /// sending in these states; input now stops with it.
+/// v0.6.205: the owner reason (deliberate pause + the stop
+/// menu's open freeze) joins the set.
 bool hostInputPaused({
+  bool ownerPaused = false,
   required bool sensitivePaused,
   required bool captureRevoked,
 }) =>
-    sensitivePaused || captureRevoked;
+    pauseReasons(
+      ownerPaused: ownerPaused,
+      sensitivePaused: sensitivePaused,
+      captureRevoked: captureRevoked,
+    ).isNotEmpty;
 
 /// The host status line after a join request ends without
 /// a session (v0.6.42): a requester who vanished while the

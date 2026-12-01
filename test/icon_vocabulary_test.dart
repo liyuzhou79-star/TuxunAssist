@@ -64,8 +64,11 @@ void main() {
   test('disconnect speaks with one icon everywhere', () {
     // The controller app bar used call_end while both labelled
     // disconnect buttons used stop_circle — the same page carried
-    // both. stop_circle is the single family now.
-    expect(_count('stop_circle'), 3);
+    // both. stop_circle is the single family now. The host
+    // banner carries two of the four sites since v0.6.205 —
+    // the same 断开连接 button in its filled (live) and
+    // outlined (owner-paused) faces, never shown together.
+    expect(_count('stop_circle'), 4);
     expect(_count('call_end'), 0);
     // Swipe-to-delete backgrounds are uniformly delete_outline.
     expect(_count('delete_outline'), 3);

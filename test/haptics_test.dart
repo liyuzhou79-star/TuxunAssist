@@ -11,7 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 /// events on the side that may not be watching
 /// (hero cards, connect, start sharing, scanner
 /// success, controller page-open, host peer-bye and
-/// peer-lost), and mediumImpact for the two
+/// peer-lost, the stop menu opening — v0.6.205), and
+/// mediumImpact for the two
 /// attention-grade events that can arrive while
 /// nobody is looking at the page (an incoming
 /// request, the pairing code expiring — each
@@ -25,7 +26,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('haptic call sites match the v0.6.174 census by tier', () {
     const expected = <String, int>{
-      'HapticFeedback.lightImpact()': 7,
+      'HapticFeedback.lightImpact()': 8,
       'HapticFeedback.selectionClick()': 4,
       'HapticFeedback.mediumImpact()': 2,
     };

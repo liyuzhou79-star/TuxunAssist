@@ -29,20 +29,26 @@ int _count(String needle) => needle.allMatches(_lib()).length;
 void main() {
   test('filled is the primary family', () {
     expect(_count('FilledButton('), 23);
-    expect(_count('FilledButton.icon('), 2);
+    // The host banner's 恢复协助 joined the .icon ranks in
+    // v0.6.205 (the paused face's lead action).
+    expect(_count('FilledButton.icon('), 3);
     expect(_count('FilledButton.tonal('), 2);
   });
 
   test('outlined is the secondary family', () {
     expect(_count('OutlinedButton('), 8);
     // The scanner's bottom-bar camera pair joined the
-    // .icon ranks in v0.6.203 (labelled utility toggles).
-    expect(_count('OutlinedButton.icon('), 22);
+    // .icon ranks in v0.6.203 (labelled utility toggles);
+    // the host banner's paused-face 断开连接 joined in
+    // v0.6.205 (the filled slot is resume's while paused).
+    expect(_count('OutlinedButton.icon('), 23);
   });
 
   test('text is the light family', () {
-    // The scan-report card's 带入 action joined in v0.6.204.
-    expect(_count('TextButton('), 17);
+    // The scan-report card's 带入 action joined in v0.6.204;
+    // the stop menu's four actions joined in v0.6.205
+    // （暂停/恢复 two branch sites, 结束， 继续/关闭）.
+    expect(_count('TextButton('), 21);
     expect(_count('TextButton.icon('), 2);
   });
 
