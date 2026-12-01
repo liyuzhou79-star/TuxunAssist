@@ -1,0 +1,68 @@
+// v0.6.201 image set pass: the app has exactly four
+// raster-image surfaces and every one of them IS
+// content, never decoration. The two pairing QRs
+// (QrVersions.auto both): the card's small code is a
+// fixed 180 inside its card and dims through
+// AnimatedOpacity, the big dialog code is sized to
+// the viewport height (bigQrSize — the whole code
+// must fit one screen to be scanned) and dims
+// through the face swap; the mechanisms differ by
+// surface structure under one spec (v0.6.187). The
+// one session frame (Image.memory): BoxFit.fill is
+// NOT a stretch — the surrounding Stack is sized to
+// the frame's true displayed rect (computed with
+// contain math, and the gesture mapping is built on
+// that rect), so the picture fills a same-aspect box;
+// gaplessPlayback keeps frame swaps from flashing
+// empty. The one asset image is the home brand bar's
+// 30dp app icon. The zeros are by design and
+// privacy-shaped: no Image.network, no AssetImage /
+// MemoryImage providers — this app has no server and
+// loads no remote picture; every frame byte arrives
+// over the encrypted LAN channel. There are also no
+// background or decorative images anywhere: pages
+// get their texture from cards and tonal colour.
+// Counts run on whitespace-normalised source. This
+// ledger pins the census so a remote image (or a
+// fifth surface) fails here first.
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+String _lib() {
+  final raw = Directory('lib')
+      .listSync()
+      .whereType<File>()
+      .where((f) => f.path.endsWith('.dart'))
+      .map((f) => f.readAsStringSync())
+      .join('\n');
+  return raw.replaceAll(RegExp(r'\s+'), ' ');
+}
+
+int _count(String needle) => needle.allMatches(_lib()).length;
+
+void main() {
+  test('four image surfaces: QR 2, frame 1, brand icon 1', () {
+    expect(_count('QrImageView('), 2);
+    expect(_count('Image.memory('), 1);
+    expect(_count('Image.asset('), 1);
+  });
+
+  test('no network or provider images exist by design', () {
+    expect(_count('Image.network('), 0);
+    expect(_count('AssetImage('), 0);
+    expect(_count('MemoryImage('), 0);
+  });
+
+  test('both QRs ride the auto version rule', () {
+    expect(_count('QrVersions.auto'), 2);
+    expect(_count('size: 180'), 1);
+    expect(_count('bigQrSize('), 2);
+  });
+
+  test('the frame fills its exact-aspect box without flashing', () {
+    expect(_count('fit: BoxFit.fill'), 1);
+    expect(_count('gaplessPlayback: true'), 1);
+    expect(_count("semanticLabel: '对方的屏幕画面'"), 1);
+  });
+}
