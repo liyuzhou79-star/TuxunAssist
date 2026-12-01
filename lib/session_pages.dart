@@ -3696,6 +3696,17 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
         // Socket closed underneath us: the watchdog will reconnect.
         _lastActivity = DateTime.fromMillisecondsSinceEpoch(0);
       },
+      onError: (_, __) {
+        // Same landing as onDone, word-for-word the host
+        // session page's stream contract (v0.6.148): no
+        // error event can reach here today (FrameChannel
+        // turns socket errors into close, decrypt is total
+        // on both implementations — see the audit card),
+        // but the two subscribers hold identical contracts
+        // so a future loss of totality fails fast here too
+        // instead of surfacing as an uncaught async error.
+        _lastActivity = DateTime.fromMillisecondsSinceEpoch(0);
+      },
     );
   }
 
