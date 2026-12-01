@@ -2238,10 +2238,27 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
     if (mounted) setState(() => _recents = r);
   }
 
+  // Re-entry guard for the scanner push (v0.6.162), the
+  // v0.6.96 home-nav shape: set synchronously at entry,
+  // cleared when the pushed route returns.
+  bool _scanOpen = false;
+
   Future<void> _scan() async {
-    final raw = await Navigator.of(context).push<String>(
-      MaterialPageRoute<String>(builder: (_) => const ScannerPage()),
-    );
+    // A second tap inside the push transition stacked a
+    // second ScannerPage: two camera controllers fighting
+    // over one camera, the later one landing in its error
+    // state, and the first scan's result returning to a
+    // form still covered by the twin page.
+    if (_scanOpen) return;
+    _scanOpen = true;
+    final String? raw;
+    try {
+      raw = await Navigator.of(context).push<String>(
+        MaterialPageRoute<String>(builder: (_) => const ScannerPage()),
+      );
+    } finally {
+      _scanOpen = false;
+    }
     if (raw == null || !mounted) return;
     // Only a real pairing payload fills the form (v0.6.50):
     // a foreign QR must not clear what the user already typed.
