@@ -15,7 +15,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.177';
+const String kAppVersion = '0.6.178';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -857,6 +857,11 @@ class _PermissionsPageState extends State<PermissionsPage>
   String _shizuku = 'unavailable';
   String _root = 'unavailable';
   String _message = '';
+  // First-load gate (v0.6.178): every status field above defaults
+  // to the NOT-granted face, so until the first _refresh lands the
+  // page would assert facts that may all be wrong. The body shows
+  // a checking face instead; later refreshes update in place.
+  bool _loaded = false;
   Timer? _capturePoll;
 
   @override
@@ -988,30 +993,38 @@ class _PermissionsPageState extends State<PermissionsPage>
   }
 
   Future<void> _refresh() async {
-    final status = await NativeBridge.captureStatus();
-    final a11y = await NativeBridge.accessibilityEnabled();
-    final overlay = await NativeBridge.overlayGranted();
-    final battery = await NativeBridge.batteryOptIgnored();
-    final usage = await NativeBridge.usageAccessGranted();
-    final notifications = await NativeBridge.notificationsEnabled();
-    final nearby = await NativeBridge.nearbyGranted();
-    final camera = await NativeBridge.cameraGranted();
-    await ShizukuStatusService.instance.refresh();
-    await RootStatusService.instance.refresh();
-    if (!mounted) return;
-    setState(() {
-      _captureRunning = status['running'] == true;
-      _frames = bridgeMapInt(status, 'frames');
-      _a11yEnabled = a11y;
-      _overlay = overlay;
-      _battery = battery;
-      _usage = usage;
-      _notifications = notifications;
-      _nearby = nearby;
-      _camera = camera;
-      _shizuku = ShizukuStatusService.instance.status;
-      _root = RootStatusService.instance.status;
-    });
+    try {
+      final status = await NativeBridge.captureStatus();
+      final a11y = await NativeBridge.accessibilityEnabled();
+      final overlay = await NativeBridge.overlayGranted();
+      final battery = await NativeBridge.batteryOptIgnored();
+      final usage = await NativeBridge.usageAccessGranted();
+      final notifications = await NativeBridge.notificationsEnabled();
+      final nearby = await NativeBridge.nearbyGranted();
+      final camera = await NativeBridge.cameraGranted();
+      await ShizukuStatusService.instance.refresh();
+      await RootStatusService.instance.refresh();
+      if (!mounted) return;
+      setState(() {
+        _captureRunning = status['running'] == true;
+        _frames = bridgeMapInt(status, 'frames');
+        _a11yEnabled = a11y;
+        _overlay = overlay;
+        _battery = battery;
+        _usage = usage;
+        _notifications = notifications;
+        _nearby = nearby;
+        _camera = camera;
+        _shizuku = ShizukuStatusService.instance.status;
+        _root = RootStatusService.instance.status;
+        _loaded = true;
+      });
+    } finally {
+      // A failed read must not spin the checking face forever
+      // (v0.6.178): fall through to the default rows, which is
+      // the same face a failed refresh showed before the gate.
+      if (mounted && !_loaded) setState(() => _loaded = true);
+    }
   }
 
   /// Group header for the two permission sections (v0.6.3).
@@ -1074,7 +1087,18 @@ class _PermissionsPageState extends State<PermissionsPage>
               icon: const Icon(Icons.refresh)),
         ],
       ),
-      body: ListView(
+      body: !_loaded
+          ? const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 12),
+                  Text('正在检查权限…'),
+                ],
+              ),
+            )
+          : ListView(
         padding: const EdgeInsets.all(16),
         children: [
           _sectionHeader('必要权限', '不开，核心功能用不了。'),

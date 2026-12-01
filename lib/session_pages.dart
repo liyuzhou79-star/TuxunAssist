@@ -3512,8 +3512,19 @@ class _HostSessionPageState extends State<HostSessionPage>
                       ),
                       OutlinedButton.icon(
                         onPressed: fileBusy ? null : sendFile,
-                        icon: const Icon(Icons.attach_file),
-                        label: const Text('发文件'),
+                        // The up-to-60s wait for the peer's confirm
+                        // gets the connect button's busy face
+                        // (v0.6.178), not a merely greyed button.
+                        icon: fileBusy
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                ),
+                              )
+                            : const Icon(Icons.attach_file),
+                        label: Text(fileBusy ? '等待对方确认…' : '发文件'),
                       ),
                     ],
                   ),
@@ -4134,10 +4145,18 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
+          // Busy face (v0.6.178): the icon slot carries the
+          // spinner while the peer-confirm wait runs.
           IconButton(
             onPressed: (fileBusy || !_controlsLive) ? null : sendFile,
-            icon: const Icon(Icons.attach_file),
             tooltip: '发文件',
+            icon: fileBusy
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2.5),
+                  )
+                : const Icon(Icons.attach_file),
           ),
           IconButton(
             onPressed: _controlsLive ? _sendText : null,
