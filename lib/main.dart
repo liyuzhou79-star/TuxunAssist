@@ -15,7 +15,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.180';
+const String kAppVersion = '0.6.181';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -527,16 +527,16 @@ class _FraudWarningPageState extends State<FraudWarningPage> {
         children: [
           Card(
             color: Theme.of(context).colorScheme.errorContainer,
-            child: const Padding(
-              padding: EdgeInsets.all(16),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  Icon(Icons.warning_amber, size: 36),
-                  SizedBox(width: 12),
+                  const Icon(Icons.warning_amber, size: 36),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       '只把配对码给您认识并信任的人。',
-                      style: TextStyle(fontSize: 16),
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
                 ],
@@ -544,21 +544,22 @@ class _FraudWarningPageState extends State<FraudWarningPage> {
             ),
           ),
           const SizedBox(height: 12),
-          const Card(
+          Card(
             child: Padding(
-              padding: EdgeInsets.all(16),
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('请牢记这几条：', style: TextStyle(fontSize: 16)),
-                  SizedBox(height: 8),
-                  Text('1. 银行、警察、客服不会让您装协助软件看屏幕，遇到就是诈骗。'),
-                  SizedBox(height: 6),
-                  Text('2. 协助期间不要打开银行和支付软件，不要把短信验证码告诉任何人。'),
-                  SizedBox(height: 6),
-                  Text('3. 输密码、支付、锁屏这类画面会自动变黑，对方看不到。'),
-                  SizedBox(height: 6),
-                  Text('4. 屏幕上方一直会显示“正在共享”，您可以随时点停止，立刻断开。'),
+                  Text('请牢记这几条：',
+                      style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  const Text('1. 银行、警察、客服不会让您装协助软件看屏幕，遇到就是诈骗。'),
+                  const SizedBox(height: 6),
+                  const Text('2. 协助期间不要打开银行和支付软件，不要把短信验证码告诉任何人。'),
+                  const SizedBox(height: 6),
+                  const Text('3. 输密码、支付、锁屏这类画面会自动变黑，对方看不到。'),
+                  const SizedBox(height: 6),
+                  const Text('4. 屏幕上方一直会显示“正在共享”，您可以随时点停止，立刻断开。'),
                 ],
               ),
             ),
@@ -1476,23 +1477,24 @@ class AboutPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          const Card(
+          Card(
             child: Padding(
-              padding: EdgeInsets.all(16),
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('防滥用设计', style: TextStyle(fontSize: 16)),
-                  SizedBox(height: 8),
-                  Text('• 配对码 5 分钟过期、只能用一次、输错 5 次锁定。'),
-                  SizedBox(height: 6),
-                  Text('• 每次共享都要系统弹窗同意，不能后台偷开。'),
-                  SizedBox(height: 6),
-                  Text('• 共享时有常驻通知，被协助的一方随时可以断开。'),
-                  SizedBox(height: 6),
-                  Text('• 输密码、支付等敏感画面会自动变黑。'),
-                  SizedBox(height: 6),
-                  Text('• 无账号、不录制、画面不经过任何服务器。'),
+                  Text('防滥用设计',
+                      style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  const Text('• 配对码 5 分钟过期、只能用一次、输错 5 次锁定。'),
+                  const SizedBox(height: 6),
+                  const Text('• 每次共享都要系统弹窗同意，不能后台偷开。'),
+                  const SizedBox(height: 6),
+                  const Text('• 共享时有常驻通知，被协助的一方随时可以断开。'),
+                  const SizedBox(height: 6),
+                  const Text('• 输密码、支付等敏感画面会自动变黑。'),
+                  const SizedBox(height: 6),
+                  const Text('• 无账号、不录制、画面不经过任何服务器。'),
                 ],
               ),
             ),

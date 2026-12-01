@@ -4353,10 +4353,10 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                                       ),
                                       child: Text(
                                         '$_frameW × $_frameH',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 11,
-                                        ),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.copyWith(color: Colors.white),
                                       ),
                                     ),
                                   ),
