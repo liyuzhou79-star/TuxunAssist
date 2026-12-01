@@ -1317,6 +1317,25 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
         _pendingPeerGone = true;
         _decide(false);
       }
+    }, onError: (_, __) {
+      // Same landing as onDone (v0.6.150): this listener was
+      // the last message-stream subscriber without an error
+      // landing — the two session pages hold identical
+      // done/error contracts (host page from the start, the
+      // controller aligned in v0.6.148). No error event can
+      // reach here today (FrameChannel turns socket errors
+      // into close, so this stream only ever closes), but if
+      // the framing layer ever emitted one, the pending
+      // decision and the greet timer would otherwise never
+      // settle on the error path and the error itself would
+      // surface as an uncaught async error.
+      greetTimer.cancel();
+      if (identical(_pending?.channel, channel) &&
+          _decision != null &&
+          !_decision!.isCompleted) {
+        _pendingPeerGone = true;
+        _decide(false);
+      }
     });
   }
 
