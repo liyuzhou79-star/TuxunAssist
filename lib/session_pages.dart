@@ -4271,7 +4271,10 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                               size: 44,
                               color: Theme.of(context).colorScheme.outline),
                           const SizedBox(height: 12),
-                          const Text('等对方开始共享，画面会出现在这里。'),
+                          const Text(
+                            '等对方开始共享，画面会出现在这里。',
+                            textAlign: TextAlign.center,
+                          ),
                         ],
                       ),
                     )
