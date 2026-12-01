@@ -1,0 +1,45 @@
+// v0.6.186 divider set pass: the app draws separators in exactly
+// two forms — a hairline between rows inside a card and a 24dp
+// breathing break between blocks — with no thickness override,
+// no vertical divider and no divider theme anywhere. Elevation
+// and progress stroke widths are tabled alongside as adjacent
+// small sets. This ledger pins the census so a one-off separator
+// or shadow fails here first.
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+String _lib() => Directory('lib')
+    .listSync()
+    .whereType<File>()
+    .where((f) => f.path.endsWith('.dart'))
+    .map((f) => f.readAsStringSync())
+    .join('\n');
+
+int _count(String needle) => needle.allMatches(_lib()).length;
+
+void main() {
+  test('dividers exist in exactly the two tabled forms', () {
+    expect(_count('Divider(height: 1, indent: 16, endIndent: 16)'), 9);
+    expect(_count('Divider(height: 24)'), 3);
+    expect(_count('Divider('), 12);
+  });
+
+  test('no divider customisation exists anywhere', () {
+    expect(_count('thickness'), 0);
+    expect(_count('VerticalDivider'), 0);
+    expect(_count('DividerTheme'), 0);
+  });
+
+  test('elevation lives only as the two theme zeros', () {
+    expect(_count('elevation: 0'), 2);
+    expect(_count('elevation'), 2);
+  });
+
+  test('progress stroke widths keep their two role steps', () {
+    // Inline spinners (buttons / rows) at 2.5; the countdown
+    // ring's own gauge line at 3.
+    expect(_count('strokeWidth: 2.5'), 3);
+    expect(_count('strokeWidth: 3'), 1);
+  });
+}
