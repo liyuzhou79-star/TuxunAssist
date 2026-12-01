@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 /// The haptic census is pinned by tier (v0.6.174).
-/// Every buzz in the app is one of seventeen call
+/// Every buzz in the app is one of eighteen call
 /// sites in three tiers: selectionClick for value
 /// changes (settings segmented + switches, the
 /// controller's quick keys, the hidden-apps mode
@@ -30,7 +30,7 @@ void main() {
   test('haptic call sites match the v0.6.174 census by tier', () {
     const expected = <String, int>{
       'HapticFeedback.lightImpact()': 8,
-      'HapticFeedback.selectionClick()': 6,
+      'HapticFeedback.selectionClick()': 7,
       'HapticFeedback.mediumImpact()': 3,
     };
     final counts = <String, int>{for (final k in expected.keys) k: 0};

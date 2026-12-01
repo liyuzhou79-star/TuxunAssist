@@ -30,15 +30,19 @@ String _lib() => Directory('lib')
 int _count(String needle) => needle.allMatches(_lib()).length;
 
 void main() {
-  test('one decoration per field, six fields', () {
-    expect(_count('InputDecoration('), 6);
+  test('one decoration per field, ten fields', () {
+    expect(_count('InputDecoration('), 10);
   });
 
-  test('labels are the persistent-identity four', () {
-    expect(_count('labelText:'), 4);
+  test('labels are the identity four plus the PIN four', () {
+    expect(_count('labelText:'), 8);
     expect(_count("labelText: '6 位配对码'"), 2);
     expect(_count("labelText: '对方地址（如 192.168.1.23）'"), 1);
     expect(_count("labelText: '名称'"), 1);
+    // The app lock's PIN family (v0.6.207).
+    expect(_count("labelText: 'PIN'"), 2);
+    expect(_count("labelText: '新 PIN（4–6 位）'"), 1);
+    expect(_count("labelText: '再输一次'"), 1);
   });
 
   test('hints are the guide three', () {

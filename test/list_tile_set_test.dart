@@ -38,8 +38,8 @@ void main() {
     // v0.6.206 added two raw sites: the settings 名单
     // entry (navigation) and the hidden-apps picker row
     // (a tap-to-toggle pick row, kin to the device rows).
-    expect(_count('ListTile('), 21);
-    expect(_count('SwitchListTile('), 3);
+    expect(_count('ListTile('), 22);
+    expect(_count('SwitchListTile('), 4);
     expect(_count('CheckboxListTile('), 1);
     expect(
       _count('ListTile(') -

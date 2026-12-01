@@ -28,10 +28,14 @@ int _count(String needle) => needle.allMatches(_lib()).length;
 
 void main() {
   test('filled is the primary family', () {
-    expect(_count('FilledButton('), 23);
+    // The app lock (v0.6.207) added three plain filled:
+    // the lock face's 解锁 and the two PIN dialogs'
+    // confirms （保存 / 确认）.
+    expect(_count('FilledButton('), 26);
     // The host banner's 恢复协助 joined the .icon ranks in
-    // v0.6.205 (the paused face's lead action).
-    expect(_count('FilledButton.icon('), 3);
+    // v0.6.205 (the paused face's lead action); the lock
+    // face's 用指纹解锁 joined in v0.6.207.
+    expect(_count('FilledButton.icon('), 4);
     expect(_count('FilledButton.tonal('), 2);
   });
 
@@ -48,8 +52,9 @@ void main() {
     // The scan-report card's 带入 action joined in v0.6.204;
     // the stop menu's four actions joined in v0.6.205
     // （暂停/恢复 two branch sites, 结束， 继续/关闭）; the
-    // owner alert's 知道了 joined in v0.6.206.
-    expect(_count('TextButton('), 22);
+    // owner alert's 知道了 joined in v0.6.206; the two PIN
+    // dialogs' cancels joined in v0.6.207.
+    expect(_count('TextButton('), 24);
     expect(_count('TextButton.icon('), 2);
   });
 

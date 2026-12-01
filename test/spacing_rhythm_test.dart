@@ -38,7 +38,8 @@ void main() {
     // The hidden-apps page (v0.6.206) added five: its
     // list padding, mode card, two picker faces, note card.
     expect(_count('EdgeInsets.all(16)'), 39);
-    expect(_count('EdgeInsets.all(24)'), 2);
+    // The lock face (v0.6.207) joined the 24 faces.
+    expect(_count('EdgeInsets.all(24)'), 3);
     // Block gaps: the two card steps plus the micro steps.
     // Height 12 gained one net site in v0.6.203: the scanner
     // start face moved (+1 cover, −1 library placeholder)
@@ -50,7 +51,8 @@ void main() {
     // height 4 +1 (the annotation gap), width 8 +2 (its
     // two icon rows).
     expect(_count('SizedBox(height: 12'), 35);
-    expect(_count('SizedBox(height: 16'), 18);
+    // The lock face's three column gaps joined in v0.6.207.
+    expect(_count('SizedBox(height: 16'), 21);
     expect(_count('SizedBox(height: 8'), 31);
     expect(_count('SizedBox(height: 4'), 17);
     expect(_count('SizedBox(width: 8'), 24);
@@ -61,8 +63,11 @@ void main() {
     // lock status, accessibility hint.
     expect(_count('SizedBox(width: 6'), 3);
     // Text-list item gaps: the anti-fraud numbered list and the
-    // about bullet list, twins with an 8 title gap.
-    expect(_count('SizedBox(height: 6'), 7);
+    // about bullet list, twins with an 8 title gap. The eighth
+    // hit is a substring trap, tabled: the lock face's
+    // SizedBox(height: 64) top gap matches this needle's prefix
+    // (v0.6.207 — the same trap family as width: 18 vs 180).
+    expect(_count('SizedBox(height: 6'), 8);
     // Medium-visual rows: title app icon, discovery icon, connect
     // spinner, countdown ring — the gap scales with the visual.
     expect(_count('SizedBox(width: 10'), 4);

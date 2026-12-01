@@ -33,6 +33,10 @@
     <!-- Overlay (floating stop bar). Declaring this is what makes the
          app appear in the system's "display over other apps" list. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- App lock (v0.6.207): the framework BiometricPrompt
+         requires USE_BIOMETRIC declared (normal permission,
+         auto-granted; below API 28 the lock is PIN-only). -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Backup posture: settings, recent devices and session history
          stay on this device only - nothing is offered to cloud backup
          or device-to-device transfer (data_extraction_rules covers

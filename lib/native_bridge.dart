@@ -266,6 +266,36 @@ class NativeBridge {
     }
   }
 
+  /// Whether a strong biometric is enrolled and usable
+  /// (v0.6.207, app lock). False below Android 9 and when
+  /// nothing is enrolled — the lock then offers PIN only.
+  static Future<bool> biometricAvailable() async {
+    try {
+      return await _channel.invokeMethod<bool>('biometricAvailable') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// Runs the system biometric prompt (v0.6.207) and
+  /// reports the outcome as a string: 'ok', 'cancel'
+  /// (the user backed out) or 'unavailable' (no hardware,
+  /// not enrolled, or an error). The app PIN is the
+  /// in-app fallback; the system credential is never
+  /// offered as an alternative inside the prompt.
+  static Future<String> authenticateBiometric() async {
+    try {
+      return await _channel.invokeMethod<String>('authenticateBiometric') ??
+          'unavailable';
+    } on PlatformException {
+      return 'unavailable';
+    } on MissingPluginException {
+      return 'unavailable';
+    }
+  }
+
   /// Shizuku enhancement status code: notInstalled / notRunning /
   /// notAuthorized / authorized / unavailable.
   static Future<String> shizukuStatus() async {

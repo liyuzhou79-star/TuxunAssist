@@ -43,8 +43,11 @@ String _lib() {
 int _count(String needle) => needle.allMatches(_lib()).length;
 
 void main() {
-  test('every scaffold carries exactly one app bar', () {
-    expect(_count('Scaffold('), 12);
+  test('every scaffold but the lock face carries one app bar', () {
+    // The app-lock face (v0.6.207) is the tabled exception:
+    // a full-screen lock has no bar by design — nothing to
+    // navigate to, nothing to title.
+    expect(_count('Scaffold('), 13);
     expect(_count('AppBar('), 12);
   });
 

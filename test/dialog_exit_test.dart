@@ -35,6 +35,11 @@ void main() {
       'lib/main.dart': 1,
       'lib/session_pages.dart': 12,
       'lib/countdown_ring.dart': 1,
+      // v0.6.207 (settings page): the set-PIN dialog's
+      // null lands as "cancelled — nothing stored, the
+      // switch stays off"; the verify dialog's null
+      // lands as "not a pass — the lock stays on".
+      'lib/settings_page.dart': 2,
     };
     var total = 0;
     expected.forEach((path, count) {
@@ -49,7 +54,7 @@ void main() {
             'INTERACTION.md card before updating this ledger',
       );
     });
-    expect(total, 14,
+    expect(total, 16,
         reason: 'the dialog call-site count drifted from the '
             'v0.6.171 ledger (and from dialog_scroll_test)');
   });

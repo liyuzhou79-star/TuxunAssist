@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_lock_gate.dart';
 import 'app_settings.dart';
 import 'countdown_ring.dart';
 import 'history.dart';
@@ -16,7 +17,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.206';
+const String kAppVersion = '0.6.207';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -99,6 +100,16 @@ class AppState {
   static HostPairing? lastHostPairing;
 }
 
+/// Whether the app lock (v0.6.207) is currently covering
+/// the UI. The host session page reads it to hold two
+/// things while locked — the floating bar's stop-menu
+/// request (the native freeze already made the session
+/// safe; the menu waits for the owner) and the owner
+/// alert's popup (the notification and count still land).
+/// Session machinery itself never consults it: the lock
+/// must not freeze input or pause a session.
+final ValueNotifier<bool> appLockEngaged = ValueNotifier<bool>(false);
+
 class TuxunAssistApp extends StatelessWidget {
   const TuxunAssistApp({super.key});
 
@@ -107,7 +118,7 @@ class TuxunAssistApp extends StatelessWidget {
     return MaterialApp(
       title: 'TuxunAssist',
       theme: buildAppTheme(),
-      home: const HomePage(),
+      home: const AppLockGate(child: HomePage()),
     );
   }
 }
@@ -172,8 +183,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (ip == null || !mounted) return;
     await _guardedNav(() async {
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-            builder: (_) => JoinPage(initialAddress: ip)),
+        MaterialPageRoute<void>(builder: (_) => JoinPage(initialAddress: ip)),
       );
       _reloadLatest();
     });
@@ -747,8 +757,8 @@ class _PairingPageState extends State<PairingPage> {
                               if (mounted &&
                                   pairingExpiryFlipApplies(
                                       pairing.expiresAtUnix,
-                                      AppState.lastHostPairing
-                                          ?.expiresAtUnix)) {
+                                      AppState
+                                          .lastHostPairing?.expiresAtUnix)) {
                                 setState(() => _codeExpired = true);
                               }
                             },
@@ -1121,352 +1131,354 @@ class _PermissionsPageState extends State<PermissionsPage>
               ),
             )
           : ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          _sectionHeader('必要权限', '不开，核心功能用不了。'),
-          Card(
-            child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.screen_share),
-                      const SizedBox(width: 8),
-                      Text('投屏',
-                          style: Theme.of(context).textTheme.titleMedium),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(_captureRunning
-                      ? '采集中，已采集 $_frames 帧。'
-                      : '未开始，开始时系统会弹窗确认。'),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      FilledButton(
-                        onPressed:
-                            _captureBusy ? null : _startCaptureCheck,
-                        child: const Text('开始投屏验证'),
-                      ),
-                      OutlinedButton(
-                        onPressed: () async {
-                          await NativeBridge.stopCapture();
-                          await _refresh();
-                        },
-                        child: const Text('停止'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.accessibility),
-                      const SizedBox(width: 8),
-                      Text('无障碍',
-                          style: Theme.of(context).textTheme.titleMedium),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(_a11yEnabled ? '已开启。' : '未开启，对方只能看不能操作。'),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      FilledButton(
-                        onPressed: () async {
-                          await NativeBridge.openAccessibilitySettings();
-                        },
-                        child: const Text('打开无障碍设置'),
-                      ),
-                      OutlinedButton(
-                        onPressed: _a11yEnabled
-                            ? () async {
-                                final ok = await NativeBridge.testTap();
-                                // The page's one post-await
-                                // setState that lacked the
-                                // mounted guard every sibling
-                                // handler has (v0.6.163): leave
-                                // during the platform round-trip
-                                // and the result landed on a
-                                // disposed State.
-                                if (!mounted) return;
-                                setState(() {
-                                  _message = ok ? '测试点击已发送。' : '测试点击发送失败。';
-                                });
-                              }
-                            : null,
-                        child: const Text('发送测试点击'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 8),
-                _specialRow(
-                  icon: Icons.notifications_outlined,
-                  title: '通知',
-                  subtitle: '会话提示和停止通知。',
-                  granted: _notifications,
-                  onTap: () async {
-                    await NativeBridge.openNotificationSettings();
-                  },
-                ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                _specialRow(
-                  icon: Icons.wifi_find,
-                  title: '附近设备',
-                  subtitle: '发现局域网里的对方设备。',
-                  granted: _nearby,
-                  onTap: () async {
-                    await NativeBridge.openAppSettings();
-                  },
-                ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                _specialRow(
-                  icon: Icons.photo_camera_outlined,
-                  title: '相机',
-                  subtitle: '扫码连接时用。',
-                  granted: _camera,
-                  onTap: () async {
-                    await NativeBridge.openAppSettings();
-                  },
-                ),
-                const SizedBox(height: 8),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          _sectionHeader('可选增强', '不开也能用，开了更稳。'),
-          Card(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.bolt_outlined),
-                      const SizedBox(width: 8),
-                      Text('Shizuku 增强',
-                          style: Theme.of(context).textTheme.titleMedium),
-                    ],
-                  ),
-                ),
-                ListTile(
-                  title: const Text('注入方式'),
-                  subtitle: const Text('不开也能用，授权后走系统级注入。'),
-                  trailing: _shizuku == 'notAuthorized'
-                      ? FilledButton.tonal(
-                          onPressed: () async {
-                            final messenger = ScaffoldMessenger.of(context);
-                            final code =
-                                await NativeBridge.requestShizukuPermission();
-                            await Future<void>.delayed(
-                                const Duration(seconds: 1));
-                            await _refresh();
-                            final hint = shizukuRequestHint(code);
-                            if (hint != null) {
-                              messenger.showSnackBar(
-                                SnackBar(content: Text(hint)),
-                              );
-                            }
-                          },
-                          child: const Text('请求授权'),
-                        )
-                      : fadeSwitch(
-                          context: context,
-                          ms: 200,
-                          child: Text(
-                            shizukuStatusLabel(_shizuku),
-                            key: ValueKey<String>(_shizuku),
-                            style: TextStyle(
-                              color: _shizuku == 'authorized'
-                                  ? Theme.of(context).colorScheme.primary
-                                  : Theme.of(context).colorScheme.outline,
-                            ),
-                          ),
-                        ),
-                ),
-                if (shizukuShowOpenApp(_shizuku))
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+                _sectionHeader('必要权限', '不开，核心功能用不了。'),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        OutlinedButton(
-                          onPressed: _openShizuku,
-                          child: const Text('打开 Shizuku'),
+                        Row(
+                          children: [
+                            const Icon(Icons.screen_share),
+                            const SizedBox(width: 8),
+                            Text('投屏',
+                                style: Theme.of(context).textTheme.titleMedium),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(_captureRunning
+                            ? '采集中，已采集 $_frames 帧。'
+                            : '未开始，开始时系统会弹窗确认。'),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            FilledButton(
+                              onPressed:
+                                  _captureBusy ? null : _startCaptureCheck,
+                              child: const Text('开始投屏验证'),
+                            ),
+                            OutlinedButton(
+                              onPressed: () async {
+                                await NativeBridge.stopCapture();
+                                await _refresh();
+                              },
+                              child: const Text('停止'),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
-                const SizedBox(height: 8),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.security_outlined),
-                      const SizedBox(width: 8),
-                      Text('Root 增强',
-                          style: Theme.of(context).textTheme.titleMedium),
-                    ],
-                  ),
                 ),
-                ListTile(
-                  title: const Text('Root 注入'),
-                  subtitle: const Text('不开也能用，授权后走 Root 注入。'),
-                  trailing: _root == 'notAuthorized'
-                      ? FilledButton.tonal(
-                          onPressed: () async {
-                            await NativeBridge.requestRootAccess();
-                            await RootStatusService.instance.refresh();
-                            await _refresh();
-                          },
-                          child: const Text('请求授权'),
-                        )
-                      : fadeSwitch(
-                          context: context,
-                          ms: 200,
-                          child: Text(
-                            rootStatusLabel(_root),
-                            key: ValueKey<String>('root-$_root'),
-                            style: TextStyle(
-                              color: _root == 'authorized'
-                                  ? Theme.of(context).colorScheme.primary
-                                  : Theme.of(context).colorScheme.outline,
-                            ),
-                          ),
-                        ),
-                ),
-                if (_root == 'authorized')
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+                const SizedBox(height: 16),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (!_overlay)
-                          OutlinedButton(
-                            onPressed: () => _rootGrant('overlay'),
-                            child: const Text('一键开悬浮窗'),
-                          ),
-                        if (!_usage)
-                          OutlinedButton(
-                            onPressed: () => _rootGrant('usage'),
-                            child: const Text('一键开使用情况'),
-                          ),
-                        if (!_battery)
-                          OutlinedButton(
-                            onPressed: () => _rootGrant('battery'),
-                            child: const Text('电池白名单'),
-                          ),
-                        if (_shizuku == 'notRunning')
-                          OutlinedButton(
-                            onPressed: _startShizukuViaRoot,
-                            child: const Text('用 Root 启动 Shizuku'),
-                          ),
+                        Row(
+                          children: [
+                            const Icon(Icons.accessibility),
+                            const SizedBox(width: 8),
+                            Text('无障碍',
+                                style: Theme.of(context).textTheme.titleMedium),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(_a11yEnabled ? '已开启。' : '未开启，对方只能看不能操作。'),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            FilledButton(
+                              onPressed: () async {
+                                await NativeBridge.openAccessibilitySettings();
+                              },
+                              child: const Text('打开无障碍设置'),
+                            ),
+                            OutlinedButton(
+                              onPressed: _a11yEnabled
+                                  ? () async {
+                                      final ok = await NativeBridge.testTap();
+                                      // The page's one post-await
+                                      // setState that lacked the
+                                      // mounted guard every sibling
+                                      // handler has (v0.6.163): leave
+                                      // during the platform round-trip
+                                      // and the result landed on a
+                                      // disposed State.
+                                      if (!mounted) return;
+                                      setState(() {
+                                        _message =
+                                            ok ? '测试点击已发送。' : '测试点击发送失败。';
+                                      });
+                                    }
+                                  : null,
+                              child: const Text('发送测试点击'),
+                            ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
-                const SizedBox(height: 8),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 8),
-                _specialRow(
-                  icon: Icons.layers_outlined,
-                  title: '悬浮窗',
-                  subtitle: '不开也能用，开了多一个悬浮停止条。',
-                  granted: _overlay,
-                  onTap: () async {
-                    await NativeBridge.openOverlaySettings();
-                  },
                 ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                _specialRow(
-                  icon: Icons.battery_saver_outlined,
-                  title: '忽略电池优化',
-                  subtitle: '不开也能用，开了会话更不易被中断。',
-                  granted: _battery,
-                  onTap: () async {
-                    await NativeBridge.openBatterySettings();
-                  },
+                const SizedBox(height: 16),
+                Card(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 8),
+                      _specialRow(
+                        icon: Icons.notifications_outlined,
+                        title: '通知',
+                        subtitle: '会话提示和停止通知。',
+                        granted: _notifications,
+                        onTap: () async {
+                          await NativeBridge.openNotificationSettings();
+                        },
+                      ),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      _specialRow(
+                        icon: Icons.wifi_find,
+                        title: '附近设备',
+                        subtitle: '发现局域网里的对方设备。',
+                        granted: _nearby,
+                        onTap: () async {
+                          await NativeBridge.openAppSettings();
+                        },
+                      ),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      _specialRow(
+                        icon: Icons.photo_camera_outlined,
+                        title: '相机',
+                        subtitle: '扫码连接时用。',
+                        granted: _camera,
+                        onTap: () async {
+                          await NativeBridge.openAppSettings();
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
                 ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                _specialRow(
-                  icon: Icons.visibility_outlined,
-                  title: '使用情况访问',
-                  subtitle: '不开也能用，开了敏感应用自动暂停。',
-                  granted: _usage,
-                  onTap: () async {
-                    await NativeBridge.openUsageSettings();
-                  },
+                const SizedBox(height: 20),
+                _sectionHeader('可选增强', '不开也能用，开了更稳。'),
+                Card(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.bolt_outlined),
+                            const SizedBox(width: 8),
+                            Text('Shizuku 增强',
+                                style: Theme.of(context).textTheme.titleMedium),
+                          ],
+                        ),
+                      ),
+                      ListTile(
+                        title: const Text('注入方式'),
+                        subtitle: const Text('不开也能用，授权后走系统级注入。'),
+                        trailing: _shizuku == 'notAuthorized'
+                            ? FilledButton.tonal(
+                                onPressed: () async {
+                                  final messenger =
+                                      ScaffoldMessenger.of(context);
+                                  final code = await NativeBridge
+                                      .requestShizukuPermission();
+                                  await Future<void>.delayed(
+                                      const Duration(seconds: 1));
+                                  await _refresh();
+                                  final hint = shizukuRequestHint(code);
+                                  if (hint != null) {
+                                    messenger.showSnackBar(
+                                      SnackBar(content: Text(hint)),
+                                    );
+                                  }
+                                },
+                                child: const Text('请求授权'),
+                              )
+                            : fadeSwitch(
+                                context: context,
+                                ms: 200,
+                                child: Text(
+                                  shizukuStatusLabel(_shizuku),
+                                  key: ValueKey<String>(_shizuku),
+                                  style: TextStyle(
+                                    color: _shizuku == 'authorized'
+                                        ? Theme.of(context).colorScheme.primary
+                                        : Theme.of(context).colorScheme.outline,
+                                  ),
+                                ),
+                              ),
+                      ),
+                      if (shizukuShowOpenApp(_shizuku))
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              OutlinedButton(
+                                onPressed: _openShizuku,
+                                child: const Text('打开 Shizuku'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 8),
-              ],
-            ),
-          ),
-          AnimatedSize(
-            duration: motionDuration(context, 300),
-            curve: kEmphasizedDecelerate,
-            child: _message.isEmpty
-                ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.only(top: 16),
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: fadeSwitch(
-                            context: context,
-                            ms: 200,
-                            child: Text(
-                              _message,
-                              key: ValueKey<String>(_message),
+                const SizedBox(height: 16),
+                Card(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.security_outlined),
+                            const SizedBox(width: 8),
+                            Text('Root 增强',
+                                style: Theme.of(context).textTheme.titleMedium),
+                          ],
+                        ),
+                      ),
+                      ListTile(
+                        title: const Text('Root 注入'),
+                        subtitle: const Text('不开也能用，授权后走 Root 注入。'),
+                        trailing: _root == 'notAuthorized'
+                            ? FilledButton.tonal(
+                                onPressed: () async {
+                                  await NativeBridge.requestRootAccess();
+                                  await RootStatusService.instance.refresh();
+                                  await _refresh();
+                                },
+                                child: const Text('请求授权'),
+                              )
+                            : fadeSwitch(
+                                context: context,
+                                ms: 200,
+                                child: Text(
+                                  rootStatusLabel(_root),
+                                  key: ValueKey<String>('root-$_root'),
+                                  style: TextStyle(
+                                    color: _root == 'authorized'
+                                        ? Theme.of(context).colorScheme.primary
+                                        : Theme.of(context).colorScheme.outline,
+                                  ),
+                                ),
+                              ),
+                      ),
+                      if (_root == 'authorized')
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              if (!_overlay)
+                                OutlinedButton(
+                                  onPressed: () => _rootGrant('overlay'),
+                                  child: const Text('一键开悬浮窗'),
+                                ),
+                              if (!_usage)
+                                OutlinedButton(
+                                  onPressed: () => _rootGrant('usage'),
+                                  child: const Text('一键开使用情况'),
+                                ),
+                              if (!_battery)
+                                OutlinedButton(
+                                  onPressed: () => _rootGrant('battery'),
+                                  child: const Text('电池白名单'),
+                                ),
+                              if (_shizuku == 'notRunning')
+                                OutlinedButton(
+                                  onPressed: _startShizukuViaRoot,
+                                  child: const Text('用 Root 启动 Shizuku'),
+                                ),
+                            ],
+                          ),
+                        ),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Card(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 8),
+                      _specialRow(
+                        icon: Icons.layers_outlined,
+                        title: '悬浮窗',
+                        subtitle: '不开也能用，开了多一个悬浮停止条。',
+                        granted: _overlay,
+                        onTap: () async {
+                          await NativeBridge.openOverlaySettings();
+                        },
+                      ),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      _specialRow(
+                        icon: Icons.battery_saver_outlined,
+                        title: '忽略电池优化',
+                        subtitle: '不开也能用，开了会话更不易被中断。',
+                        granted: _battery,
+                        onTap: () async {
+                          await NativeBridge.openBatterySettings();
+                        },
+                      ),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      _specialRow(
+                        icon: Icons.visibility_outlined,
+                        title: '使用情况访问',
+                        subtitle: '不开也能用，开了敏感应用自动暂停。',
+                        granted: _usage,
+                        onTap: () async {
+                          await NativeBridge.openUsageSettings();
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
+                ),
+                AnimatedSize(
+                  duration: motionDuration(context, 300),
+                  curve: kEmphasizedDecelerate,
+                  child: _message.isEmpty
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: fadeSwitch(
+                                  context: context,
+                                  ms: 200,
+                                  child: Text(
+                                    _message,
+                                    key: ValueKey<String>(_message),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                  ),
-          ),
-        ],
-      ),
+                ),
+              ],
+            ),
     );
   }
 }
@@ -1504,8 +1516,7 @@ class AboutPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('防滥用设计',
-                      style: Theme.of(context).textTheme.titleMedium),
+                  Text('防滥用设计', style: Theme.of(context).textTheme.titleMedium),
                   const SizedBox(height: 8),
                   const Text('• 配对码 5 分钟过期、只能用一次、输错 5 次锁定。'),
                   const SizedBox(height: 6),

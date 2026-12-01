@@ -10,6 +10,8 @@ class AppSettings {
   static const String _kHiddenAppsMode = 'hidden_apps_mode';
   static const String _kHiddenAppsPackages = 'hidden_apps_packages';
   static const String _kHiddenAppsAutoHome = 'hidden_apps_auto_home';
+  static const String _kAppLockEnabled = 'app_lock_enabled';
+  static const String _kAppLockPin = 'app_lock_pin';
 
   /// Display name shown to the other side. Empty = system device name.
   /// All four getters are total (v0.6.149): a stored value of
@@ -128,6 +130,40 @@ class AppSettings {
   static Future<void> setHiddenAppsAutoHome(bool value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kHiddenAppsAutoHome, value);
+  }
+
+  /// App lock on/off (v0.6.207). Total like the others: the
+  /// lock gate reads this at startup, so a damaged store
+  /// reads as off rather than crashing the first frame.
+  static Future<bool> appLockEnabled() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_kAppLockEnabled) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> setAppLockEnabled(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kAppLockEnabled, value);
+  }
+
+  /// The stored PIN verifier for the app lock (v0.6.207):
+  /// 'salt:sha256' as produced by pinHash — never the PIN
+  /// itself. Empty means no PIN has been set.
+  static Future<String> appLockPin() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString(_kAppLockPin) ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  static Future<void> setAppLockPin(String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kAppLockPin, value);
   }
 
   /// Settings-page label for a stream width (v0.6.27, used by

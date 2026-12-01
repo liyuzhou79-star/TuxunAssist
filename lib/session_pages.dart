@@ -16,6 +16,7 @@ import 'countdown_ring.dart';
 import 'history.dart';
 import 'motion.dart';
 import 'lan_session.dart';
+import 'main.dart';
 import 'native_bridge.dart';
 import 'scan_report.dart';
 import 'security_core.dart';
@@ -3696,6 +3697,15 @@ class _HostSessionPageState extends State<HostSessionPage>
             }
             return;
           }
+          if (msg['t'] == 'fileOffer' && appLockEngaged.value) {
+            // Locked (v0.6.207): the receive-confirm dialog
+            // must not surface over the lock screen, so the
+            // offer is declined honestly at once instead of
+            // timing out behind the lock.
+            await widget.secure
+                .sendJson(<String, dynamic>{'t': 'fileAnswer', 'ok': false});
+            return;
+          }
           if (msg['t'] == 'fileAnswer' ||
               msg['t'] == 'fileOffer' ||
               msg['t'] == 'fileData') {
@@ -3806,10 +3816,13 @@ class _HostSessionPageState extends State<HostSessionPage>
       // guard as the start flow (v0.6.68) and the message
       // handler (v0.6.76); the pump was the last one without.
       if (_ended) return;
-      if (status['stopMenuPending'] == true) {
+      if (status['stopMenuPending'] == true && !appLockEngaged.value) {
         // The floating bar was tapped (v0.6.205): input is
         // already frozen natively; take the request exactly
-        // once and open the stop menu.
+        // once and open the stop menu. While the app lock
+        // covers the UI (v0.6.207) the request stays pending
+        // natively — the freeze already made the session
+        // safe, and the menu opens after the owner unlocks.
         final asked = await NativeBridge.takeStopMenuRequest();
         if (asked && mounted && !_ended) {
           unawaited(_openStopMenu());
@@ -3929,7 +3942,10 @@ class _HostSessionPageState extends State<HostSessionPage>
     if (await AppSettings.hiddenAppsAutoHome()) {
       await NativeBridge.dispatchKey('home');
     }
-    if (!mounted || _ended || _menuOpen) return;
+    // While the stop menu is open, or the app lock covers
+    // the UI (v0.6.207), the popup waits — the buzz, the
+    // notification and the history count above still land.
+    if (!mounted || _ended || _menuOpen || appLockEngaged.value) return;
     _alertDialogOpen = true;
     await showM3Dialog<void>(
       context: context,

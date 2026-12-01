@@ -30,16 +30,21 @@ String _lib() => Directory('lib')
 int _count(String needle) => needle.allMatches(_lib()).length;
 
 void main() {
-  test('caps are the role-bound four', () {
-    expect(_count('maxLength:'), 4);
-    expect(_count('maxLength: 6'), 2);
+  test('caps are the role-bound eight', () {
+    // The PIN cap (6) joined the pairing-code cap in
+    // v0.6.207 — four PIN fields, same value, same role
+    // family (a short digit secret).
+    expect(_count('maxLength:'), 8);
+    expect(_count('maxLength: 6'), 6);
     expect(_count('maxLength: 12'), 1);
     expect(_count('maxLength: kTextMessageMax'), 1);
   });
 
-  test('only the code twins hide their counter', () {
-    expect(_count('counterText'), 2);
-    expect(_count("counterText: ''"), 2);
+  test('only the digit-secret fields hide their counter', () {
+    // A character count is meaningless while typing a
+    // secret: the code twins and the four PIN fields.
+    expect(_count('counterText'), 6);
+    expect(_count("counterText: ''"), 6);
   });
 
   test('no enforcement or counter-builder override exists', () {

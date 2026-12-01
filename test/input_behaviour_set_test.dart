@@ -28,28 +28,35 @@ String _lib() => Directory('lib')
 int _count(String needle) => needle.allMatches(_lib()).length;
 
 void main() {
-  test('exactly six text fields, all plain TextField', () {
-    expect(_count('TextField('), 6);
+  test('exactly ten text fields, all plain TextField', () {
+    // The app lock's four PIN fields joined in v0.6.207.
+    expect(_count('TextField('), 10);
     expect(_count('TextFormField'), 0);
   });
 
-  test('keyboards are the role-bound three', () {
-    expect(_count('keyboardType'), 3);
+  test('keyboards are the role-bound seven', () {
+    expect(_count('keyboardType'), 7);
     expect(_count('TextInputType.url'), 1);
-    expect(_count('TextInputType.number'), 2);
+    expect(_count('TextInputType.number'), 6);
     // No other TextInputType exists anywhere.
-    expect(_count('TextInputType'), 3);
+    expect(_count('TextInputType'), 7);
   });
 
-  test('the code twins are the only formatted fields', () {
-    expect(_count('inputFormatters'), 2);
-    expect(_count('FilteringTextInputFormatter.digitsOnly'), 2);
+  test('the code twins and the PIN fields are the formatted fields', () {
+    // Digits-only is the digit-secret family rule: the
+    // pairing-code twins (v0.6.146) and the four PIN
+    // fields (v0.6.207) — a PIN is digits by definition.
+    expect(_count('inputFormatters'), 6);
+    expect(_count('FilteringTextInputFormatter.digitsOnly'), 6);
   });
 
   test('no behaviour override exists anywhere', () {
     expect(_count('textCapitalization'), 0);
     expect(_count('autocorrect'), 0);
     expect(_count('enableSuggestions'), 0);
-    expect(_count('obscureText'), 0);
+    // Masking exists only where a secret is typed: the
+    // four PIN fields, always in the true form.
+    expect(_count('obscureText'), 4);
+    expect(_count('obscureText: true'), 4);
   });
 }

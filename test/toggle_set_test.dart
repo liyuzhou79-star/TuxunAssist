@@ -1,9 +1,10 @@
 // v0.6.196 toggle set pass: this app's user-flippable
 // controls are few, and each one's FORM is its
 // meaning. A switch is a persistent setting — the
-// switches are SwitchListTiles (two on the settings
-// page; a third, the invisible-apps auto-home, joined
-// on the hidden-apps page in v0.6.206), each writing
+// switches are SwitchListTiles (three on the settings
+// page — the app lock joined in v0.6.207; a fourth, the
+// invisible-apps auto-home, sits on the hidden-apps
+// page since v0.6.206), each writing
 // straight to AppSettings
 // (SharedPreferences) so the choice survives a restart.
 // A checkbox is a one-time "I have read and accept" —
@@ -37,14 +38,18 @@ String _lib() => Directory('lib')
 int _count(String needle) => needle.allMatches(_lib()).length;
 
 void main() {
-  test('switches are exactly the three persisted settings', () {
-    expect(_count('SwitchListTile('), 3);
+  test('switches are exactly the four persisted settings', () {
+    expect(_count('SwitchListTile('), 4);
     expect(_count("title: const Text('会话时保持屏幕常亮')"), 1);
     expect(_count("title: const Text('启动时提醒连接 Shizuku')"), 1);
     expect(_count("title: const Text('名单应用打开时自动回到桌面')"), 1);
+    expect(_count("title: const Text('应用锁')"), 1);
     expect(_count('AppSettings.setKeepScreenOn'), 1);
     expect(_count('AppSettings.setShizukuPromptOnLaunch'), 1);
     expect(_count('AppSettings.setHiddenAppsAutoHome'), 1);
+    // The app-lock switch writes twice (on and off are
+    // separate guarded flows, v0.6.207).
+    expect(_count('AppSettings.setAppLockEnabled'), 2);
   });
 
   test('the only checkbox is the anti-fraud acknowledgment', () {

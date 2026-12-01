@@ -21,9 +21,9 @@ int _count(String needle) => needle.allMatches(_lib()).length;
 void main() {
   test('dividers exist in exactly the two tabled forms', () {
     // The settings 名单 entry (v0.6.206) added one hairline.
-    expect(_count('Divider(height: 1, indent: 16, endIndent: 16)'), 10);
+    expect(_count('Divider(height: 1, indent: 16, endIndent: 16)'), 11);
     expect(_count('Divider(height: 24)'), 3);
-    expect(_count('Divider('), 13);
+    expect(_count('Divider('), 14);
   });
 
   test('no divider customisation exists anywhere', () {

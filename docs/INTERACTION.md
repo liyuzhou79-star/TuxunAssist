@@ -11222,6 +11222,55 @@ shouldRelock(elapsedSeconds, enabled, hasPin) 宽限判定——单测覆
 
 ## 落地对照（每版交付时更新）
 
+- v0.6.207 应用锁落地（用户点
+  名）：根部 AppLockGate 用
+  Stack 覆盖（页面不卸载、会话
+  定时器/插座照常跑），冷启动
+  先读设置再决定（读完前是主题
+  色空面、主页不闪现）；30 秒
+  宽限由纯函数 shouldRelock 判
+  （29/30/31 边界单测），回前台
+  每次重读设置现判。PIN 纯逻辑
+  app_lock.dart：pinHash 存
+  '盐:sha256'、verifyPin total
+  （坏存储串全判否）、盐
+  Random.secure——9 测覆盖明文
+  不落盘/同 PIN 不同盐/篡改不
+  过。指纹走框架 BiometricPrompt
+  （API 28 守卫、BIOMETRIC_
+  STRONG、无系统凭据备选），桥
+  接三态 ok/cancel/unavailable，
+  无硬件诚实降 PIN-only（设置副
+  标题与锁面按钮都按
+  biometricAvailable 现读）。
+  设置：会话卡 SwitchListTile
+  「应用锁」（台账 3 → 4）；开
+  启未设 PIN 先走两段设 PIN 对
+  话框（不一致给一行、二次不一
+  致取消；空结果＝不设不开），
+  关闭须先过一次解锁（指纹
+  cancel 不降级问 PIN、
+  unavailable 才降级）。安全覆
+  盖按设计卡：通知停止/悬浮条
+  在 UI 之外照常；悬浮条菜单请
+  求在锁定时留原生 pending（帧
+  泵加 appLockEngaged 门）、解
+  锁后照常开菜单；机主提醒弹窗
+  锁定时跳过（通知＋计数照
+  落）；锁定时文件 offer 直接回
+  绝、不让确认框上锁面；锁本身
+  不调任何会话 API。同意卡是页
+  内卡片、被锁面盖住，锁定时点
+  不到——无请求延期机制的必要，
+  审计已核。清单加 USE_BIOMETRIC
+  （普通权限、框架指纹框必需）。
+  台账联动：对话框台账扩及设置
+  页（两本账文件名单同步扩）、
+  字段/键盘/掩码/上限/装饰四本
+  账收 PIN 家族、应用栏账记锁面
+  为无栏例外。本地门 290 测全
+  绿，待 CI 双绿。
+
 - v0.6.206 不可见应用名单落地
   （用户点名＋机主提醒追加）：
   纯判定 hiddenReasonFor（模式 ×

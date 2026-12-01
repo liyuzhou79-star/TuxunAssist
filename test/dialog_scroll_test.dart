@@ -23,6 +23,10 @@ void main() {
       'lib/main.dart',
       'lib/session_pages.dart',
       'lib/countdown_ring.dart',
+      // The settings page gained its first dialogs with
+      // the app lock (v0.6.207): the file list extends
+      // with it so the rule stays app-wide.
+      'lib/settings_page.dart',
     ];
     var total = 0;
     for (final path in files) {
@@ -47,11 +51,13 @@ void main() {
         from = at + 1;
       }
     }
-    expect(total, 14,
+    expect(total, 16,
         reason: 'the dialog count drifted; update the '
             'v0.6.168 ledger with the new dialog audited '
             '(the thirteenth is the v0.6.205 stop menu, '
-            'the fourteenth the v0.6.206 owner alert)');
+            'the fourteenth the v0.6.206 owner alert, '
+            'the fifteenth and sixteenth the v0.6.207 '
+            'set-PIN and verify-PIN dialogs)');
   });
 }
 

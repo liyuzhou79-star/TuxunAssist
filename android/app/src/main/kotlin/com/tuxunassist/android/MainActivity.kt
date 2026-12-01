@@ -5,6 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.os.CancellationSignal
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.net.nsd.NsdManager
@@ -213,6 +216,79 @@ class MainActivity : FlutterActivity() {
         } catch (e: Exception) {
             // Best effort only (see above).
         }
+    }
+
+    /** Whether a strong biometric can authenticate
+     *  (v0.6.207): API 28+ with hardware present and at
+     *  least one fingerprint enrolled. */
+    private fun biometricAvailable(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        return try {
+            val manager = getSystemService(BiometricManager::class.java)
+            manager.canAuthenticate(
+                BiometricManager.Authenticators.BIOMETRIC_STRONG
+            ) == BiometricManager.BIOMETRIC_SUCCESS
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** One in-flight biometric prompt's channel result. */
+    private var biometricResult: MethodChannel.Result? = null
+
+    /** Runs the system biometric prompt (v0.6.207) and
+     *  answers the channel exactly once with 'ok', 'cancel'
+     *  or 'unavailable'. A second call while one is in
+     *  flight answers 'cancel' immediately. The prompt
+     *  offers no system-credential alternative: the app
+     *  PIN is the fallback, inside the app. */
+    private fun authenticateBiometric(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P ||
+            !biometricAvailable()
+        ) {
+            result.success("unavailable")
+            return
+        }
+        if (biometricResult != null) {
+            result.success("cancel")
+            return
+        }
+        biometricResult = result
+        val prompt = BiometricPrompt.Builder(this)
+            .setTitle("解锁 TuxunAssist")
+            .setNegativeButtonText("取消")
+            .setAllowedAuthenticators(
+                BiometricManager.Authenticators.BIOMETRIC_STRONG
+            )
+            .build()
+        prompt.authenticate(
+            CancellationSignal(),
+            androidx.core.content.ContextCompat.getMainExecutor(this),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(
+                    r: BiometricPrompt.AuthenticationResult?
+                ) {
+                    biometricResult?.success("ok")
+                    biometricResult = null
+                }
+
+                override fun onAuthenticationError(
+                    errorCode: Int,
+                    errString: CharSequence?
+                ) {
+                    val out = when (errorCode) {
+                        BiometricPrompt.ERROR_USER_CANCELED,
+                        BiometricPrompt.ERROR_NEGATIVE_BUTTON ->
+                            "cancel"
+                        else -> "unavailable"
+                    }
+                    biometricResult?.success(out)
+                    biometricResult = null
+                }
+                // onAuthenticationFailed is not terminal:
+                // the prompt stays up for another try.
+            }
+        )
     }
 
     /** Save an in-session received file into the app-specific
@@ -813,6 +889,17 @@ class MainActivity : FlutterActivity() {
                             call.argument<String>("body") ?: ""
                         )
                         result.success(true)
+                    }
+                    // App lock biometrics (v0.6.207): the
+                    // framework prompt (API 28+); below that,
+                    // and with nothing enrolled, the lock
+                    // honestly reports unavailable and the
+                    // app PIN is the only way in.
+                    "biometricAvailable" -> {
+                        result.success(biometricAvailable())
+                    }
+                    "authenticateBiometric" -> {
+                        authenticateBiometric(result)
                     }
                     "takePendingJoinLink" -> {
                         val link = pendingJoinLink

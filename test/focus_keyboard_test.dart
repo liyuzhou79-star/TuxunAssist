@@ -34,9 +34,13 @@ void main() {
       autofocus += 'autofocus: true'.allMatches(source).length;
       focusNodes += 'FocusNode()'.allMatches(source).length;
     }
-    expect(fields, 6,
+    expect(fields, 10,
         reason: 'a text field appeared or vanished; table its '
-            'focus/keyboard contract in the v0.6.175 card');
+            'focus/keyboard contract in the v0.6.175 card '
+            '(the app lock added four PIN fields in v0.6.207: '
+            'lock face, set-PIN pair, verify — none autofocus, '
+            'no explicit nodes, the lock face submits via '
+            'onSubmitted instead of an action key)');
     expect(actions, 5,
         reason: 'the textInputAction census drifted; the only '
             'field without one may be the multi-line composer');

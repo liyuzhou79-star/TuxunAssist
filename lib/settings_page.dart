@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_lock.dart';
 import 'app_settings.dart';
 import 'hidden_apps_page.dart';
 import 'history.dart';
 import 'main.dart';
+import 'motion.dart';
 import 'native_bridge.dart';
 import 'security_core.dart';
 import 'shizuku_status.dart';
@@ -29,6 +31,8 @@ class _SettingsPageState extends State<SettingsPage>
   int _streamWidth = 540;
   bool _keepOn = false;
   bool _shizukuPrompt = true;
+  bool _appLock = false;
+  bool _bioAvailable = false;
 
   @override
   void initState() {
@@ -63,6 +67,8 @@ class _SettingsPageState extends State<SettingsPage>
     final width = await AppSettings.streamWidth();
     final keepOn = await AppSettings.keepScreenOn();
     final prompt = await AppSettings.shizukuPromptOnLaunch();
+    final appLock = await AppSettings.appLockEnabled();
+    final bio = await NativeBridge.biometricAvailable();
     if (!mounted) return;
     setState(() {
       _nameInput.text = custom;
@@ -70,8 +76,180 @@ class _SettingsPageState extends State<SettingsPage>
       _streamWidth = width;
       _keepOn = keepOn;
       _shizukuPrompt = prompt;
+      _appLock = appLock;
+      _bioAvailable = bio;
       _loaded = true;
     });
+  }
+
+  /// The app-lock switch (v0.6.207). Turning it ON with no
+  /// PIN set runs the set-PIN flow first (two entries,
+  /// must match; a mismatch or a cancel leaves the switch
+  /// off and stores nothing). Turning it OFF requires one
+  /// unlock — fingerprint when available, else the PIN —
+  /// so a borrowed phone cannot quietly disarm the lock.
+  Future<void> _toggleAppLock(bool value) async {
+    HapticFeedback.selectionClick();
+    if (value) {
+      final existing = await AppSettings.appLockPin();
+      if (existing.isEmpty) {
+        final pin = await _promptNewPin();
+        if (pin == null || !mounted) return;
+        await AppSettings.setAppLockPin(pinHash(pin, newPinSalt()));
+      }
+      await AppSettings.setAppLockEnabled(true);
+      if (mounted) setState(() => _appLock = true);
+    } else {
+      final ok = await _verifyOwner();
+      if (ok != true || !mounted) return;
+      await AppSettings.setAppLockEnabled(false);
+      if (mounted) setState(() => _appLock = false);
+    }
+  }
+
+  /// Set-PIN dialog (v0.6.207): returns the agreed PIN, or
+  /// null on cancel / mismatch (the mismatch shows its
+  /// line inside the dialog and keeps it open once; a
+  /// second mismatch cancels).
+  Future<String?> _promptNewPin() async {
+    final first = TextEditingController();
+    final second = TextEditingController();
+    var mismatch = false;
+    final result = await showM3Dialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          scrollable: true,
+          title: const Text('设置 PIN'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('忘了 PIN 只能清应用数据重设。'),
+              TextField(
+                controller: first,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 6,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: '新 PIN（4–6 位）',
+                  counterText: '',
+                ),
+              ),
+              TextField(
+                controller: second,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 6,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: '再输一次',
+                  counterText: '',
+                ),
+              ),
+              if (mismatch)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text('两次输入不一致。'),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final a = first.text.trim();
+                final b = second.text.trim();
+                if (a.length >= 4 && a == b) {
+                  Navigator.of(ctx).pop(a);
+                } else if (!mismatch) {
+                  setDialogState(() => mismatch = true);
+                } else {
+                  Navigator.of(ctx).pop();
+                }
+              },
+              child: const Text('保存'),
+            ),
+          ],
+        ),
+      ),
+    );
+    first.dispose();
+    second.dispose();
+    return result;
+  }
+
+  /// One owner verification (v0.6.207): fingerprint first
+  /// when the device offers it; a cancel falls back to the
+  /// PIN dialog. Returns true only on a pass.
+  Future<bool?> _verifyOwner() async {
+    if (_bioAvailable) {
+      final r = await NativeBridge.authenticateBiometric();
+      if (r == 'ok') return true;
+      if (r == 'unavailable') {
+        // fall through to the PIN
+      } else {
+        return false; // cancelled: not a pass, no PIN prompt
+      }
+    }
+    if (!mounted) return false;
+    final pin = TextEditingController();
+    var wrong = false;
+    final stored = await AppSettings.appLockPin();
+    if (!mounted) return false;
+    final result = await showM3Dialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          scrollable: true,
+          title: const Text('输入 PIN'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: pin,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 6,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'PIN',
+                  counterText: '',
+                ),
+              ),
+              if (wrong)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text('PIN 不对。'),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (verifyPin(pin.text.trim(), stored)) {
+                  Navigator.of(ctx).pop(true);
+                } else if (!wrong) {
+                  setDialogState(() => wrong = true);
+                } else {
+                  Navigator.of(ctx).pop(false);
+                }
+              },
+              child: const Text('确认'),
+            ),
+          ],
+        ),
+      ),
+    );
+    pin.dispose();
+    return result;
   }
 
   /// The name card's one save path (v0.6.175): the 保存
@@ -319,6 +497,15 @@ class _SettingsPageState extends State<SettingsPage>
                     MaterialPageRoute<void>(
                         builder: (_) => const HiddenAppsPage()),
                   ),
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                SwitchListTile(
+                  secondary: const Icon(Icons.lock_outline),
+                  title: const Text('应用锁'),
+                  subtitle: Text(
+                      _bioAvailable ? '打开应用要先用指纹或 PIN 解锁。' : '打开应用要先用 PIN 解锁。'),
+                  value: _appLock,
+                  onChanged: _toggleAppLock,
                 ),
                 const Divider(height: 1, indent: 16, endIndent: 16),
                 SwitchListTile(
