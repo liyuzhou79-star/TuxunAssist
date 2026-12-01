@@ -186,7 +186,6 @@ class _ReceivedTextCard extends StatelessWidget {
                 IconButton(
                   icon: const Icon(Icons.close),
                   tooltip: '关闭',
-                  visualDensity: VisualDensity.compact,
                   onPressed: onClose,
                 ),
               ],
@@ -323,13 +322,11 @@ class _ReceivedFileCard extends StatelessWidget {
               IconButton(
                 icon: const Icon(Icons.share_outlined),
                 tooltip: '分享文件',
-                visualDensity: VisualDensity.compact,
                 onPressed: onShare,
               ),
             IconButton(
               icon: const Icon(Icons.close),
               tooltip: '关闭',
-              visualDensity: VisualDensity.compact,
               onPressed: onClose,
             ),
           ],
@@ -1888,7 +1885,6 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                           onPressed: _shareHistory,
                           icon: const Icon(Icons.share_outlined),
                           tooltip: '分享记录',
-                          visualDensity: VisualDensity.compact,
                         ),
                       if (_hostHistory.isNotEmpty)
                         TextButton(
@@ -2788,7 +2784,6 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                           onPressed: _shareGuestHistory,
                           icon: const Icon(Icons.share_outlined),
                           tooltip: '分享记录',
-                          visualDensity: VisualDensity.compact,
                         ),
                       if (_guestHistory.isNotEmpty)
                         TextButton(

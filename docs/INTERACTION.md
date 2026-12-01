@@ -8872,8 +8872,71 @@ dialog_scroll_test 的构造数互为镜像）——以
 后新增对话框不先在本节列表落点，这个测试先
 红。
 
+## 点按目标尺寸成套复查（v0.6.172，先审计后实现）
+
+每个可点元素的命中面积对 48dp 下限合成一
+面。此前只有悬浮停止条单独卡定过约 48dp
+（v0.6.134，原生层）；Dart 层从未成套对过。
+
+先对机制（以本机 Flutter 3.24.5 工具链源码
+为准，不凭记忆）：M3 按钮与 IconButton 的视
+觉高度可以是 40dp，但 padded 点击目标在标
+准密度下把命中下限撑到 48dp
+（kMinInteractiveDimension）；而
+VisualDensity.compact 的密度调整是每轴
+−8dp，同一公式里点击下限变成 48 − 8 =
+40dp——紧凑密度会把点击目标拉到下限以下
+（button_style_button.dart 与 icon_button
+.dart 的 effectiveConstraints 各一份）。
+
+成套对清：
+- 标准件全部成立：全仓无自设 ButtonStyle、
+  主题密度从未覆写——Filled/Outlined/Text
+  按钮、Switch、SegmentedButton、Checkbox
+  都是 padded 家族，命中下限 48；ListTile
+  行高 ≥56；对话框动作、SnackBar 动作同族；
+  其余 6 处 IconButton 无密度覆写，48 成立。
+- 整面手势面成立：主页英雄卡（InkWell 整
+  卡）、配对二维码（InkWell 包整码）、控制
+  端画面（GestureDetector 整帧）都远超下
+  限；左滑删除是滑动面不是点按面，且有确认
+  对话框把关。
+- 唯一不成立：5 处 IconButton 带
+  visualDensity: VisualDensity.compact
+  ——收到文字卡关闭、收到文件卡分享/关闭、
+  双向协助记录卡的分享。都是卡头小按钮，
+  命中只有约 40dp。
+
+修复：去掉这 5 处的 compact 覆写，图标仍
+24dp、命中回 48dp；所在卡头行最多长高
+8dp（按钮是行内最高元素时），其余布局不
+变。台账钉死：新增 test/tap_target_test
+.dart 断言 lib 内 VisualDensity.compact
+出现次数为 0——以后任何控件想用紧凑密度，
+先在本节列表它的命中账。
+
+原生层悬浮停止条（约 48dp，v0.6.134）不在
+Dart 集合内，记录对清。
+
 ## 落地对照（每版交付时更新）
 
+- v0.6.172：点按目标尺寸成套复查落地——对
+  照「点按目标尺寸成套复查」一节：一处实
+  修——5 处 IconButton 的 VisualDensity
+  .compact 覆写全部去掉（收到文字卡关闭、
+  收到文件卡分享/关闭、双向记录卡分享），
+  命中由约 40dp 回到 48dp 下限，图标仍
+  24dp、卡头行最多长高 8dp。机制以本机
+  Flutter 3.24.5 源码对清（padded 下限
+  48 + 密度调整，compact 每轴 −8）。其余
+  全部成立：无自设 ButtonStyle、主题密度
+  未覆写，标准按钮/Switch/SegmentedButton
+  /Checkbox 均 padded 48、ListTile ≥56、
+  另 6 处 IconButton 无覆写；整面手势面
+  （英雄卡整卡、二维码整码、画面整帧）远
+  超下限；左滑是滑动面另有确认把关。新增
+  tap_target 台账测试钉死 lib 内 compact
+  出现次数为 0。147 Dart + 19 Rust 测试绿。
 - v0.6.171：对话框空结果落点成套复查落地——
   对照「对话框空结果落点成套复查」一节（审计
   版，唯一代码动作是新增调用点台账测试）：
