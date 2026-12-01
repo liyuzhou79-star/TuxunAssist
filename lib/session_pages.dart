@@ -43,6 +43,22 @@ String truncateTextMessage(String s) {
       : chars.take(kTextMessageMax).toString();
 }
 
+/// Style of a dialog's destructive confirm action （删除/清除，
+/// v0.6.179): error-filled so the destructive choice reads as
+/// destructive at a glance, unlike every other dialog confirm,
+/// which is primary-filled. Position, label and result of the
+/// button are unchanged; only the fill differs. All six
+/// destructive confirms in this file go through this one helper
+/// so the set cannot drift apart (pinned by
+/// test/dialog_labels_test.dart).
+ButtonStyle _destructiveConfirmStyle(BuildContext context) {
+  final scheme = Theme.of(context).colorScheme;
+  return FilledButton.styleFrom(
+    backgroundColor: scheme.error,
+    foregroundColor: scheme.onError,
+  );
+}
+
 /// Input dialog for an outgoing in-session text message. Returns the
 /// trimmed text, or null when cancelled. The send button stays disabled
 /// while the field is empty.
@@ -1469,6 +1485,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
             child: const Text('取消'),
           ),
           FilledButton(
+            style: _destructiveConfirmStyle(ctx),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('清除'),
           ),
@@ -1966,6 +1983,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                                 child: const Text('取消'),
                               ),
                               FilledButton(
+                                style: _destructiveConfirmStyle(ctx),
                                 onPressed: () =>
                                     Navigator.of(ctx).pop(true),
                                 child: const Text('删除'),
@@ -2055,6 +2073,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
             child: const Text('取消'),
           ),
           FilledButton(
+            style: _destructiveConfirmStyle(ctx),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('清除'),
           ),
@@ -2243,6 +2262,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
             child: const Text('取消'),
           ),
           FilledButton(
+            style: _destructiveConfirmStyle(ctx),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('清除'),
           ),
@@ -2606,6 +2626,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                                 child: const Text('取消'),
                               ),
                               FilledButton(
+                                style: _destructiveConfirmStyle(ctx),
                                 onPressed: () =>
                                     Navigator.of(ctx).pop(true),
                                 child: const Text('删除'),
@@ -2865,6 +2886,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                                 child: const Text('取消'),
                               ),
                               FilledButton(
+                                style: _destructiveConfirmStyle(ctx),
                                 onPressed: () =>
                                     Navigator.of(ctx).pop(true),
                                 child: const Text('删除'),
