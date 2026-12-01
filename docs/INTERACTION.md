@@ -30,8 +30,8 @@
   大容器/页面入场 400–500ms；不许全页一个时长。
 - 首页入场（v0.3.2）：两张主卡 + 下方分组卡错峰入场（依次延迟约 60ms），
   淡入 + 上移 12dp，450ms emphasized-decelerate（Entrance 组件）。
-- 按压反馈：可点卡片 = InkWell 水波纹 + 缩放至 0.98（按下 easeOutCubic 160ms、
-  松手回弹曲线恢复）；列表行 = ListTile 原生水波纹。
+- 按压反馈：可点卡片 = InkWell 水波纹 + 缩放至 0.98（按下 emphasized-decelerate
+  160ms、松手回弹曲线恢复，均经 motionDuration，减动效归零）；列表行 = ListTile 原生水波纹。
 - 触感（v0.3.2）：主卡与主要按钮点击 `HapticFeedback.lightImpact`，
   开关/分段选择 `HapticFeedback.selectionClick`。
 - 减动效（v0.3.2）：系统开启减动效（MediaQuery.disableAnimations）时，
@@ -8597,8 +8597,79 @@ v0.6.54/72/73/76/102/120/125/140/142/144/155/
 或等真机反馈开新战线——发布说明照实写，不包装
 成新功能。
 
+## 动效令牌文档与代码回归记账审计（v0.6.167，先审计后实现）
+
+设计先行规矩的契约文本是「动效体系」一节（v0.3.2
+令牌：emphasized 双曲线、时长分层、入场错峰、按压
+缩放、fadeSwitch、减动效归零）。本版把 lib/ 全部
+动效调用点拿回该节成套对验——此前只在各功能版里
+零散引用，从未整面合过。
+
+对清的部分：曲线零外泄（motion.dart 之外没有任何
+Cubic/Curves 字面量，全部调用点用 kEmphasized
+Decelerate/kEmphasizedAccelerate/kPressRelease
+常量）；页面转场 PageTransitionsTheme 全局 Zoom
+（main.dart:54）；对话框全经 showM3Dialog（12 个
+调用点，零直用 showDialog）；fadeSwitch 17 处；
+AnimatedSize 五处规格全同（motionDuration 300 +
+emphasized-decelerate，v0.4.2 口径）；首页入场
+450ms/错峰 0/60/120/180 与 Entrance 组件实现一
+致（v0.6.159 已对）；主卡按压 0.98/160ms 经
+motionDuration；触感分工与文档一致（主卡/主钮
+lightImpact、开关/分段 selectionClick），另有
+mediumImpact 两处是各自设计卡定的事件信号（请求
+到达 v0.5.2、配对码过期 v0.6.6），属扩展类、记录
+保持；session_pages.dart:3274 的 250ms 是帧泵定
+时器，功能计时非动效，不在令牌范围。
+
+两处实修：
+（1）代码对齐文档——控制端帧率读数的
+TweenAnimationBuilder（session_pages.dart:
+4128）用裸 const 600ms，是全应用唯一没经
+motionDuration 的动效时长：系统减动效时它不归
+零，而同为 600ms 的倒计时圆环（countdown_ring
+.dart:279）经 motionDuration、是归零的。文档
+「减动效……全局尊重」为据，改经 motionDuration
+(context, 600)；曲线本就是 kEmphasized
+Decelerate，不动。
+（2）文档对齐代码——「动效体系」按压反馈一行
+写「按下 easeOutCubic 160ms」，是 v0.2.0 时代的
+残留措辞，与同节曲线规则（统一 emphasized、不
+用标准曲线）自相矛盾； shipped 实现自 v0.3.2
+起就是按下 emphasized-decelerate、松手
+kPressRelease 回弹（main.dart:455–457）。改文
+档行为「按下 emphasized-decelerate 160ms（经
+motionDuration，减动效归零）、松手回弹曲线
+恢复」，代码不动。
+
+记录保持（卡定变体，不修）：两个配对码位
+AnimatedSwitcher（main.dart:689、session_
+pages.dart:1597）与请求卡 AnimatedSwitcher
+（session_pages.dart:1725）不走 fadeSwitch——
+它们是各自页面设计卡定的淡入+缩放 0.96→1 /
+淡入+滑动变体（v0.2.0 起，v0.6.158/161 复对），
+时长经 motionDuration、曲线为 emphasized 令牌，
+与 fadeSwitch 的差异只在退场 2/3 与退场曲线；
+换成 fadeSwitch 会删掉卡里写明的缩放/滑动成分，
+不为形式统一删卡定规格。
+
 ## 落地对照（每版交付时更新）
 
+- v0.6.167：动效令牌文档与代码回归记账审计落
+  地——对照「动效令牌文档与代码回归记账审计」
+  一节：lib/ 全部动效调用点拿回「动效体系」成套
+  对验。两处实修：控制端帧率 TweenAnimation
+  Builder 的裸 const 600ms 改经 motionDuration
+  （全应用唯一漏网的动效时长，减动效不归零，与
+  倒计时圆环的同值口径对齐）；「动效体系」按压
+  反馈行的 easeOutCubic 残留措辞改回与实现一致
+  的 emphasized-decelerate（文档对齐代码）。记
+  录保持：码位/请求卡三个卡定 AnimatedSwitcher
+  变体（淡入+缩放/滑动，不走 fadeSwitch)、
+  mediumImpact 两处卡定事件信号、250ms 帧泵
+  计时非动效。其余全对清：曲线零外泄、对话框
+  12 处全经 showM3Dialog、AnimatedSize 五处
+  同规格、转场全局 Zoom。
 - v0.6.166：防滥用不变量回归记账审计落地——
   对照「防滥用不变量回归记账审计」一节：检查点
   头部的防滥用硬要求十二条逐条拿回当前代码对验

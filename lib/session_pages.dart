@@ -4125,7 +4125,7 @@ class _ControllerSessionPageState extends State<ControllerSessionPage>
                     if (_image != null && !_peerGone) ...[
                       TweenAnimationBuilder<double>(
                         tween: Tween<double>(end: _fps),
-                        duration: const Duration(milliseconds: 600),
+                        duration: motionDuration(context, 600),
                         curve: kEmphasizedDecelerate,
                         builder: (context, value, _) => Text(
                           '约 ${value.toStringAsFixed(1)} 帧/秒 · ',
