@@ -106,8 +106,17 @@ class RecentDevices {
     required String name,
     required String host,
   }) async {
+    // The internal read rides the total load() (v0.6.152):
+    // the raw getString here threw on a wrong-typed stored
+    // value — the door v0.6.149 closed for load() was still
+    // open inside the write paths. record is the worst
+    // landing: it is awaited inside the connect flow AFTER
+    // the host accepted, so the throw destroyed the channel
+    // and blamed the network for a healthy session. A
+    // damaged store now reads as empty and this write
+    // replaces it (self-healing, load()'s semantics).
+    final list = await load();
     final prefs = await SharedPreferences.getInstance();
-    final list = parse(prefs.getString(_key));
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     // A user-set alias survives re-recording the same device.
     var alias = '';
@@ -136,8 +145,10 @@ class RecentDevices {
       list.where((d) => d.host != host).toList();
 
   static Future<void> remove(String host) async {
+    // Internal read via the total load() (v0.6.152), same
+    // ruling as record above.
+    final list = await load();
     final prefs = await SharedPreferences.getInstance();
-    final list = parse(prefs.getString(_key));
     await prefs.setString(_key, encode(without(list, host)));
   }
 
@@ -149,8 +160,10 @@ class RecentDevices {
 
   /// Set (or clear, with an empty string) a device's local alias.
   static Future<void> setAlias(String host, String alias) async {
+    // Internal read via the total load() (v0.6.152), same
+    // ruling as record above.
+    final list = await load();
     final prefs = await SharedPreferences.getInstance();
-    final list = parse(prefs.getString(_key));
     await prefs.setString(
       _key,
       encode(list
@@ -276,8 +289,11 @@ class SessionHistory {
   }
 
   static Future<void> add(SessionRecord record) async {
+    // Internal read via the total load() (v0.6.152), same
+    // ruling as RecentDevices.record above — the callers'
+    // v0.6.143 containment stays for the write step itself.
+    final list = await load();
     final prefs = await SharedPreferences.getInstance();
-    final list = parse(prefs.getString(_key));
     await prefs.setString(_key, encode(prepend(list, record)));
   }
 
@@ -304,8 +320,10 @@ class SessionHistory {
   }
 
   static Future<void> remove(SessionRecord record) async {
+    // Internal read via the total load() (v0.6.152), same
+    // ruling as RecentDevices.record above.
+    final list = await load();
     final prefs = await SharedPreferences.getInstance();
-    final list = parse(prefs.getString(_key));
     await prefs.setString(_key, encode(without(list, record)));
   }
 
@@ -317,8 +335,10 @@ class SessionHistory {
 
   /// Clear only one direction's records, keeping the other side's.
   static Future<void> clearRole(String role) async {
+    // Internal read via the total load() (v0.6.152), same
+    // ruling as RecentDevices.record above.
+    final list = await load();
     final prefs = await SharedPreferences.getInstance();
-    final list = parse(prefs.getString(_key));
     await prefs.setString(_key, encode(withoutRole(list, role)));
   }
 

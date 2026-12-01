@@ -10,6 +10,12 @@ import 'package:tuxunassist/history.dart';
 /// - the storage layer itself is total: a stored value of the
 ///   wrong type (which makes the platform getter throw) reads
 ///   as "unset" from every AppSettings getter and both loads.
+///
+/// v0.6.152 write-path pins: the read-modify-write helpers read
+/// through the total load(), so a damaged store cannot throw
+/// into a write (record used to kill an accepted connection
+/// from inside the connect flow); the write replaces the
+/// damage with the modified list.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -91,6 +97,49 @@ void main() {
         'session_history': true,
       });
       expect(await RecentDevices.load(), isEmpty);
+      expect(await SessionHistory.load(), isEmpty);
+    });
+  });
+
+  group('write paths on a damaged store (v0.6.152)', () {
+    test('RecentDevices.record completes and self-heals', () async {
+      SharedPreferences.setMockInitialValues(
+          <String, Object>{'recent_devices': 42});
+      await RecentDevices.record(name: '甲', host: '192.168.1.5');
+      final list = await RecentDevices.load();
+      expect(list, hasLength(1));
+      expect(list.single.host, '192.168.1.5');
+      expect(list.single.name, '甲');
+    });
+
+    test('RecentDevices.remove and setAlias complete on damage',
+        () async {
+      SharedPreferences.setMockInitialValues(
+          <String, Object>{'recent_devices': true});
+      await RecentDevices.remove('192.168.1.5');
+      expect(await RecentDevices.load(), isEmpty);
+      await RecentDevices.setAlias('192.168.1.5', '别名');
+      expect(await RecentDevices.load(), isEmpty);
+    });
+
+    test('SessionHistory.add completes and self-heals', () async {
+      SharedPreferences.setMockInitialValues(
+          <String, Object>{'session_history': 42});
+      await SessionHistory.add(const SessionRecord(
+          peerName: '乙', startedUnix: 100, durationSeconds: 60));
+      final list = await SessionHistory.load();
+      expect(list, hasLength(1));
+      expect(list.single.peerName, '乙');
+    });
+
+    test('SessionHistory.remove and clearRole complete on damage',
+        () async {
+      SharedPreferences.setMockInitialValues(
+          <String, Object>{'session_history': true});
+      await SessionHistory.remove(const SessionRecord(
+          peerName: '乙', startedUnix: 100, durationSeconds: 60));
+      expect(await SessionHistory.load(), isEmpty);
+      await SessionHistory.clearRole('host');
       expect(await SessionHistory.load(), isEmpty);
     });
   });
