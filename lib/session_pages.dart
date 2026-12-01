@@ -3315,9 +3315,29 @@ class _HostSessionPageState extends State<HostSessionPage>
       // Page closed via the system back button: still stop everything.
       _ended = true;
       _recordHistory();
-      widget.secure.sendJson(<String, dynamic>{'t': 'bye'});
       NativeBridge.stopCapture();
-      widget.secure.frames.destroy();
+      // The bye must actually leave before the channel is
+      // destroyed (v0.6.155): the same race the controller's
+      // dispose got chained for in v0.6.77, unfixed on this
+      // twin until now — sendJson awaits the encryption
+      // while destroy() closes the frame channel
+      // synchronously, so fired off back-to-back the destroy
+      // won and the bye was silently dropped. The controller
+      // then read the bare close as a drop and reconnected,
+      // and the host page's freshly armed resume guard
+      // accepted: a session the assisted user had just
+      // ended with the back button revived as a new session
+      // page with no fresh consent. dispose cannot await;
+      // chain the destroy behind the bye instead.
+      final ch = widget.secure;
+      unawaited(() async {
+        try {
+          await ch.sendJson(<String, dynamic>{'t': 'bye'});
+        } catch (_) {
+          // best effort only, same as _end
+        }
+        await ch.frames.destroy();
+      }());
     }
     super.dispose();
   }
