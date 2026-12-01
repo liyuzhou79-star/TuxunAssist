@@ -15,7 +15,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.162';
+const String kAppVersion = '0.6.163';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -1144,6 +1144,14 @@ class _PermissionsPageState extends State<PermissionsPage>
                         onPressed: _a11yEnabled
                             ? () async {
                                 final ok = await NativeBridge.testTap();
+                                // The page's one post-await
+                                // setState that lacked the
+                                // mounted guard every sibling
+                                // handler has (v0.6.163): leave
+                                // during the platform round-trip
+                                // and the result landed on a
+                                // disposed State.
+                                if (!mounted) return;
                                 setState(() {
                                   _message = ok ? '测试点击已发送。' : '测试点击发送失败。';
                                 });
