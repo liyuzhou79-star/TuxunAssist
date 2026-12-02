@@ -13655,7 +13655,60 @@ test.dart）：'_promptOutgoingText('
 '_receivedText = truncateTextMessage(t)'
 2。本版无行为变更。
 
+## 三阶跨面复查 #62：重连文案设计（v0.6.269）
+
+控制端断线重连那 30 秒，只有一
+句话、一个标志、一个截止点：状
+态机先看 _reconnecting，再看其
+他暂停；倒计时由 _reconnectDeadline
+一处算，超时或失败都清零；按钮
+门与状态字共用同一个标志，不会
+出现「按钮能点、状态却说在重连」
+的分叉。
+
+对照（审计结论）：
+
+- 文案单函数：reconnectStatusText
+  一定义（lan_session 纯函数），
+  一调用——_statusText 里
+  'reconnecting' 分支唯一一处；
+  两档说法都在函数体内（无倒计
+  时走 plain，有倒计时追加还剩
+  秒数），全仓没有第二处拼重连
+  文案。
+- 标志单一处写：_reconnecting 字
+  段一处声明，置 true 一处（_reconnect
+  入口，入口先拦重入），清 false
+  两处（成功与失败各一处）；两
+  个帧组件的 reconnecting 参数
+  只读它。
+- 截止点单一处算：_reconnectDeadline
+  一处声明、一处赋值（_reconnect
+  里算 30 秒截止），两处清零与
+  文案的一处读取同源；null 或过
+  期回落 plain 行（状态随即翻
+  gone）。
+- 门与文案同源：_controlsLive 一
+  定义（!_peerGone && !_reconnecting），
+  发文字与发文件两钮共用；_statusCategory
+  里 'reconnecting' 排第一，断线
+  重连时不被其他暂停文案盖住。
+
+钉账（test/reconnect_surfaces_
+test.dart）：'reconnectStatusText('
+2；'_reconnecting' 9；'_reconnectDeadline'
+5；'_controlsLive' 5（含文档行一
+处）。本版无行为变更。
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.269 三阶跨面 #62 重连
+  文案落地：审计确认重连文案单
+  函数单调用、标志一处写两处清、
+  截止点一处算、门与文案同源。
+  新钉账 reconnect_surfaces
+  （3 测）逐项锁计数。本版无行
+  为变更；本地门全绿后发布。
 
 - v0.6.268 三阶跨面 #61 会内
   文字收发落地：审计确认输入框
