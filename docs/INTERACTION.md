@@ -13999,6 +13999,49 @@ _test.dart）："'bye'" 6；
 '_peerGone' 9；"'对方已断开连接。'" 2；
 '_disconnected' 10。本版无行为变更。
 
+## 三阶跨面复查 #70：历史空态设计（v0.6.277）
+
+没记录时，两页说同一句话、
+摆同一个图标；有记录时，两页
+也是同一句提示；没记录的地
+方，干脆什么都不显示，不硬凑
+一句空话。
+
+对照（审计结论）：
+
+- 空行一句两处：「还没有协助
+  记录。」全仓两处（房主面与控
+  制端面），都是 history_outlined
+  图标 + 8 间距 + 这句（图标全
+  仓两处）；守卫各一处
+  （_hostHistory.isEmpty 与
+  _guestHistory.isEmpty）。
+- 有记录行一句两处：「左滑可删
+  单条。」全仓两处，是空行的
+  else 分支，同一句挂在同一位
+  置（汇总行后）。
+- 无记录不显示是故意的：最近连
+  接小节只在 _recents.isNotEmpty
+  时渲染（一处），无记录时连标
+  题都不出；首页最近一次卡只在
+  `if (_latest != null)` 一处渲染，
+  无记录时首页没有空卡占位；
+  _latest != null 全仓另有一处在
+  动画延迟里（有记录 180ms、无
+  记录 120ms），不是第二张卡。
+- 发现空态不归这里：发现列表空
+  态仍走 discoveryEmptyText（一
+  定义一调用，#55 已钉），不在
+  本版重钉。
+
+钉账（test/history_empty_surfaces
+_test.dart）："'还没有协助记录。'" 2；
+'Icons.history_outlined' 2；
+'_hostHistory.isEmpty' 1；'_guestHistory.isEmpty' 1；
+'左滑可删单条。' 2；'_recents.isNotEmpty' 1；
+'_latest != null' 2；'discoveryEmptyText(' 2。
+本版无行为变更。
+
 ## 落地对照（每版交付时更新）
 
 - v0.6.275 三阶跨面 #68 抓屏状
@@ -14006,6 +14049,15 @@ _test.dart）："'bye'" 6；
   定义一调用、房主停屏面一处、
   控制端只认 capturePaused 线。
   新钉账 capture_status_surfaces
+  （4 测）逐项锁计数。本版无行
+  为变更；本地门全绿后发布。
+
+- v0.6.277 三阶跨面 #70 历史空
+  态落地：审计确认空行一句两
+  处、有记录行一句两处、最近连
+  接与首页卡无记录时什么都不显
+  示、发现空态仍走 discoveryEmptyText。
+  新钉账 history_empty_surfaces
   （4 测）逐项锁计数。本版无行
   为变更；本地门全绿后发布。
 
