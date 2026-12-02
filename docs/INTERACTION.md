@@ -12942,7 +12942,56 @@ _test.dart）：'formatDuration(' 7；
 2；序列化键 'dur' 一处。本版无行为
 变更。
 
+## 三阶跨面复查 #43：历史汇总行设计（v0.6.250）
+
+历史页顶上的「共 N 条 · 总时长 X」
+必须和下面列出的记录对得上。查：汇
+总是不是由同一个函数从同一份列表算
+的、有没有第二套计数来源、诊断导出
+里的汇总是不是同一行。
+
+对照（审计结论）：
+
+- 构建单函数：historySummary 一处
+  定义，三处调用——主机历史页头、
+  协助历史页头、诊断记录拼行——三
+  处传的都是各自正在渲染的那份列
+  表本身（_hostHistory /
+  _guestHistory / records 参数）。
+- 计数即列表长：条数就是传入列表
+  的 length，总时长是对同一列表的
+  durationSeconds 求和（fold 一
+  处）——没有单独的计数查询、没有
+  第二份汇总数据，汇总和列表不可
+  能对不上。
+- 同源于加载：两页的列表都来自
+  SessionHistory.load（#17），汇
+  总函数不读存储、不查设置，只吃
+  递给它的列表。
+
+钉账（test/history_summary_surfaces
+_test.dart）：'historySummary(' 4；
+'historySummary(_hostHistory)' 1；
+'historySummary(_guestHistory)' 1；
+'records.fold<int>' 1。本版无行为
+变更。
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.250 三阶跨面 #43 汇总
+  落地：审计确认构建单函数
+  （historySummary 一定义
+  三调用：双页页头＋诊断拼
+  行，传的都是正在渲染的那
+  份列表）；计数即列表长、
+  总时长同列表求和（无第二
+  计数来源、汇总与列表不可
+  能对不上）；列表同源于
+  SessionHistory.load。新
+  钉账 history_summary_
+  surfaces（4 测）逐项锁计
+  数。本版无行为变更；本地
+  门全绿后发布。
 
 - v0.6.249 三阶跨面 #42 时长
   落地：审计确认呈现单函数
