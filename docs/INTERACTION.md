@@ -12008,7 +12008,58 @@ record/remove/setAlias/clear/saveAll
 调用各 1；'String get displayName' 1；
 '.displayName' 3。本版无行为变更。
 
+## 三阶跨面复查 #17：协助记录保留设计（v0.6.224）
+
+#8 钉的是记录的值从哪来；#17 钉记录留
+多少、怎么清、主页那张「最近一次」卡
+和记录页是不是同一份数据。
+
+对照（审计结论）：
+
+- 上限单常量单函数：每方向上限
+  maxEntries = 20 只有一个常量，裁剪
+  只有一个 capPerRole 函数（写入与整
+  体保存都过它），没有哪个页面自己截
+  断列表。
+- 读写同门：全部读取走
+  SessionHistory.load()（9 处，含主页
+  与记录页），写入只有 #8 钉过的两个
+  add 调用点；主页「最近一次」卡是
+  load() 之后 latestRecord 现算的，没
+  有单独存一份「上次会话」。
+- 清除按方向走同门：清除是
+  clearRole 两个调用点（我协助的/我请
+  求的各清各的），走存储同一把门，
+  清完各页下一次 load() 自然为空；撤
+  销恢复走 saveAll 两个调用点，同样过
+  capPerRole，不会恢复出超限的列表。
+
+钉账（test/history_retention_surfaces
+_test.dart）：'static const int
+maxEntries = 20;' 1；'capPerRole(' 3；
+'SessionHistory.load()' 9；
+'SessionHistory.add(' 2；
+'SessionHistory.clearRole(' 2；
+'SessionHistory.saveAll(' 2；
+'latestRecord(' 2。本版无行为变更。
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.224 三阶跨面 #17 记录
+  落地：审计确认上限单常量
+  （每方向 20）＋单裁剪函数
+  capPerRole（写入与保存同
+  过）；读写同门（load 9 处
+  读、add 2 处写即 #8 两写
+  者）；主页最近卡是 load 后
+  latestRecord 现算、无单独
+  副本；清除按方向 clearRole
+  两调用、撤销 saveAll 两调
+  用同过裁剪。新钉账
+  history_retention_surfaces
+  （4 测）逐项锁计数。本版
+  无行为变更；本地门全绿后
+  发布。
 
 - v0.6.223 三阶跨面 #16 最近
   落地：审计确认单存储单门
