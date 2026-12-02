@@ -13866,7 +13866,65 @@ _test.dart）：'_ReceivedTextCard(' 3；
 'receivedFileDisplaySize(' 2；
 "tooltip: '关闭'" 2。本版无行为变更。
 
+## 三阶跨面复查 #67：Shizuku 与 Root 状态标签设计（v0.6.274）
+
+Shizuku 与 Root 的状态码只在
+一处转中文：三个标签函数各一
+定义，权限页与设置诊断各一调
+用；档位标签吃两个状态，不另
+起炉灶；提示与开关各一处。
+
+对照（审计结论）：
+
+- 三个标签函数各一定义两调用：
+  shizukuStatusLabel 一定义两调
+  用（权限页行尾、设置诊断行）；
+  rootStatusLabel 同样一定义两
+  调用；effectiveTierLabel 一定
+  义两调用（诊断行、设置档位行）。
+- 提示与开关各一处：shizukuRequestHint
+  一定义两调用（启动提醒、权限
+  页请求授权后）；shizukuShowOpenApp
+  一定义一调用（权限页「打开
+  Shizuku」钮）；shizukuLaunchPromptWanted
+  一定义一调用（启动提醒触发）。
+- 中文只在标签函数里：'已授权'
+  两处（两个标签函数）、'未授权'
+  一处、'未安装' 一处、'不可用'
+  两处、'未检测到 Root' 一处、
+  '已 Root 未授权' 一处、'Shizuku
+  注入' 一处；没有第二处把状态
+  码翻成中文。
+- 裸码比较只定显隐不写字：
+  _shizuku == 三处（未授权时出
+  请求授权钮、已授权着色、未运
+  行时出 Root 启动钮），_root ==
+  三处（同理）；比较结果从不拼
+  文案。
+
+钉账（test/status_label_surfaces
+_test.dart）：'shizukuStatusLabel(' 3；
+'rootStatusLabel(' 3；'effectiveTierLabel(' 3；
+'shizukuRequestHint(' 3；
+'shizukuShowOpenApp(' 2；
+'shizukuLaunchPromptWanted(' 2；
+"'已授权'" 2；"'未授权'" 1；"'未安装'" 1；
+"'不可用'" 2；"'未检测到 Root'" 1；
+"'已 Root 未授权'" 1；"'Shizuku 注入'" 1；
+'_shizuku ==' 3；'_root ==' 3。
+本版无行为变更。
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.274 三阶跨面 #67 Shizuku
+  与 Root 状态标签落地：审计确认
+  三个标签函数各一定义两调用、
+  提示与开关各一处、中文只在标
+  签函数里、裸码比较只定显隐不
+  写字。新钉账 status_label_
+  surfaces（4 测）逐项锁计数。
+  本版无行为变更；本地门全绿后
+  发布。
 
 - v0.6.273 三阶跨面 #66 收到
   的卡片共用组件落地：审计确认
