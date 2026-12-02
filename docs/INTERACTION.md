@@ -12043,7 +12043,65 @@ maxEntries = 20;' 1；'capPerRole(' 3；
 'SessionHistory.saveAll(' 2；
 'latestRecord(' 2。本版无行为变更。
 
+## 三阶跨面复查 #18：内置敏感名单呈现设计（v0.6.225）
+
+支付/银行类应用的内置保护名单（8 个
+包名）背后有三件事要对上：名单本身、
+会话里的自动暂停判定、名单页上对用户
+的说明。查：是不是只有一份名单、判定
+是不是只走一个口、说明里有没有会过时
+的数字。
+
+对照（审计结论）：
+
+- 单名单单判定：名单只有一个定义
+  SensitiveApps.packages（8 个包名），
+  判定只有一个 isSensitive，全 App 只
+  有一个调用点——可见性裁决函数
+  hiddenReasonFor，而且排在第一顺位
+  （先于本机包名与用户名单），内置保
+  护永远优先、关不掉，与 v0.6.206 的
+  口径一致。
+- 存储不合并：内置名单是编译期常量，
+  用户名单单独存储，两者只在
+  hiddenReasonFor 里临时合议出裁决，
+  没有任何地方把内置名单写进用户存
+  储——用户清空自己的名单也动不了内
+  置保护。
+- 会话按裁决分流：会话页只认裁决结
+  果（reason == HiddenReason.builtin
+  一处）来区分「敏感暂停」与「名单隐
+  藏」两种状态，不自己再查一遍名单。
+- 说明不带数字：名单页的说明是「支
+  付、银行类应用一直不可见，不用
+  加。」——没有写个数，所以名单增减
+  时说明永远不会过时对不上。
+
+钉账（test/sensitive_list_surfaces_test
+.dart）：'static const Set<String>
+packages' 1；sensitive_apps.dart 内包
+名字面量 8；'SensitiveApps.isSensitive('
+1；'HiddenReason.builtin' 2；说明句 1。
+本版无行为变更。
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.225 三阶跨面 #18 敏感
+  落地：审计确认单名单单判
+  定（SensitiveApps.packages
+  一定义 8 包名、isSensitive
+  一调用点且在裁决函数里排
+  第一顺位、关不掉）；存储
+  不合并（内置常量与用户名
+  单只在 hiddenReasonFor 临
+  时合议）；会话只认裁决分
+  流（builtin 一处）；名单页
+  说明不带数字、永不过时。
+  新钉账
+  sensitive_list_surfaces
+  （4 测）逐项锁计数。本版
+  无行为变更；本地门全绿后
+  发布。
 
 - v0.6.224 三阶跨面 #17 记录
   落地：审计确认上限单常量
