@@ -39,17 +39,4 @@ void main() {
         inHistory('static List<SessionRecord> without('), 1);
   });
 
-  test('version identity guard (v0.6.258)', () {
-    // Standing guard added after the v0.6.257 incident:
-    // that release shipped with a stale 0.6.256
-    // identity because its prep bumps were lost and
-    // the consistency test cannot catch a both-stale
-    // pair. Each version's NEW ledger test pins the
-    // intended version literally, so a lost bump
-    // fails the targeted run loudly.
-    final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec.contains('version: 0.6.258+287'), isTrue);
-    final main = File('lib/main.dart').readAsStringSync();
-    expect(main.contains("kAppVersion = '0.6.258'"), isTrue);
-  });
 }
