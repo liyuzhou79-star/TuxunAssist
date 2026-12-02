@@ -13781,7 +13781,56 @@ _test.dart）：'verifyPin(' 3；
 '输入 PIN' 1；两档副标题各 1。
 本版无行为变更。
 
+## 三阶跨面复查 #65：文件传输文案与共用混入设计（v0.6.272）
+
+文件传输不分房主/控制端两份：
+一个混入 _FileTransfer 包住发送、
+接收、确认框与收到的文件卡，两页
+只挂 `with`；八句提示各只出现
+一次，全部走混入自己的 _snack；
+重连换段时只有控制端清一次传输
+态（房主那页随段生死）。
+
+对照（审计结论）：
+
+- 混入一处两挂：mixin _FileTransfer
+  一定义，HostSessionPage 与
+  ControllerSessionPage 的状态各
+  挂一次；sendFile 一定义，两页
+  各挂一个发文件钮。
+- 八句提示各一处：读不到、超 4MB、
+  已发送、对方没确认、连接有问题、
+  对方没发过来、不一致已拒绝、保存
+  失败——全在混入里，各 ×1，全部
+  经混入的 _snack（一定义）。
+- 确认框一处：'对方想发来文件' 标题
+  一处，拒绝/接收两钮；重叠邀约直
+  接按拒绝（_offerOpen 守着）；线
+  上 fileAnswer 是 #36 的，不重钉；
+  落地顺序是 #29 的，不重钉。
+- 换段清态一处：resetTransferForNewLeg
+  一定义一调用（只控制端在换段时调，
+  房主那页随段生死所以不调）；按钮
+  门有意不同：房主只拦 fileBusy，
+  控制端多拦 !_controlsLive（与 #61
+  的发文字门同一条线）。
+
+钉账（test/file_transfer_surfaces_
+test.dart）：'mixin _FileTransfer' 1；
+'with _FileTransfer' 2；八句提示
+各 1；'handleFileMessage(' 3；
+'resetTransferForNewLeg(' 2。
+本版无行为变更。
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.272 三阶跨面 #65 文件
+  传输文案落地：审计确认混入一
+  处两挂、八句提示各一处、确认
+  框一处、换段清态只控制端一调。
+  新钉账 file_transfer_surfaces
+  （3 测）逐项锁计数。本版无行
+  为变更；本地门全绿后发布。
 
 - v0.6.271 三阶跨面 #64 应用
   锁界面文案落地：审计确认锁屏
