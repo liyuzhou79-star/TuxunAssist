@@ -14042,6 +14042,50 @@ _test.dart）："'还没有协助记录。'" 2；
 '_latest != null' 2；'discoveryEmptyText(' 2。
 本版无行为变更。
 
+## 三阶跨面复查 #71：首页最近一次卡设计（v0.6.278）
+
+首页只认一张卡：_LatestSessionCard
+全仓一处构造；卡的副行是
+latestSessionLine，一定义一调
+用；副行里的三段格式各只有一
+个定义；行标题只认对方名字，
+角色词只在副行里出现一次。
+
+对照（审计结论）：
+
+- 卡一处构造：_LatestSessionCard
+  三处（构造一处、类定义一处、
+  构造器一处），首页只在 `if
+  (_latest != null)` 里放它；
+  _latest 全仓七处（声明一处、写
+  入两处在同一行、四处读取）。
+- 副行一定义一调用：
+  latestSessionLine 两处（定义在
+  history.dart:466、调用在卡的
+  subtitle 一处）；角色词在副行
+  里只有一个三元（'协助别人' /
+  '请求协助'）。
+- 三段格式各一定义：
+  formatSessionTime 六处（一定义
+  五调用：副行、分享正文、房主
+  行、控制端行、最近连接行），
+  formatDuration 七处（一定义六
+  调用），formatFps 七处（一定义
+  六调用）；卡与历史行、分享正
+  文认同一套格式，不各写一份。
+- 行标题只认名字：三处标题都是
+  Text(r.peerName)（两页历史行各
+  一处 + 首页卡一处），不拼角色
+  词；角色词只在副行里，标题与
+  副行不重复。
+
+钉账（test/home_latest_card_surfaces
+_test.dart）：'_LatestSessionCard' 3；
+'latestSessionLine(' 2；'formatSessionTime(' 6；
+'formatDuration(' 7；'formatFps(' 7；
+'_latest' 7（main.dart 内）；'Text(r.peerName)' 3。
+本版无行为变更。
+
 ## 落地对照（每版交付时更新）
 
 - v0.6.275 三阶跨面 #68 抓屏状
@@ -14049,6 +14093,15 @@ _test.dart）："'还没有协助记录。'" 2；
   定义一调用、房主停屏面一处、
   控制端只认 capturePaused 线。
   新钉账 capture_status_surfaces
+  （4 测）逐项锁计数。本版无行
+  为变更；本地门全绿后发布。
+
+- v0.6.278 三阶跨面 #71 首页最
+  近一次卡落地：审计确认卡一处
+  构造、副行一定义一调用、时间/
+  时长/帧率三个格式函数各一定义、
+  历史行标题只认对方名字。
+  新钉账 home_latest_card_surfaces
   （4 测）逐项锁计数。本版无行
   为变更；本地门全绿后发布。
 
