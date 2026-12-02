@@ -13958,6 +13958,47 @@ _test.dart）：'captureStopReasonLabel(' 2；
 '_captureRevoked' 6；"status['stopReason'] == 'revoked'" 1。
 本版无行为变更。
 
+## 三阶跨面复查 #69：会话结束信号设计（v0.6.276）
+
+结束只认一条线：'bye' 两页
+各一接收、四处发送；房主收
+到就 _end，控制端收到就标对
+方已走；结束后再来的消息与
+输入全被闸门挡住。
+
+对照（审计结论）：
+
+- 一条线六处：'bye' 全仓六处，
+  接收两处（房主调 _end、控制
+  端标 _peerGone），发送四处
+  （房主 _end 与 dispose、控制
+  端 _disconnect 与 dispose，各
+  两处）；发送都包在 try 里，通
+  道已断也不炸。
+- 房主 _ended 闸门十五处：声明
+  一处、置位两处（_end 与
+  dispose 守卫），其余十二处是
+  各入口的守卫（消息、停止菜单、
+  帧泵、暂停、菜单）；_end('ended')
+  三处调用 + 一处默认参数。
+- 控制端对方已走九处：
+  _peerGone 九处（声明、接收置
+  位、断开置位、两处状态写入、
+  _controlsLive、归类、两处界面
+  守卫）；「对方已断开连接。」
+  全仓两处（connectFailureText
+  与会内 _statusText，是 v0.6.209
+  钉死的统一句，不是两处各起
+  名）；_disconnected 十处守住
+  控制端自己的断开重入。
+
+钉账（test/session_end_surfaces
+_test.dart）："'bye'" 6；
+"{'t': 'bye'}" 4；"msg['t'] == 'bye'" 2；
+'_ended' 15；"_end('ended')" 3；
+'_peerGone' 9；"'对方已断开连接。'" 2；
+'_disconnected' 10。本版无行为变更。
+
 ## 落地对照（每版交付时更新）
 
 - v0.6.275 三阶跨面 #68 抓屏状
@@ -13965,6 +14006,14 @@ _test.dart）：'captureStopReasonLabel(' 2；
   定义一调用、房主停屏面一处、
   控制端只认 capturePaused 线。
   新钉账 capture_status_surfaces
+  （4 测）逐项锁计数。本版无行
+  为变更；本地门全绿后发布。
+
+- v0.6.276 三阶跨面 #69 会话结
+  束信号落地：审计确认 'bye'
+  一条线六处、房主 _ended 闸门
+  十五处、控制端对方已走九处。
+  新钉账 session_end_surfaces
   （4 测）逐项锁计数。本版无行
   为变更；本地门全绿后发布。
 
