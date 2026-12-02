@@ -13822,7 +13822,60 @@ test.dart）：'mixin _FileTransfer' 1；
 'resetTransferForNewLeg(' 2。
 本版无行为变更。
 
+## 三阶跨面复查 #66：收到的卡片共用组件设计（v0.6.273）
+
+收到的文字与文件，两页各挂同一
+张卡：文字卡两处调用、文件卡一
+处插槽两处调用；两张卡同色同
+关钮，文字卡多分享/复制，文件卡
+多「已保存到应用文件夹」；文字
+卡限高防换行撑爆，文件卡报实际
+到手大小。
+
+对照（审计结论）：
+
+- 文字卡一定义两调用：
+  _ReceivedTextCard 一定义，两页
+  各一处；标题「对方发来文字」
+  一处；限高函数 receivedTextMaxHeight
+  一定义一调用（卡内按视口高算，
+  500 字上限是 #19 的，不重钉）。
+- 文件卡一定义一插槽两调用：
+  _ReceivedFileCard 一定义，只在
+  receivedFileSlot 里用一次；
+  receivedFileSlot 一定义两调用
+  （房主默认间距、控制端自定义
+  间距 fromLTRB(16, 12, 16, 0)）；
+  大小函数 receivedFileDisplaySize
+  一定义一调用（报实际到手大小，
+  v0.6.87）。
+- 同色同关钮：两张卡同用
+  secondaryContainer；关闭提示
+  '关闭' 全仓两处（每张卡一处），
+  是同一词两处用，不是两处各
+  起名；文件卡分享提示「分享文
+  件」一处（无可分享路径时钮藏
+  起），副标题「已保存到应用文件
+  夹」一处。
+
+钉账（test/received_cards_surfaces
+_test.dart）：'_ReceivedTextCard(' 3；
+'_ReceivedFileCard(' 2；
+'receivedFileSlot(' 3；
+'receivedTextMaxHeight(' 2；
+'receivedFileDisplaySize(' 2；
+"tooltip: '关闭'" 2。本版无行为变更。
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.273 三阶跨面 #66 收到
+  的卡片共用组件落地：审计确认
+  文字卡一定义两调用、文件卡一
+  定义一插槽两调用、关钮同词两
+  处。新钉账 received_cards_
+  surfaces（3 测）逐项锁计数。
+  本版无行为变更；本地门全绿后
+  发布。
 
 - v0.6.272 三阶跨面 #65 文件
   传输文案落地：审计确认混入一
