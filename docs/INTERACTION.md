@@ -12084,7 +12084,55 @@ packages' 1；sensitive_apps.dart 内包
 1；'HiddenReason.builtin' 2；说明句 1。
 本版无行为变更。
 
+## 三阶跨面复查 #19：文本长度上限设计（v0.6.226）
+
+会话里发文字，上限 500 字（按用户感知
+字符算）。查：是不是一个常量、输入端
+和接收端是不是同一种数法、超限会不会
+被悄悄截断得莫名其妙。
+
+对照（审计结论）：
+
+- 单常量三面：上限只有一个
+  kTextMessageMax = 500，输入框的
+  maxLength 用它、接收端裁剪用它，没
+  有第二处写 500 的地方。
+- 同一种数法：两边都按 grapheme 簇
+  （用户感知字符）数——输入框的限制
+  器按簇数，接收端 truncateTextMessage
+  也按簇裁（v0.6.146 口径：不会把
+  emoji 的代理对劈开、不会把合规的
+  emoji 消息误裁短）。
+- 发送端堵、接收端裁，分工明示：自己
+  发时输入框到 500 就进不去（不存在
+  发出一半被截的惊喜）；收到对方发来
+  的超限文本（对方不守规矩时）才走裁
+  剪，两个角色页面的接收点各一处、同
+  一个函数。合规消息永远原样通过。
+
+钉账（test/text_limit_surfaces_test
+.dart）：'const int kTextMessageMax =
+500;' 1；'kTextMessageMax' 5；
+'maxLength: kTextMessageMax' 1；
+'truncateTextMessage(' 3（1 定义＋2 接
+收点）；'chars.take(kTextMessageMax)' 1。
+本版无行为变更。
+
 ## 落地对照（每版交付时更新）
+
+- v0.6.226 三阶跨面 #19 文本
+  落地：审计确认单常量三面
+  （kTextMessageMax = 500 一
+  定义，输入 maxLength 与接
+  收裁剪同用）；同数法（两
+  边都按 grapheme 簇，v0.6
+  .146 不劈代理对）；发送端
+  堵、接收端裁（两角色接收
+  点各一、同函数），合规消
+  息原样通过。新钉账
+  text_limit_surfaces（4 测）
+  逐项锁计数。本版无行为变
+  更；本地门全绿后发布。
 
 - v0.6.225 三阶跨面 #18 敏感
   落地：审计确认单名单单判
