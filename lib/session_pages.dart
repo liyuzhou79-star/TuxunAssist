@@ -2748,7 +2748,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                       ],
                     )
                   else
-                    for (final d in _devices.values)
+                    for (final (i, d) in _devices.values.indexed) ...[
                       ListTile(
                         leading: const Icon(Icons.phone_android),
                         title:
@@ -2777,6 +2777,11 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                                 }
                               },
                       ),
+                      // Faint hairline between rows only (v0.6.316):
+                      // same indent-16 form as the home entry card.
+                      if (i < _devices.length - 1)
+                        const Divider(height: 1, indent: 16, endIndent: 16),
+                    ],
                   if (_recents.isNotEmpty) ...[
                     const Divider(height: 24),
                     Row(
@@ -2793,7 +2798,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                     Text('点选填地址，长按改名，左滑删除；每次仍要新配对码。',
                         style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 4),
-                    for (final r in _recents)
+                    for (final (i, r) in _recents.indexed) ...[
                       Dismissible(
                         key: ValueKey<String>(r.host),
                         direction: DismissDirection.endToStart,
@@ -2854,6 +2859,12 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                           onLongPress: () => _renameRecent(r),
                         ),
                       ),
+                      // Divider sits outside the Dismissible
+                      // (v0.6.316): a swipe must not carry it,
+                      // and a deleted row leaves no orphan line.
+                      if (i < _recents.length - 1)
+                        const Divider(height: 1, indent: 16, endIndent: 16),
+                    ],
                   ],
                 ],
               ),

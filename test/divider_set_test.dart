@@ -21,12 +21,14 @@ int _count(String needle) => needle.allMatches(_lib()).length;
 void main() {
   test('dividers exist in exactly the three tabled forms', () {
     // The settings 名单 entry (v0.6.206) added one hairline.
-    expect(_count('Divider(height: 1, indent: 16, endIndent: 16)'), 11);
+    // The join lists (v0.6.316) added two: discovered devices
+    // and recent devices, same form as the home entry card.
+    expect(_count('Divider(height: 1, indent: 16, endIndent: 16)'), 13);
     // The hidden-apps rows (v0.6.313): the same hairline, inset
     // past the 40dp icon + gap so the line starts under the text.
     expect(_count('Divider(height: 1, indent: 72, endIndent: 16)'), 1);
     expect(_count('Divider(height: 24)'), 3);
-    expect(_count('Divider('), 15);
+    expect(_count('Divider('), 17);
   });
 
   test('no divider customisation exists anywhere', () {
