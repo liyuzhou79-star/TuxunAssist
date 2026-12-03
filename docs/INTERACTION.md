@@ -14317,6 +14317,49 @@ _test.dart）："FraudWarningPage(" 2（一
 两调用）；"errorContainer" 1；"warning_amber" 1；
 "CheckboxListTile" 1；四条规则各 1。本版无行为变更。
 
+## 三阶跨面复查 #77：控制端快捷键栏设计（v0.6.284）
+
+控制端会话页底部有一排三
+个快捷键：返回、桌面、最近。
+三个键走同一条路：点一下，
+发一个键名给对方，对方按注
+入档位去按；键没按下去，对
+方会回一个失败，控制端只弹
+一句固定提示，不分原因。
+
+对照（审计结论）：
+
+- 三键一栏：返回（back）、桌面
+  （home）、最近（recents），
+  各一个 OutlinedButton.icon，
+  图标箭头／房子／层叠各一处，
+  文案各一处；三键共用一个
+  _inputLive 门——输入被冻住
+  时三键一起变灰，不存在某个
+  键能绕过冻结。
+- 一发送口：_sendKey 一定义三
+  调用，只发 {"t":"key","key":键名}，
+  先震一下，通道断了不假装成功。
+- 房主侧一接应：收到 'key' 消息
+  后调 dispatchKey 一次；另一处
+  dispatchKey 调用是名单应用打
+  开、自动回桌面开着时的自动按
+  home——全仓 dispatchKey 共三
+  处（一定义两调用）。
+- 档位与回执：dispatchKey 先走
+  Shizuku、再走无障碍（v0.4.5
+  的规矩）；失败回执只认 ok 恰
+  好为 true（#35 已钉），提示语
+  只有一句「对方未开启无障碍或
+  Shizuku，快捷键没生效。」。
+
+钉账（test/shortcut_keys_surfaces
+_test.dart）："_sendKey(" 4（一定义
+三调用）；三键名 'back'／'home'／
+'recents' 各 1；"dispatchKey(" 3（一
+定义两调用）；三键文案与图标各 1。
+本版无行为变更。
+
 ## 落地对照（每版交付时更新）
 
 - v0.6.275 三阶跨面 #68 抓屏状
