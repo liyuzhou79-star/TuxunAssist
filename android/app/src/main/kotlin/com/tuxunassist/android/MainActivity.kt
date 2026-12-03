@@ -14,7 +14,10 @@ import android.net.nsd.NsdManager
 import android.net.wifi.WifiManager
 import android.content.ComponentName
 import android.content.ServiceConnection
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.IBinder
+import java.io.ByteArrayOutputStream
 import rikka.shizuku.Shizuku
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
@@ -910,6 +913,41 @@ class MainActivity : FlutterActivity() {
                             emptyList()
                         }
                         result.success(apps)
+                    }
+                    // App icons for the invisible-apps picker
+                    // (v0.6.313): one batch call, package ->
+                    // 144px PNG bytes. Per-package failure
+                    // (gone since listing, system refuses)
+                    // skips that package only — Dart shows
+                    // its placeholder. Same MAIN/LAUNCHER
+                    // visibility as installedApps; no
+                    // QUERY_ALL_PACKAGES anywhere.
+                    "appIcons" -> {
+                        val pkgs =
+                            call.argument<List<String>>("packages")
+                                ?: emptyList()
+                        val out = mutableMapOf<String, ByteArray>()
+                        for (pkg in pkgs) {
+                            try {
+                                val drawable =
+                                    packageManager.getApplicationIcon(pkg)
+                                val size = 144
+                                val bitmap = Bitmap.createBitmap(
+                                    size, size, Bitmap.Config.ARGB_8888
+                                )
+                                val canvas = Canvas(bitmap)
+                                drawable.setBounds(0, 0, size, size)
+                                drawable.draw(canvas)
+                                val stream = ByteArrayOutputStream()
+                                bitmap.compress(
+                                    Bitmap.CompressFormat.PNG, 100, stream
+                                )
+                                out[pkg] = stream.toByteArray()
+                            } catch (e: Exception) {
+                                // Skip: placeholder on the Dart side.
+                            }
+                        }
+                        result.success(out)
                     }
                     "postOwnerNotification" -> {
                         postOwnerNotification(

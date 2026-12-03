@@ -1,7 +1,7 @@
 // v0.6.186 divider set pass: the app draws separators in exactly
-// two forms — a hairline between rows inside a card and a 24dp
-// breathing break between blocks — with no thickness override,
-// no vertical divider and no divider theme anywhere. Elevation
+// three forms — a hairline between rows inside a card (two indents)
+// and a 24dp breathing break between blocks — with no thickness
+// override, no vertical divider and no divider theme anywhere. Elevation
 // and progress stroke widths are tabled alongside as adjacent
 // small sets. This ledger pins the census so a one-off separator
 // or shadow fails here first.
@@ -19,11 +19,14 @@ String _lib() => Directory('lib')
 int _count(String needle) => needle.allMatches(_lib()).length;
 
 void main() {
-  test('dividers exist in exactly the two tabled forms', () {
+  test('dividers exist in exactly the three tabled forms', () {
     // The settings 名单 entry (v0.6.206) added one hairline.
     expect(_count('Divider(height: 1, indent: 16, endIndent: 16)'), 11);
+    // The hidden-apps rows (v0.6.313): the same hairline, inset
+    // past the 40dp icon + gap so the line starts under the text.
+    expect(_count('Divider(height: 1, indent: 72, endIndent: 16)'), 1);
     expect(_count('Divider(height: 24)'), 3);
-    expect(_count('Divider('), 14);
+    expect(_count('Divider('), 15);
   });
 
   test('no divider customisation exists anywhere', () {

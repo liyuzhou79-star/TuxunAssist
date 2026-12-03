@@ -249,6 +249,30 @@ class NativeBridge {
     }
   }
 
+  /// App icons for the invisible-apps picker (v0.6.313):
+  /// one batch call, package -> PNG bytes. Per-package
+  /// failure reads as that package missing from the map
+  /// (Dart shows its placeholder); a channel failure
+  /// reads as an empty map. Total, like installedApps.
+  static Future<Map<String, Uint8List>> appIcons(
+      List<String> packages) async {
+    try {
+      final r = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+          'appIcons', <String, dynamic>{'packages': packages});
+      if (r == null) return const <String, Uint8List>{};
+      final out = <String, Uint8List>{};
+      for (final entry in r.entries) {
+        final bytes = entry.value;
+        if (bytes is Uint8List) out[entry.key.toString()] = bytes;
+      }
+      return out;
+    } on PlatformException {
+      return const <String, Uint8List>{};
+    } on MissingPluginException {
+      return const <String, Uint8List>{};
+    }
+  }
+
   /// Posts the owner-only restricted-app notification
   /// (v0.6.206) on its own channel: it lives only on the
   /// assisted phone and is the after-the-fact record next

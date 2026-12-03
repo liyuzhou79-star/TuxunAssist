@@ -12,7 +12,11 @@
 // scan-report card's web QR — same auto version rule,
 // same fixed 180, same AnimatedOpacity dim (its token
 // dies with the pairing, so it shares the pairing
-// card's expired face exactly). The
+// card's expired face exactly). v0.6.313 adds a sixth
+// surface, the hidden-apps icons: one Image.memory
+// site rendering system icons at 40dp with
+// BoxFit.cover; the bytes come from PackageManager,
+// never the network. The
 // one session frame (Image.memory): BoxFit.fill is
 // NOT a stretch — the surrounding Stack is sized to
 // the frame's true displayed rect (computed with
@@ -47,9 +51,12 @@ String _lib() {
 int _count(String needle) => needle.allMatches(_lib()).length;
 
 void main() {
-  test('five image surfaces: QR 3, frame 1, brand icon 1', () {
+  test('six image surfaces: QR 3, frame 1, brand icon 1, app icons 1', () {
     expect(_count('QrImageView('), 3);
-    expect(_count('Image.memory('), 1);
+    // The session frame (1) plus the hidden-apps icons (v0.6.313):
+    // one Image.memory call site, 40dp, BoxFit.cover — the bytes
+    // come from the system package manager, never the network.
+    expect(_count('Image.memory('), 2);
     expect(_count('Image.asset('), 1);
   });
 

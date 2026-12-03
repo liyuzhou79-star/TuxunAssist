@@ -31,7 +31,9 @@ void main() {
     // chip.
     expect(_count('BorderRadius.circular(8)'), 2);
     // The tappable pairing QR's ripple clip, sized to the QR image
-    // inside its card.
-    expect(_count('BorderRadius.circular(12)'), 1);
+    // inside its card, plus the hidden-apps icon clip (v0.6.313):
+    // the 40x40 placeholder square and the ClipRRect around the
+    // system icon.
+    expect(_count('BorderRadius.circular(12)'), 3);
   });
 }

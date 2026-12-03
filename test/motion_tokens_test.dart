@@ -49,7 +49,8 @@ void main() {
     expect(_count('duration: const Duration'), 2);
     // The duration steps by role.
     expect(_count('motionDuration(context, 160)'), 1); // hero press
-    expect(_count('motionDuration(context, 300)'), 8); // size x5, raw switchers x3
+    expect(
+        _count('motionDuration(context, 300)'), 8); // size x5, raw switchers x3
     expect(_count('motionDuration(context, 600)'), 2); // smoothing twins
     // 200 appears twice as a forward duration (the two QR
     // dims) and three times as the raw switchers' reverse
@@ -59,14 +60,16 @@ void main() {
 
   test('fadeSwitch call sites use only the 200/300 steps', () {
     // 200: the tabled fourteen + the scan-report visitor
-    // row and the join tail-completion hint (v0.6.204).
-    expect(_count('ms: 200'), 16);
+    // row and the join tail-completion hint (v0.6.204) +
+    // the hidden-apps icon slot and listed-state toggle (v0.6.313).
+    expect(_count('ms: 200'), 18);
     expect(_count('ms: 300'), 3);
   });
 
   test('exits run at two thirds of the entrance', () {
     // fadeSwitch derives its reverse from the entrance value.
-    expect(_count('reverseDuration: motionDuration(context, (ms * 2) ~/ 3)'), 1);
+    expect(
+        _count('reverseDuration: motionDuration(context, (ms * 2) ~/ 3)'), 1);
     // The three raw AnimatedSwitchers state the same 200 of 300
     // explicitly (v0.6.185); AnimatedSize stays symmetric by role.
     expect(_count('reverseDuration: motionDuration(context, 200)'), 3);
