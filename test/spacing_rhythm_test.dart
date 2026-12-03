@@ -55,12 +55,16 @@ void main() {
     // v0.6.315 (host banner one-row actions): height 8 +1
     // (the paused face's gap between resume and the row),
     // width 8 +2 (the compact row's two inner gaps).
+    // v0.6.317 (pairing cards two rows): height 8 +2 (one
+    // between-rows gap per card), width 8 +6 (three inner
+    // gaps per card: two on the code row, one on the
+    // display row).
     expect(_count('SizedBox(height: 12'), 37);
     // The lock face's three column gaps joined in v0.6.207.
     expect(_count('SizedBox(height: 16'), 21);
-    expect(_count('SizedBox(height: 8'), 32);
+    expect(_count('SizedBox(height: 8'), 34);
     expect(_count('SizedBox(height: 4'), 17);
-    expect(_count('SizedBox(width: 8'), 26);
+    expect(_count('SizedBox(width: 8'), 32);
   });
 
   test('the deliberate off-rhythm families keep their counts', () {

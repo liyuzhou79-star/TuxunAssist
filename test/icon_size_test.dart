@@ -30,7 +30,9 @@ void main() {
     // hint at 16, the controller status-row lock at 18.
     // The host banner's compact action row (v0.6.315) adds
     // four at 16: live + paused disconnect, text, file.
-    expect(_count('size: 16'), 6);
+    // The two pairing cards (v0.6.317) add ten at 16: five
+    // action icons per card.
+    expect(_count('size: 16'), 16);
     expect(_count('Icons.lock, size: 18'), 1);
     // Home hero glyph inside its avatar.
     expect(_count('size: 30'), 1);

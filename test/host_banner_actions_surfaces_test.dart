@@ -23,9 +23,9 @@ int _count(String needle, [String? haystack]) =>
 
 void main() {
   test('banner actions are a compact row, not a wrapping Wrap', () {
-    // The only Wrap left in the file is the pairing-code card's
-    // four-button group, which genuinely cannot fit one row.
-    expect(_count('Wrap('), 1);
+    // No Wrap is left in the file: the pairing-code card's
+    // Wrap became two deliberate rows in v0.6.317.
+    expect(_count('Wrap('), 0);
     // One definition, four call sites (live + paused disconnect,
     // text, file).
     expect(_count('_bannerActionStyle'), 5);

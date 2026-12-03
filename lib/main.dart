@@ -17,7 +17,7 @@ import 'settings_page.dart';
 import 'shizuku_status.dart';
 import 'root_status.dart';
 
-const String kAppVersion = '0.6.316';
+const String kAppVersion = '0.6.317';
 
 void main() {
   runApp(const TuxunAssistApp());
@@ -765,45 +765,62 @@ class _PairingPageState extends State<PairingPage> {
                           ),
                   ),
                   const SizedBox(height: 12),
-                  Center(
-                    child: Wrap(
-                      spacing: 8,
-                      alignment: WrapAlignment.center,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: () => setState(_generate),
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('重新生成'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed:
-                              expired || pairing == null ? null : _copyCode,
-                          icon: const Icon(Icons.content_copy),
-                          label: const Text('复制'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed:
-                              expired || pairing == null ? null : _shareCode,
-                          icon: const Icon(Icons.share),
-                          label: const Text('分享'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: expired || pairing == null
-                              ? null
-                              : () => showBigCodeDialog(context, pairing.code,
-                                  expiresAtUnix: pairing.expiresAtUnix),
-                          icon: const Icon(Icons.format_size),
-                          label: const Text('大字'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: expired || pairing == null
-                              ? null
-                              : () => speakPairingCode(context, pairing.code),
-                          icon: const Icon(Icons.volume_up),
-                          label: const Text('朗读'),
-                        ),
-                      ],
-                    ),
+                  // Two deliberate rows, not a Wrap (v0.6.317):
+                  // five default buttons flowed 2+3 on a 392dp
+                  // phone and 2+2+1 on a 360dp phone. Row 1 is
+                  // the code actions, row 2 the display actions.
+                  // Style shared with the host card in
+                  // session_pages.dart so the pair cannot drift.
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => setState(_generate),
+                        style: kPairingActionStyle,
+                        icon: const Icon(Icons.refresh, size: 16),
+                        label: const Text('重新生成'),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed:
+                            expired || pairing == null ? null : _copyCode,
+                        style: kPairingActionStyle,
+                        icon: const Icon(Icons.content_copy, size: 16),
+                        label: const Text('复制'),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed:
+                            expired || pairing == null ? null : _shareCode,
+                        style: kPairingActionStyle,
+                        icon: const Icon(Icons.share, size: 16),
+                        label: const Text('分享'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: expired || pairing == null
+                            ? null
+                            : () => showBigCodeDialog(context, pairing.code,
+                                expiresAtUnix: pairing.expiresAtUnix),
+                        style: kPairingActionStyle,
+                        icon: const Icon(Icons.format_size, size: 16),
+                        label: const Text('大字'),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed: expired || pairing == null
+                            ? null
+                            : () => speakPairingCode(context, pairing.code),
+                        style: kPairingActionStyle,
+                        icon: const Icon(Icons.volume_up, size: 16),
+                        label: const Text('朗读'),
+                      ),
+                    ],
                   ),
                   const Divider(height: 24),
                   Text('安全核心：${SecurityCore.instance.backendName}'),

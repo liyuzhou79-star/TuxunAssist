@@ -61,6 +61,18 @@ ButtonStyle _destructiveConfirmStyle(BuildContext context) {
   );
 }
 
+// Compact pairing-code action buttons (v0.6.317): the five default
+// icon buttons flowed 2+3 on a 392dp phone and 2+2+1 on a 360dp
+// phone; 8dp horizontal padding + 16dp icons bring the two
+// deliberate rows to 249dp and 144.4dp. Shared by both pairing
+// cards (this file's host card + main.dart's pairing page) so
+// the pair cannot drift apart (pinned by
+// test/pairing_code_actions_surfaces_test.dart).
+const ButtonStyle kPairingActionStyle = ButtonStyle(
+  padding: WidgetStatePropertyAll<EdgeInsetsGeometry>(
+      EdgeInsets.symmetric(horizontal: 8)),
+);
+
 /// Input dialog for an outgoing in-session text message. Returns the
 /// trimmed text, or null when cancelled. The send button stays disabled
 /// while the field is empty.
@@ -1766,52 +1778,67 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                           ),
                   ),
                   const SizedBox(height: 12),
-                  Center(
-                    child: Wrap(
-                      spacing: 8,
-                      alignment: WrapAlignment.center,
-                      children: [
-                        OutlinedButton.icon(
-                          // While a request waits for a decision
-                          // the code must not change under it
-                          // (v0.6.40): regenerating would swap
-                          // the pairing and orphan the waiting
-                          // requester.
-                          onPressed: _pending == null
-                              ? () => setState(_regenerate)
-                              : null,
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('重新生成'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed:
-                              expired || _pairing == null ? null : _copyCode,
-                          icon: const Icon(Icons.content_copy),
-                          label: const Text('复制'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed:
-                              expired || _pairing == null ? null : _shareCode,
-                          icon: const Icon(Icons.share),
-                          label: const Text('分享'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: expired || _pairing == null
-                              ? null
-                              : () => showBigCodeDialog(context, _pairing!.code,
-                                  expiresAtUnix: _hostPairing?.expiresAtUnix),
-                          icon: const Icon(Icons.format_size),
-                          label: const Text('大字'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: expired || _pairing == null
-                              ? null
-                              : () => speakPairingCode(context, _pairing!.code),
-                          icon: const Icon(Icons.volume_up),
-                          label: const Text('朗读'),
-                        ),
-                      ],
-                    ),
+                  // Two deliberate rows, not a Wrap (v0.6.317):
+                  // five default buttons flowed 2+3 on a 392dp
+                  // phone and 2+2+1 on a 360dp phone. Row 1 is
+                  // the code actions, row 2 the display actions.
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
+                        // While a request waits for a decision
+                        // the code must not change under it
+                        // (v0.6.40): regenerating would swap
+                        // the pairing and orphan the waiting
+                        // requester.
+                        onPressed: _pending == null
+                            ? () => setState(_regenerate)
+                            : null,
+                        style: kPairingActionStyle,
+                        icon: const Icon(Icons.refresh, size: 16),
+                        label: const Text('重新生成'),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed:
+                            expired || _pairing == null ? null : _copyCode,
+                        style: kPairingActionStyle,
+                        icon: const Icon(Icons.content_copy, size: 16),
+                        label: const Text('复制'),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed:
+                            expired || _pairing == null ? null : _shareCode,
+                        style: kPairingActionStyle,
+                        icon: const Icon(Icons.share, size: 16),
+                        label: const Text('分享'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: expired || _pairing == null
+                            ? null
+                            : () => showBigCodeDialog(context, _pairing!.code,
+                                expiresAtUnix: _hostPairing?.expiresAtUnix),
+                        style: kPairingActionStyle,
+                        icon: const Icon(Icons.format_size, size: 16),
+                        label: const Text('大字'),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed: expired || _pairing == null
+                            ? null
+                            : () => speakPairingCode(context, _pairing!.code),
+                        style: kPairingActionStyle,
+                        icon: const Icon(Icons.volume_up, size: 16),
+                        label: const Text('朗读'),
+                      ),
+                    ],
                   ),
                   const Divider(height: 24),
                   Center(
