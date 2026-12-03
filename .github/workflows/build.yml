@@ -52,20 +52,7 @@ jobs:
       - name: Flutter analyze
         run: flutter analyze
       - name: Flutter test
-        run: flutter test --reporter expanded | tee test-output.txt
-      # TEMPORARY diagnostic (v0.6.280): CI fails exactly one test that
-      # passes locally; job logs are not downloadable, so re-emit the
-      # failing test name as a check annotation. Remove after diagnosis.
-      - name: Emit failing test names
-        if: always()
-        run: |
-          if [ -f test-output.txt ]; then
-            grep "\[E\]" test-output.txt | head -20 | while IFS= read -r l; do echo "::error::FAILING TEST: $l"; done
-            grep -A10 "\[E\]" test-output.txt | head -50 | while IFS= read -r l; do echo "::notice::FAIL DETAIL: $l"; done
-            tail -3 test-output.txt | while IFS= read -r l; do echo "::notice::TAIL: $l"; done
-          else
-            echo "::error::no test-output.txt found"
-          fi
+        run: flutter test
       - name: Build debug APK
         run: flutter build apk --debug --target-platform android-arm64
       - name: Verify APK contents and signing

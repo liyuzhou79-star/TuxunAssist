@@ -6,6 +6,14 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tuxunassist/lan_session.dart';
 
+// Socket waits here are bounded at 30 s, not 5 s (v0.6.280): these
+// are the only wall-clock timeouts in the suite, and CI failed
+// exactly one test twice on the 0.6.280 tree while the same tree
+// passed locally every time and on six later CI runs — a loaded
+// runner starving an isolate is the only mechanism that fits.
+// Loopback ops take milliseconds, so 30 s still guards a real
+// hang; the failing test itself was never named (job logs are
+// not downloadable), hence this precautionary widening.
 void main() {
   test('FrameChannel roundtrip over loopback', () async {
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -20,7 +28,7 @@ void main() {
     final received = host.messages.first;
     client.send(Uint8List.fromList(<int>[1, 2, 3]));
     expect(
-      await received.timeout(const Duration(seconds: 5)),
+      await received.timeout(const Duration(seconds: 30)),
       <int>[1, 2, 3],
     );
     await client.destroy();
@@ -57,9 +65,12 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 50));
     raw.add(f1.sublist(5));
     // Frames 2 and 3 back to back in a single write.
-    raw.add(<int>[...frame(<int>[1, 2]), ...frame(<int>[3])]);
+    raw.add(<int>[
+      ...frame(<int>[1, 2]),
+      ...frame(<int>[3])
+    ]);
     await raw.flush();
-    await allDone.future.timeout(const Duration(seconds: 5));
+    await allDone.future.timeout(const Duration(seconds: 30));
     expect(got, <List<int>>[
       <int>[9, 8, 7],
       <int>[1, 2],
@@ -73,15 +84,14 @@ void main() {
   // Framing-layer ledger (v0.6.118): an over-limit prefix closes
   // the channel without emitting anything, and a frame left
   // incomplete by a disconnect is dropped, never emitted cut.
-  test('FrameChannel settles hostile and truncated streams safely',
-      () async {
+  test('FrameChannel settles hostile and truncated streams safely', () async {
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final accepted = <FrameChannel>[];
     server.listen((s) => accepted.add(FrameChannel(s)));
     Future<FrameChannel> nextAccepted(int n) async {
       final sw = Stopwatch()..start();
       while (accepted.length < n) {
-        if (sw.elapsed > const Duration(seconds: 5)) {
+        if (sw.elapsed > const Duration(seconds: 30)) {
           throw StateError('server accepted too few sockets');
         }
         await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -100,7 +110,7 @@ void main() {
     });
     raw1.add(<int>[0x00, 0x80, 0x00, 0x01]);
     await raw1.flush();
-    await done1.future.timeout(const Duration(seconds: 5));
+    await done1.future.timeout(const Duration(seconds: 30));
     expect(emitted1, 0);
     expect(host1.closed, isTrue);
     raw1.destroy();
@@ -119,7 +129,7 @@ void main() {
     raw2.add(<int>[0, 0, 0, 5, 1, 2]);
     await raw2.flush();
     raw2.destroy();
-    await done2.future.timeout(const Duration(seconds: 5));
+    await done2.future.timeout(const Duration(seconds: 30));
     expect(emitted2, 0);
     await host2.destroy();
 
@@ -152,8 +162,7 @@ void main() {
     expect(emoji, '😀' * kMaxFileNameLength);
     // Path stripping still happens before the cap.
     expect(
-      sanitizeFileName('/x/${'b' * (kMaxFileNameLength + 5)}.txt')
-          .length,
+      sanitizeFileName('/x/${'b' * (kMaxFileNameLength + 5)}.txt').length,
       kMaxFileNameLength,
     );
   });
@@ -412,24 +421,23 @@ void main() {
   test('hostBusyForNewRequest refuses only when pending or in session', () {
     expect(hostBusyForNewRequest(hasPending: false, sessionActive: false),
         isFalse);
-    expect(hostBusyForNewRequest(hasPending: true, sessionActive: false),
-        isTrue);
-    expect(hostBusyForNewRequest(hasPending: false, sessionActive: true),
-        isTrue);
-    expect(hostBusyForNewRequest(hasPending: true, sessionActive: true),
-        isTrue);
+    expect(
+        hostBusyForNewRequest(hasPending: true, sessionActive: false), isTrue);
+    expect(
+        hostBusyForNewRequest(hasPending: false, sessionActive: true), isTrue);
+    expect(
+        hostBusyForNewRequest(hasPending: true, sessionActive: true), isTrue);
   });
 
   test('hostInputPaused drops input under either pause', () {
-    expect(
-        hostInputPaused(sensitivePaused: false, captureRevoked: false),
+    expect(hostInputPaused(sensitivePaused: false, captureRevoked: false),
         isFalse);
-    expect(hostInputPaused(sensitivePaused: true, captureRevoked: false),
-        isTrue);
-    expect(hostInputPaused(sensitivePaused: false, captureRevoked: true),
-        isTrue);
-    expect(hostInputPaused(sensitivePaused: true, captureRevoked: true),
-        isTrue);
+    expect(
+        hostInputPaused(sensitivePaused: true, captureRevoked: false), isTrue);
+    expect(
+        hostInputPaused(sensitivePaused: false, captureRevoked: true), isTrue);
+    expect(
+        hostInputPaused(sensitivePaused: true, captureRevoked: true), isTrue);
   });
 
   test('acceptInputCapable counts any working input path', () {
@@ -439,9 +447,7 @@ void main() {
         isTrue);
     expect(
         acceptInputCapable(
-            a11y: false,
-            rootStatus: 'authorized',
-            shizukuStatus: 'notRunning'),
+            a11y: false, rootStatus: 'authorized', shizukuStatus: 'notRunning'),
         isTrue);
     expect(
         acceptInputCapable(
@@ -457,21 +463,20 @@ void main() {
         isFalse);
     expect(
         acceptInputCapable(
-            a11y: false, rootStatus: 'unavailable', shizukuStatus: 'unavailable'),
+            a11y: false,
+            rootStatus: 'unavailable',
+            shizukuStatus: 'unavailable'),
         isFalse);
   });
 
-  test('hostInputStatusText names the working path, tiers in route order',
-      () {
+  test('hostInputStatusText names the working path, tiers in route order', () {
     expect(
         hostInputStatusText(
             a11y: true, rootStatus: 'authorized', shizukuStatus: 'authorized'),
         '无障碍已开启，对方可操作。');
     expect(
         hostInputStatusText(
-            a11y: false,
-            rootStatus: 'authorized',
-            shizukuStatus: 'authorized'),
+            a11y: false, rootStatus: 'authorized', shizukuStatus: 'authorized'),
         '无障碍未开启，但对方可经 Root 操作。');
     expect(
         hostInputStatusText(
@@ -526,7 +531,8 @@ void main() {
   });
 
   test('parsePairingQr accepts only a real pairing payload', () {
-    final ok = parsePairingQr('{"ip":"192.168.1.8","port":47810,"code":"123456"}');
+    final ok =
+        parsePairingQr('{"ip":"192.168.1.8","port":47810,"code":"123456"}');
     expect(ok, isNotNull);
     expect(ok!.ip, '192.168.1.8');
     expect(ok.code, '123456');
