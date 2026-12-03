@@ -28,7 +28,9 @@ void main() {
   test('the kept explicit sizes are the role-bound set', () {
     // Small inline status family: elapsed timer + accessibility
     // hint at 16, the controller status-row lock at 18.
-    expect(_count('size: 16'), 2);
+    // The host banner's compact action row (v0.6.315) adds
+    // four at 16: live + paused disconnect, text, file.
+    expect(_count('size: 16'), 6);
     expect(_count('Icons.lock, size: 18'), 1);
     // Home hero glyph inside its avatar.
     expect(_count('size: 30'), 1);

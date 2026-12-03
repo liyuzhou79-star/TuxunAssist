@@ -16,8 +16,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-int _count(String haystack, String needle) =>
-    haystack.split(needle).length - 1;
+int _count(String haystack, String needle) => haystack.split(needle).length - 1;
 
 void main() {
   final mainDart = File('lib/main.dart').readAsStringSync();
@@ -30,8 +29,7 @@ void main() {
     expect(_count(mainDart, 'CircularProgressIndicator('), 1,
         reason: 'main.dart carries only the permissions gate face');
     expect(_count(session, 'CircularProgressIndicator('), 4,
-        reason:
-            'connect button + scanner placeholder + the two file-send '
+        reason: 'connect button + scanner placeholder + the two file-send '
             'busy faces; a new spinner must update this census '
             'deliberately');
   });
@@ -41,17 +39,17 @@ void main() {
     expect(mainDart.contains('正在检查权限…'), isTrue,
         reason: 'the gate face mirrors the scanner placeholder wording');
     expect(_count(mainDart, '_loaded = true'), 2,
-        reason:
-            'set once in the refresh setState and once in the finally '
+        reason: 'set once in the refresh setState and once in the finally '
             'backstop, so a failed read cannot spin forever');
   });
 
   test('file-send busy face on both session surfaces', () {
-    expect(_count(session, '等待对方确认…'), 1,
+    // Shortened in v0.6.315 so the busy row still fits one
+    // line; the spinner already says "waiting".
+    expect(_count(session, '等确认'), 1,
         reason: 'the assisted-side button swaps its label while busy');
     expect(_count(session, 'strokeWidth: 2.5'), 3,
-        reason:
-            'the small-spinner vocabulary appears exactly at the '
+        reason: 'the small-spinner vocabulary appears exactly at the '
             'connect button and the two file-send busy faces');
   });
 }

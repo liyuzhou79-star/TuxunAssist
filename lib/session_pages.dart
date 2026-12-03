@@ -4156,56 +4156,54 @@ class _HostSessionPageState extends State<HostSessionPage>
                       ),
                     ),
                   const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      // While owner-paused the lead action is
-                      // resume (v0.6.205); 断开连接 steps back
-                      // to the outlined slot. Both faces open
-                      // the stop menu — since v0.6.205 the
-                      // banner button freezes first and asks,
-                      // it no longer ends the session directly
-                      // (the notification's 停止共享 still does).
-                      if (_ownerPaused)
-                        FilledButton.icon(
-                          onPressed: () => _setOwnerPaused(false),
-                          icon: const Icon(Icons.play_circle),
-                          label: const Text('恢复协助'),
-                        ),
-                      if (_ownerPaused)
-                        OutlinedButton.icon(
-                          onPressed: _openStopMenu,
-                          icon: const Icon(Icons.stop_circle),
-                          label: const Text('断开连接'),
-                        )
-                      else
-                        FilledButton.icon(
-                          onPressed: _openStopMenu,
-                          icon: const Icon(Icons.stop_circle),
-                          label: const Text('断开连接'),
-                        ),
-                      OutlinedButton.icon(
-                        onPressed: _sendText,
-                        icon: const Icon(Icons.chat_bubble),
-                        label: const Text('发文字'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: fileBusy ? null : sendFile,
-                        // The up-to-60s wait for the peer's confirm
-                        // gets the connect button's busy face
-                        // (v0.6.178), not a merely greyed button.
-                        icon: fileBusy
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.5,
+                  // One row, not a Wrap (v0.6.315): the three
+                  // default buttons totalled 373dp and orphaned
+                  // the file button onto a second line. While
+                  // owner-paused the lead action is resume
+                  // (v0.6.205); 断开连接 steps back to the
+                  // outlined slot. Both faces open the stop
+                  // menu — since v0.6.205 the banner button
+                  // freezes first and asks, it no longer ends
+                  // the session directly (the notification's
+                  // 停止共享 still does).
+                  AnimatedSize(
+                    duration: motionDuration(context, 300),
+                    curve: kEmphasizedDecelerate,
+                    child: fadeSwitch(
+                      context: context,
+                      ms: 200,
+                      child: _ownerPaused
+                          ? Column(
+                              key: const ValueKey<String>('paused'),
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                FilledButton.icon(
+                                  onPressed: () => _setOwnerPaused(false),
+                                  icon: const Icon(Icons.play_circle),
+                                  label: const Text('恢复协助'),
                                 ),
-                              )
-                            : const Icon(Icons.attach_file),
-                        label: Text(fileBusy ? '等待对方确认…' : '发文件'),
-                      ),
-                    ],
+                                const SizedBox(height: 8),
+                                _hostBannerRow(
+                                  disconnect: OutlinedButton.icon(
+                                    onPressed: _openStopMenu,
+                                    style: _bannerActionStyle,
+                                    icon: const Icon(Icons.stop_circle,
+                                        size: 16),
+                                    label: const Text('断开连接'),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : _hostBannerRow(
+                              key: const ValueKey<String>('live'),
+                              disconnect: FilledButton.icon(
+                                onPressed: _openStopMenu,
+                                style: _bannerActionStyle,
+                                icon: const Icon(Icons.stop_circle, size: 16),
+                                label: const Text('断开连接'),
+                              ),
+                            ),
+                    ),
                   ),
                 ],
               ),
@@ -4306,6 +4304,58 @@ class _HostSessionPageState extends State<HostSessionPage>
           ),
         ],
       ),
+    );
+  }
+
+  // Compact banner action buttons (v0.6.315): the three default
+  // M3 icon buttons totalled 373dp and pushed the file button
+  // onto a second row on a 392dp phone; 8dp horizontal padding + 16dp
+  // icons bring the row to 261dp — one row on 328dp and 296dp
+  // content widths. Height stays 48dp; the touch target does
+  // not shrink, only the horizontal chrome does. Sits after
+  // build so the host-region ledgers still see the row's labels.
+  static const ButtonStyle _bannerActionStyle = ButtonStyle(
+    padding: WidgetStatePropertyAll<EdgeInsetsGeometry>(
+        EdgeInsets.symmetric(horizontal: 8)),
+  );
+
+  // The banner's one-row action strip (v0.6.315). The disconnect
+  // button is passed in because it is Filled while live and
+  // Outlined while owner-paused; the text and file buttons are
+  // written once here and shared by both faces.
+  Widget _hostBannerRow({Key? key, required Widget disconnect}) {
+    return Row(
+      key: key,
+      children: [
+        disconnect,
+        const SizedBox(width: 8),
+        OutlinedButton.icon(
+          onPressed: _sendText,
+          style: _bannerActionStyle,
+          icon: const Icon(Icons.chat_bubble, size: 16),
+          label: const Text('发文字'),
+        ),
+        const SizedBox(width: 8),
+        OutlinedButton.icon(
+          onPressed: fileBusy ? null : sendFile,
+          style: _bannerActionStyle,
+          // The up-to-60s wait for the peer's confirm gets the
+          // connect button's busy face (v0.6.178), not a merely
+          // greyed button. The busy label shortens (v0.6.315)
+          // so the row still fits one line; the spinner
+          // already says "waiting".
+          icon: fileBusy
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                  ),
+                )
+              : const Icon(Icons.attach_file, size: 16),
+          label: Text(fileBusy ? '等确认' : '发文件'),
+        ),
+      ],
     );
   }
 }

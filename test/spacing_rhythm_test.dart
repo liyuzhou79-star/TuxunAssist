@@ -52,12 +52,15 @@ void main() {
     // two icon rows).
     // v0.6.314 (set-PIN dialog): height 12 +2, the two
     // new gaps un-fusing its stacked fields.
+    // v0.6.315 (host banner one-row actions): height 8 +1
+    // (the paused face's gap between resume and the row),
+    // width 8 +2 (the compact row's two inner gaps).
     expect(_count('SizedBox(height: 12'), 37);
     // The lock face's three column gaps joined in v0.6.207.
     expect(_count('SizedBox(height: 16'), 21);
-    expect(_count('SizedBox(height: 8'), 31);
+    expect(_count('SizedBox(height: 8'), 32);
     expect(_count('SizedBox(height: 4'), 17);
-    expect(_count('SizedBox(width: 8'), 24);
+    expect(_count('SizedBox(width: 8'), 26);
   });
 
   test('the deliberate off-rhythm families keep their counts', () {

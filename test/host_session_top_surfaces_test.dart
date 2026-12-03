@@ -30,7 +30,8 @@ void main() {
     // Raw '断开连接' is 3 in the region: the third is a code comment.
     expect(_count("label: const Text('断开连接')"), 2);
     expect(_count('发文字'), 1);
-    expect(_count('等待对方确认…'), 1);
+    // Busy label shortened in v0.6.315 so the row fits one line.
+    expect(_count('等确认'), 1);
     expect(_count('发文件'), 1);
   });
 

@@ -33,11 +33,11 @@ void main() {
 
   test('every curve parameter is the emphasized decelerate', () {
     // fadeSwitch/dialog/entrance internals in motion.dart (2),
-    // countdown ring (1), session pages (11 after the
-    // scan-report QR dim joined in v0.6.204), main (3 curve:
+    // countdown ring (1), session pages (12 after the
+    // host banner height switch joined in v0.6.315), main (3 curve:
     // sites + the hero press ternary is counted under
     // kPressRelease above, not here).
-    expect(_count('curve: kEmphasizedDecelerate'), 17);
+    expect(_count('curve: kEmphasizedDecelerate'), 18);
   });
 
   test('animation durations route through the reduced-motion gate', () {
@@ -50,7 +50,7 @@ void main() {
     // The duration steps by role.
     expect(_count('motionDuration(context, 160)'), 1); // hero press
     expect(
-        _count('motionDuration(context, 300)'), 8); // size x5, raw switchers x3
+        _count('motionDuration(context, 300)'), 9); // size x6, raw switchers x3
     expect(_count('motionDuration(context, 600)'), 2); // smoothing twins
     // 200 appears twice as a forward duration (the two QR
     // dims) and three times as the raw switchers' reverse
@@ -62,8 +62,9 @@ void main() {
     // 200: the tabled fourteen + the scan-report visitor
     // row and the join tail-completion hint (v0.6.204) +
     // the hidden-apps icon slot and listed-state toggle (v0.6.313) +
-    // the two PIN error lines fading in (v0.6.314).
-    expect(_count('ms: 200'), 20);
+    // the two PIN error lines fading in (v0.6.314) +
+    // the host banner's paused/live face switch (v0.6.315).
+    expect(_count('ms: 200'), 21);
     expect(_count('ms: 300'), 3);
   });
 
@@ -79,7 +80,8 @@ void main() {
 
   test('the animated-widget census stays the tabled set', () {
     expect(_count('AnimatedSwitcher('), 4); // fadeSwitch internal + 3 raw
-    expect(_count('AnimatedSize('), 5);
+    // The host banner's paused/live height switch (v0.6.315).
+    expect(_count('AnimatedSize('), 6);
     expect(_count('TweenAnimationBuilder'), 2);
     // The pairing QR dim + the scan-report QR dim (v0.6.204).
     expect(_count('AnimatedOpacity('), 2);
