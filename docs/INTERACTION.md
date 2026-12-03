@@ -15160,8 +15160,49 @@ _test.dart，区域为 _SessionElapsed 类
 行同句式 2；1 秒定时器 1、mounted 守
 卫 1、dispose 取消 1。本版无行为变更。
 
+## 三阶跨面复查 #97：首页结构设计（v0.6.304）
+
+首页是一张纵向列表，按入场顺序只
+有四组：两张 hero 卡、最近一次卡
+（有记录才出现）、次级入口卡。标题
+栏只露图标加「TuxunAssist」，不做
+副标题。
+
+对照（审计结论）：
+
+- hero 卡一定义两调用：_HeroCard
+  （main:452）一处定义，两处调用
+  ——「协助别人」（support_agent、
+  primaryContainer、onTap _openJoin）
+  与「请求协助」（help_outline、
+  secondaryContainer、onTap _openHost）
+  ；标题与副标题全库各 1 处。
+- 最近一次卡一处调用：_LatestSession
+  Card 在首页 build 内只调 1 次，外
+  包 if (_latest != null)，无记录不
+  占位；行内细节归 #71 钉。
+- 次级入口卡四行一卡：ListTile 4、
+  chevron 4、分隔线 3（行间各一），
+  每行 onTap 都走 _guardedNav；四行
+  标题各在首页 1 处，目的地页标题栏
+  各 1 处（权限检查／配对演示／关于
+  ／设置，见 #78 标题成对）。
+- 入场四键各一：Entrance 4，
+  homeJoin 0ms、homeHost 60ms、
+  homeLatest 120ms、homeGroup 有记
+  录 180ms、无记录 120ms。
+
+钉账（test/home_page_surfaces_test
+.dart，区域为 HomePage 类）：hero
+定义 1、调用 2、标题 1+1、副标题
+1+1、图标 1+1；最近卡调用 1；入
+口行 4、箭头 4、分隔线 3、守卫
+onTap 4、入场键 4；标题栏 1。本版
+无行为变更。
+
 ## 落地对照（每版交付时更新）
 
+- v0.6.304 三阶跨面 #97 首页结构落地：审计确认首页只有四组（两张 hero 卡、最近一次卡、次级入口卡），hero 卡一定义两调用、标题副标题各一处，入口四行箭头四分隔线三、标题与目的地标题栏成对。新钉账 home_page_surfaces（4 测）逐项锁计数。本版无行为变更；本地门全绿后发布。
 - v0.6.303 三阶跨面 #96 会话时长显示与格式落地：审计确认计时组件一定义两调用（完整行与 compact 裸文）、格式一定义六调用、1 秒定时器带 mounted 守卫与 dispose 取消。队列订正：格式调用实为 6 处（原排 4 处漏数了分享文案两处）。新钉账 session_elapsed_surfaces（4 测）逐项锁计数。本版无行为变更；本地门全绿后发布。
 - v0.6.302 三阶跨面 #95 Shizuku 请求授权结果提示两处落地：审计确认提示函数五 case 各一句、default 空，两处调用同形各弹一次 SnackBar；Root 无提示函数是不对称有意（只返回布尔、标签翻面已够说），不改。新钉账 shizuku_request_hint_surfaces（4 测）逐项锁计数。本版无行为变更；本地门全绿后发布。
 - v0.6.301 三阶跨面 #94 诊断信息快照行落地：审计确认快照 26 行一处生成、开关行九对同形、五个标签函数只复用不重写，复制按钮标题提示各一处。队列订正：快照实为 26 行（原排 27 行是数错了）。新钉账 diagnostics_snapshot_surfaces（4 测）逐项锁计数。本版无行为变更；本地门全绿后发布。
