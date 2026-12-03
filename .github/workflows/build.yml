@@ -51,8 +51,50 @@ jobs:
         run: flutter pub get
       - name: Flutter analyze
         run: flutter analyze
+      # TEMPORARY diagnostic (v0.6.280, round 2): the main run fails
+      # exactly one Flutter test ("573 passed, 1 failed") on a tree
+      # that passes locally every time and passed six later CI runs;
+      # job logs are not downloadable, so capture the failing test
+      # name from the JSON reporter as a check annotation. The plain
+      # `flutter test` step is replaced by: JSON run (exit code kept)
+      # + annotation step + a step that fails the job on test failure.
+      # Remove after diagnosis.
       - name: Flutter test
-        run: flutter test
+        run: |
+          set +e
+          flutter test --reporter json > test-output.jsonl 2> test-stderr.txt
+          echo "TEST_EXIT=$?" >> "$GITHUB_ENV"
+      - name: Emit failing test names
+        if: always()
+        run: |
+          python3 - <<'EOF'
+          import json, os
+          names, fails = {}, []
+          try:
+              with open('test-output.jsonl') as f:
+                  for line in f:
+                      try: ev = json.loads(line)
+                      except ValueError: continue
+                      if ev.get('type') == 'testStart':
+                          t = ev.get('test', {})
+                          names[t.get('id')] = t.get('name', '?')
+                      elif ev.get('type') == 'testDone' and ev.get('result') in ('failure', 'error'):
+                          tid = ev.get('testID')
+                          if not ev.get('hidden', False):
+                              fails.append(names.get(tid, 'id=%s' % tid))
+                      elif ev.get('type') == 'error':
+                          print('::error::TEST ERROR: %s' % str(ev.get('error', ''))[:300])
+          except FileNotFoundError:
+              print('::error::no test-output.jsonl found')
+          if fails:
+              for n in fails:
+                  print('::error::FAILING TEST: %s' % n)
+          else:
+              print('::notice::no failing test in JSON output (exit=%s)' % os.environ.get('TEST_EXIT', '?'))
+          EOF
+      - name: Fail job if tests failed
+        if: always()
+        run: test "$TEST_EXIT" = "0"
       - name: Build debug APK
         run: flutter build apk --debug --target-platform android-arm64
       - name: Verify APK contents and signing
