@@ -42,12 +42,14 @@ void main() {
   test('shared rows, six calls, no switches', () {
     expect(_count('_specialRow('), 7);
     expect(_count("'请求授权'"), 2);
-    // The only "Switch" hits on the page are the
-    // fadeSwitch animation calls, not Switch widgets.
+    // Every "Switch" hit on the page is a fadeSwitch
+    // animation call, never a Switch widget.
     final lines = File('lib/main.dart').readAsLinesSync();
     final start = lines.indexWhere((l) => l.contains('class PermissionsPage'));
     final region = lines.sublist(start, 1485).join('\n');
-    expect(' Switch('.allMatches(region).length, 0);
-    expect('Switch('.allMatches(region).length, 0);
+    final switchHits = 'Switch('.allMatches(region).length;
+    final fadeHits = 'fadeSwitch('.allMatches(region).length;
+    expect(switchHits, fadeHits);
+    expect(fadeHits, greaterThan(0));
   });
 }
