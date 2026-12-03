@@ -61,8 +61,9 @@ void main() {
   test('fadeSwitch call sites use only the 200/300 steps', () {
     // 200: the tabled fourteen + the scan-report visitor
     // row and the join tail-completion hint (v0.6.204) +
-    // the hidden-apps icon slot and listed-state toggle (v0.6.313).
-    expect(_count('ms: 200'), 18);
+    // the hidden-apps icon slot and listed-state toggle (v0.6.313) +
+    // the two PIN error lines fading in (v0.6.314).
+    expect(_count('ms: 200'), 20);
     expect(_count('ms: 300'), 3);
   });
 

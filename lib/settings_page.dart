@@ -125,6 +125,7 @@ class _SettingsPageState extends State<SettingsPage>
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text('忘了 PIN 只能清应用数据重设。'),
+              const SizedBox(height: 12),
               TextField(
                 controller: first,
                 keyboardType: TextInputType.number,
@@ -136,6 +137,7 @@ class _SettingsPageState extends State<SettingsPage>
                   counterText: '',
                 ),
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: second,
                 keyboardType: TextInputType.number,
@@ -147,11 +149,17 @@ class _SettingsPageState extends State<SettingsPage>
                   counterText: '',
                 ),
               ),
-              if (mismatch)
-                const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: Text('两次输入不一致。'),
-                ),
+              fadeSwitch(
+                context: ctx,
+                ms: 200,
+                child: mismatch
+                    ? const Padding(
+                        key: ValueKey('mismatch'),
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text('两次输入不一致。'),
+                      )
+                    : const SizedBox(key: ValueKey('no-mismatch')),
+              ),
             ],
           ),
           actions: [
@@ -220,11 +228,17 @@ class _SettingsPageState extends State<SettingsPage>
                   counterText: '',
                 ),
               ),
-              if (wrong)
-                const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: Text('PIN 不对。'),
-                ),
+              fadeSwitch(
+                context: ctx,
+                ms: 200,
+                child: wrong
+                    ? const Padding(
+                        key: ValueKey('wrong'),
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text('PIN 不对。'),
+                      )
+                    : const SizedBox(key: ValueKey('no-wrong')),
+              ),
             ],
           ),
           actions: [

@@ -50,7 +50,9 @@ void main() {
     // card's section break), height 8 +1 (its title gap),
     // height 4 +1 (the annotation gap), width 8 +2 (its
     // two icon rows).
-    expect(_count('SizedBox(height: 12'), 35);
+    // v0.6.314 (set-PIN dialog): height 12 +2, the two
+    // new gaps un-fusing its stacked fields.
+    expect(_count('SizedBox(height: 12'), 37);
     // The lock face's three column gaps joined in v0.6.207.
     expect(_count('SizedBox(height: 16'), 21);
     expect(_count('SizedBox(height: 8'), 31);
