@@ -2131,7 +2131,7 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                     Text('${historySummary(_hostHistory)} · 左滑可删单条。',
                         style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 4),
-                    for (final r in _hostHistory)
+                    for (final (i, r) in _hostHistory.indexed) ...[
                       Dismissible(
                         key: ValueKey<String>(
                             'hist-${r.startedUnix}-${r.peerName}-${r.durationSeconds}'),
@@ -2176,6 +2176,13 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                               '${sessionAlertsSuffix(r)}'),
                         ),
                       ),
+                      // Divider sits outside the Dismissible
+                      // (v0.6.318, same as the recents list in
+                      // v0.6.316): a swipe must not carry it,
+                      // and a deleted row leaves no orphan line.
+                      if (i < _hostHistory.length - 1)
+                        const Divider(height: 1, indent: 16, endIndent: 16),
+                    ],
                   ],
                 ],
               ),
@@ -3095,7 +3102,7 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                     Text('${historySummary(_guestHistory)} · 左滑可删单条。',
                         style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 4),
-                    for (final r in _guestHistory)
+                    for (final (i, r) in _guestHistory.indexed) ...[
                       Dismissible(
                         key: ValueKey<String>(
                             'ghist-${r.startedUnix}-${r.peerName}-${r.durationSeconds}'),
@@ -3140,6 +3147,13 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
                               '${sessionAlertsSuffix(r)}'),
                         ),
                       ),
+                      // Divider sits outside the Dismissible
+                      // (v0.6.318, same as the recents list in
+                      // v0.6.316): a swipe must not carry it,
+                      // and a deleted row leaves no orphan line.
+                      if (i < _guestHistory.length - 1)
+                        const Divider(height: 1, indent: 16, endIndent: 16),
+                    ],
                   ],
                 ],
               ),

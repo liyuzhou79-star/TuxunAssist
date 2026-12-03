@@ -12,14 +12,17 @@ int _count(String needle) => needle.allMatches(_src()).length;
 
 void main() {
   test('both join lists interleave the indent-16 hairline', () {
-    // One literal per list; none existed in this file before.
-    expect(_count('Divider(height: 1, indent: 16, endIndent: 16)'), 2);
-    // Both loops run indexed so only between-rows dividers appear.
-    expect(_count('.indexed'), 2);
+    // One literal per list; the history sections added two
+    // more of the same form in v0.6.318, so the file total
+    // is four.
+    expect(_count('Divider(height: 1, indent: 16, endIndent: 16)'), 4);
+    // Both loops run indexed so only between-rows dividers appear;
+    // the history sections added two more .indexed loops in v0.6.318.
+    expect(_count('.indexed'), 4);
     expect(_count('if (i < _devices.length - 1)'), 1);
     expect(_count('if (i < _recents.length - 1)'), 1);
     // Divider( total in this file: two height-24 section breaks
-    // plus the two new hairlines.
-    expect(_count('Divider('), 4);
+    // plus two join hairlines plus two history hairlines.
+    expect(_count('Divider('), 6);
   });
 }
