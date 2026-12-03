@@ -14530,8 +14530,56 @@ _test.dart）：'Card(' 3（AboutPage
 $kAppVersion' 1；'关于' 1。本版
 无行为变更。
 
+## 三阶跨面复查 #82：收到的文字卡片分享／复制对设计（v0.6.289）
+
+对方发来的文字，卡上有两个
+动作：分享（走系统分享面板）
+与复制（进剪贴板，弹「已复制
+。」）。两个动作各一处定义、
+各一处调用，标签各一处；复制
+的提示句是光秃秃的「已复制。」
+——与别处带名字的复制提示
+（「配对码已复制。」×3、「诊
+断信息已复制。」×1）故意不同，
+文字卡的复制不点名，因为复制
+的就是卡上这段文字本身。
+
+对照（审计结论）：
+
+- 分享：onPressed 直调
+  NativeBridge.shareText(text)
+  一处；标签 '分享' 一处，图标
+  Icons.share 一处；全 App 的
+  shareText(text) 只有这一处（其
+  余四处分享各带自己的句子）。
+- 复制：Clipboard.setData(ClipboardData
+  (text: text)) 一处；标签 '复制'
+  一处，图标 Icons.content_copy
+  一处；成功提示是全式
+  const SnackBar(content: Text('已
+  复制。')) 一处（#66 已钉全式，
+  本版钉的是这对动作本身）。
+- 卡面：标题 '对方发来文字' 一
+  处（#66 已钉）；正文是
+  SelectableText，可选中但不自动
+  复制、不自动打开——点复制才是
+  显式动作。
+- 文件卡的 '分享文件' 是另一对
+  （#66 已钉），与文字卡这对各
+  管各的，不共用。
+
+钉账（test/received_text_actions_surfaces
+_test.dart）：'NativeBridge.shareText(text)'
+1；'Clipboard.setData(ClipboardData(text:
+text))' 1；"label: const Text('分享')" 1（文
+字卡区内）；"label: const Text('复制')" 1
+（文字卡区内）；'Icons.share' 1（区内）；
+'Icons.content_copy' 1（区内）。本版无行
+为变更。
+
 ## 落地对照（每版交付时更新）
 
+- v0.6.289 三阶跨面 #82 收到的文字卡片分享／复制对落地：审计确认文字卡的分享与复制各一处调用、标签各一处，复制提示是光秃秃的「已复制。」（与带名字的复制提示故意不同）。新钉账 received_text_actions_surfaces（4 测）逐项锁计数。本版无行为变更；本地门全绿后发布。
 - v0.6.288 三阶跨面 #81 关于页结构落地：审计确认关于页三张卡、防滥用五条要点、许可行 GPLv3 一处；版本行仍由 #13 钉死。新钉账 about_page_surfaces（4 测）逐项锁计数。本版无行为变更；本地门全绿后发布。另附：#73 设计卡一处文案订正（权限页 "Switch 三处" 实为 fadeSwitch 四处）。
 
 - v0.6.275 三阶跨面 #68 抓屏状
