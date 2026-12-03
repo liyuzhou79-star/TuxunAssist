@@ -14187,6 +14187,46 @@ _test.dart）：'PermissionsPage(' 3；
 "'可选增强'" 1；'_specialRow(' 7；
 "'请求授权'" 2。本版无行为变更。
 
+## 三阶跨面复查 #74：危险确认样式设计（v0.6.281）
+
+删记录、清记录的确认钮，一
+眼就要看得出是危险动作：
+全 App 只有一种危险确认样式，
+错误色填充；其余对话框的确认
+钮都是主色填充。样式只在一处
+定义，六处调用，改一处全处改，
+没有哪张对话框自己写危险色。
+
+对照（审计结论）：
+
+- 一定义：_destructiveConfirmStyle
+  在 session_pages.dart:56，
+  FilledButton.styleFrom，背景
+  scheme.error、前景 scheme.onError；
+  位置、文案、返回值都不变，
+  只填色不同。
+- 六调用（删除 ×3、清除 ×3）：
+  清除协助记录（房主）、删除这条
+  协助记录（房主左滑）、清除协助
+  记录（客人）、清除最近设备、
+  删除这条设备记录、删除这条协助
+  记录（客人左滑）。
+- 没有私写：全 lib 里
+  "backgroundColor: scheme.error"
+  仅一处，就在该样式内；其余
+  scheme.error 出现处都是文字
+  与图标颜色（倒计时到期的红
+  字之类），不是按钮填色。
+- 已有钉账：dialog_labels_test
+  已钉住恰好六处调用；本版再
+  从样式侧钉住一定义与无私写。
+
+钉账（test/destructive_confirm_style
+_test.dart）："_destructiveConfirmStyle(" 7
+（一定义六调用）；"FilledButton.styleFrom"
+在该样式内 1；"backgroundColor: scheme.error"
+全 lib 仅 1。本版无行为变更。
+
 ## 落地对照（每版交付时更新）
 
 - v0.6.275 三阶跨面 #68 抓屏状
