@@ -17433,6 +17433,25 @@ _shareCode 的三元两支各
 
 钉账（test/assist_other_wording_surfaces_test.dart）：总数 6；「'协助别人'」×3（467/320/2770）；设置行 ×1（392，由 #166 钉过）；「只清除这台手机上「你协助别人」的记录。」×1（2287）；「tapping 协助别人 by hand」×1（main 177，本版新钉）。本版无行为变更、无界面变更、无动画变更。
 
+## 三阶跨面复查 #178：返回句式设计（v0.6.391）
+
+全库「返回」3 处。返回只说一件事：回到手动输入那一步（扫码失败时的退路）。
+
+分组：
+
+- 扫码失败提示 ×1：session_pages:3208 '相机打不开，可以先返回手动输入。'——相机打不开时，告诉用户还能回手动输入。
+- 返回按钮 ×1：session_pages:3392 child: const Text('返回手动输入')——点一下回到手动输入。
+- 快捷键按钮 ×1：session_pages:5257 label: const Text('返回')——控制端快捷操作条里的返回键。
+
+对照（审计结论）：
+
+- 总数 3 = 提示 1 + 按钮 2；三处各在一行，没有一行 2 处。
+- 「返回手动输入」×2 是同一条退路的两种面：3208 是提示句（相机打不开时告诉你能回去），3392 是按钮（点一下就回去）；5257 的「返回」是另一件事——控制端的返回键（按一下等于手机返回键），不是回手动输入。
+- 本版 3 处全是已钉过的：3208 由 scanner_error/scanner_surfaces/permission_wording/camera_wording 钉过，3392 由 scanner_surfaces/input_wording 钉过，5257 由 shortcut_keys_surfaces 钉过；本版只做总数复核，不重钉、不改文案。
+- 无漂移、无行为变更。
+
+钉账（test/return_wording_surfaces_test.dart）：总数 3；「返回手动输入」×2；「相机打不开，可以先返回手动输入。」×1；label: const Text('返回') ×1；分项钉在 scanner_error/scanner_surfaces/permission_wording/camera_wording/input_wording/shortcut_keys_surfaces，本版不重复钉。本版无行为变更、无界面变更、无动画变更。
+
 ## 三阶跨面复查 #177：版本句式设计（v0.6.390）
 
 全库「版本」4 处。版本只说两件事：本 App 的版本号，和 Shizuku 的版本新旧。
@@ -17451,6 +17470,8 @@ _shareCode 的三元两支各
 - 无漂移、无行为变更。
 
 钉账（test/version_wording_surfaces_test.dart）：总数 4；本版版本 ×2（「版本 $kAppVersion」×1 + 「版本：$kAppVersion」×1）；Shizuku 版本 ×2（「Shizuku 版本太旧」×1 + 「和 Shizuku 版本有关」×1）；其中本版新钉：1020 整句「没启动成功，可能和 Shizuku 版本有关。」×1。本版无行为变更、无界面变更、无动画变更。
+
+- v0.6.390 三阶跨面 #177 版本句式落地：审计确认全库「版本」4 处、无缺口——版本只说两件事：本 App 的版本号，和 Shizuku 的版本新旧。本版版本 2 处（设置页、关于页各一行，同一个 kAppVersion）、Shizuku 版本 2 处（太旧了要更新、启动失败可能和版本有关）。本版新钉 1 处：启动失败那句此前从未被钉过；其余 3 处此前已被钉过，只做核对。本地门全绿后发布（998 Dart + 19 Rust，analyze 干净）。新钉账 version_wording_surfaces（3 测）逐项锁总数与两组分法。本版无行为变更；本地门全绿后发布。
 
 ## 三阶跨面复查 #176：设置句式设计（v0.6.389）
 
