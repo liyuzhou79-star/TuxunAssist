@@ -17433,6 +17433,25 @@ _shareCode 的三元两支各
 
 钉账（test/assist_other_wording_surfaces_test.dart）：总数 6；「'协助别人'」×3（467/320/2770）；设置行 ×1（392，由 #166 钉过）；「只清除这台手机上「你协助别人」的记录。」×1（2287）；「tapping 协助别人 by hand」×1（main 177，本版新钉）。本版无行为变更、无界面变更、无动画变更。
 
+## 三阶跨面复查 #176：设置句式设计（v0.6.389）
+
+全库「设置」4 处。设置只说两件事：设置页这个地方，和把某项设置好。
+
+分组：
+
+- 名词页名 ×2：main:396 首页入口行 title: const Text('设置') + settings_page:405 设置页 AppBar 标题 const Text('设置')。
+- 动词 ×2：settings_page:124 标题 const Text('设置 PIN') + main:1219 按钮 const Text('打开无障碍设置')。
+
+对照（审计结论）：
+
+- 总数 4 = 名词 2 + 动词 2；四处各在一行，没有一行 2 处。
+- 名词与动词分得清：396/405 的「设置」是页名（点进去是设置页），124 是给 PIN 起个名（设置 PIN 这件事），1219 是请用户去把无障碍打开（打开无障碍设置这个动作）。
+- 「设置」从来不是设置项本身的开关文案：开关在设置页里用的是各自的名字（保持屏幕常亮、应用锁等），「设置」只出现在入口、页标题、PIN 标题和这一个按钮上。
+- 本版 4 处全是已钉过的：396/405 由 home_group_entries/home_page_surfaces/appbar_titles 钉过，124 由 dialog_title_surfaces 钉过，1219 由 open_wording 钉过；本版只做总数复核，不重钉、不改文案。
+- 无漂移、无行为变更。
+
+钉账（test/settings_wording_surfaces_test.dart）：总数 4；页名 const Text('设置') ×2；「设置 PIN」×1；「打开无障碍设置」×1；分项钉在 home_group_entries/home_page_surfaces/appbar_titles/dialog_title_surfaces/open_wording，本版不重复钉。本版无行为变更、无界面变更、无动画变更。
+
 ## 三阶跨面复查 #175：祈使请句式设计（v0.6.388）
 
 全库裸「请」19 处（raw「请」×33 减「请求」×14）。请只说一件事：请对方/请用户做下一步。
@@ -17455,6 +17474,8 @@ _shareCode 的三元两支各
 - 无漂移、无行为变更。
 
 钉账（test/imperative_please_wording_surfaces_test.dart）：总数 19（raw「请」33 − 「请求」14）；请重新生成 ×7；请对方重新生成 ×3；失效句 ×5；请确认 ×2；请让 ×1；Shizuku 三句各 ×1；请填写 ×1；请输入 ×1；请牢记 ×1；分项钉在 regenerate/pairing_verify/expired/locked/reject_text/connect_failure/consent/shizuku_request_hint/join_connect_wait/address/input/end/fraud_warning，本版不重复钉。本版无行为变更、无界面变更、无动画变更。
+
+- v0.6.388 三阶跨面 #175 祈使请句式落地：审计确认全库裸「请」19 处、无缺口——请只说一件事：请对方/请用户做下一步。重新生成 7 处（失效句 ×5 是五处共用句）、请对方重新生成 3 处、请确认 2 处、请让 1 处、Shizuku 三句各 1 处、请填写/请输入/请牢记各 1 处。19 处此前已被各分面测试逐行钉过，本版只做总数复核。本地门全绿后发布（992 Dart + 19 Rust，analyze 干净）。新钉账 imperative_please_wording_surfaces（3 测）逐项锁总数与分组。本版无行为变更；本地门全绿后发布。
 
 ## 三阶跨面复查 #174：采集句式设计（v0.6.387）
 
