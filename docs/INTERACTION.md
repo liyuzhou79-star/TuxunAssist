@@ -17433,6 +17433,29 @@ _shareCode 的三元两支各
 
 钉账（test/assist_other_wording_surfaces_test.dart）：总数 6；「'协助别人'」×3（467/320/2770）；设置行 ×1（392，由 #166 钉过）；「只清除这台手机上「你协助别人」的记录。」×1（2287）；「tapping 协助别人 by hand」×1（main 177，本版新钉）。本版无行为变更、无界面变更、无动画变更。
 
+## 三阶跨面复查 #175：祈使请句式设计（v0.6.388）
+
+全库裸「请」19 处（raw「请」×33 减「请求」×14）。请只说一件事：请对方/请用户做下一步。
+
+分组：
+
+- 请重新生成 ×7：countdown:150 + session_pages:816/1763 + main:690/691/692/748——失效句 ×5（150/816/1763/691/748）+ 锁定句 ×1（690）+ 已用过句 ×1（692）。
+- 请对方重新生成 ×3：session_pages:713/715/717——锁定、过期、已用过各一。
+- 请确认 ×2：lan_session:266 连接失败句 + session_pages:1339 收到请求句。
+- 请让 ×1：lan_session:250 对方没有回应句。
+- Shizuku ×3：native_bridge:651 请去授权 + 657 请先更新 + 659 请稍后再试。
+- 请填写 ×1：session_pages:2598；请输入 ×1：session_pages:2722；请牢记 ×1：main:584。
+
+对照（审计结论）：
+
+- 总数 19 = 7+3+2+1+3+1+1+1；三行一行 2 处（lan_session:250/266、session_pages:1339 各含一个「请求」里的请 + 一个裸请），raw「请」×33 = 裸 19 + 「请求」×14。
+- 请只请下一步：重新生成（码坏了请重出一个）、确认（请确认前提/同不同意）、Shizuku 三句（请去授权、请先更新、请稍后再试）、填写/输入/牢记各一。主语分得清：请重新生成是请自己（本机码坏了），请对方重新生成是请对方，250 是请本机用户让对方在请求卡上点同意，266 是请本机用户确认前提。
+- 失效句 ×5 是全库唯一一句写在五处的地方（#80/#101 已定为共用句式，过期在哪出现都同一句），与 #109 的结论一致。
+- 本版 19 处全是已钉过的：重新生成组由 regenerate/pairing_verify/expired/locked 钉过，请对方重新生成组由 regenerate/pairing_verify/reject_text 钉过，请确认由 connect_failure/consent 钉过，请让由 connect_failure 钉过，Shizuku 三句由 shizuku_request_hint 钉过，请填写/请输入/请牢记由 join_connect_wait/address/input/end/fraud_warning 钉过；本版只做总数复核，不重钉、不改文案。
+- 无漂移、无行为变更。
+
+钉账（test/imperative_please_wording_surfaces_test.dart）：总数 19（raw「请」33 − 「请求」14）；请重新生成 ×7；请对方重新生成 ×3；失效句 ×5；请确认 ×2；请让 ×1；Shizuku 三句各 ×1；请填写 ×1；请输入 ×1；请牢记 ×1；分项钉在 regenerate/pairing_verify/expired/locked/reject_text/connect_failure/consent/shizuku_request_hint/join_connect_wait/address/input/end/fraud_warning，本版不重复钉。本版无行为变更、无界面变更、无动画变更。
+
 ## 三阶跨面复查 #174：采集句式设计（v0.6.387）
 
 全库「采集」3 处。采集只说一件事：抓屏那件事启动了/正在抓。
@@ -17448,6 +17471,8 @@ _shareCode 的三元两支各
 - 本版新钉 1 处（983 启动句）：1170 行已由 #173 帧 钉过（核对、不重钉 帧，只钉 采集）。无漂移、无行为变更。
 
 钉账（test/capture_wording_surfaces_test.dart）：总数 3；「采集已启动。」×1；「采集中」×1；「已采集」×1；其中本版新钉：983 启动句整行。本版无行为变更、无界面变更、无动画变更。
+
+- v0.6.387 三阶跨面 #174 采集句式落地：审计确认全库「采集」3 处、无缺口——采集就是抓屏：启动句 1 处、实时计数行 2 处。点了开始、系统同意了，采集就启动了；正在抓时，诊断卡上实时报已采了多少帧。本地门全绿后发布（989 Dart + 19 Rust，analyze 干净）。新钉账 capture_wording_surfaces（3 测）逐项锁计数，补钉 1 处此前从未被钉过的启动句。本版无行为变更；本地门全绿后发布。
 
 ## 三阶跨面复查 #173：帧句式设计（v0.6.386）
 
