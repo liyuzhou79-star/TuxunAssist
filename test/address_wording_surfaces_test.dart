@@ -1,12 +1,13 @@
 // v0.6.345 third-order cross-surface pass #133: the '地址'
-// wording — 12 occurrences. Address means only one thing:
+// wording — 14 occurrences. Address means only one thing:
 // the other phone's LAN address — either the one typed in,
 // or this device's own address being read out. '对方' only
 // qualifies the address the guest must type (2582, 2958);
 // this device's own address never says 对方 (diagnostics,
 // share text). The 2586 sentence is the only one carrying
 // 地址 twice: the field name (地址格式) and the format
-// standard (IP 地址).
+// standard (IP 地址). v0.6.353 adds a second twice-carrier:
+// the unreachable triage sentence ('地址可能变了' + '新搜到的地址').
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -22,8 +23,8 @@ int _count(String region, String needle) =>
     needle.allMatches(region).length;
 
 void main() {
-  test('total: 12 地址 across the library', () {
-    expect(_count(_lib(), '地址'), 12);
+  test('total: 14 地址 across the library', () {
+    expect(_count(_lib(), '地址'), 14);
   });
 
   test('discovery empty-state loop: one shared tail, three states', () {
@@ -55,5 +56,16 @@ void main() {
       1,
     );
     expect(_count(src, '对方地址（如 192.168.1.23）'), 1);
+  });
+
+  test('unreachable triage sentence carries 地址 twice (v0.6.353)', () {
+    final src = _lib();
+    expect(
+      _count(
+        src,
+        '找不到对方那台手机：地址可能变了，或者两台不在同一个网。让对方回到“请求协助”页，点「重新搜索」，按新搜到的地址再连。',
+      ),
+      1,
+    );
   });
 }

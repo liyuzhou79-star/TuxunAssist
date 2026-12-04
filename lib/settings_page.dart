@@ -5,6 +5,7 @@ import 'app_lock.dart';
 import 'app_settings.dart';
 import 'hidden_apps_page.dart';
 import 'history.dart';
+import 'lan_session.dart';
 import 'main.dart';
 import 'motion.dart';
 import 'native_bridge.dart';
@@ -378,6 +379,10 @@ class _SettingsPageState extends State<SettingsPage>
       '广播错误码：${nsd['hostError'] ?? '无'}',
       '发现状态：${nsd['discoveryState'] ?? '未知'}',
       '发现错误码：${nsd['discoveryError'] ?? '无'}',
+      // The last join-page connect failure kind (v0.6.353):
+      // process-memory only, kind only — never a peer name,
+      // address or time — so it stays own-device state.
+      '上次连接失败：${LastConnectFailure.label ?? '无'}',
       '抓屏服务：${capture['running'] == true ? '运行中' : '未运行'}',
       '抓屏帧数：${capture['frames'] ?? 0}',
       '上次停止原因：${captureStopReasonLabel(capture['stopReason'])}',

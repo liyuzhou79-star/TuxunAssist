@@ -44,6 +44,8 @@ void main() {
   test('the phase comes from one flag flipped only after hello', () {
     final src = _sessionPages();
     expect(_count(src, 'awaitingDecision = true'), 1);
-    expect(_count(src, 'awaitingDecision: awaitingDecision'), 1);
+    // One flag, two consumers since v0.6.353: the diagnostics
+    // record call and the wording call both read it.
+    expect(_count(src, 'awaitingDecision: awaitingDecision'), 2);
   });
 }

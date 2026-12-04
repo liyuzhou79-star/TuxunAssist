@@ -1,11 +1,13 @@
 // v0.6.340 third-order cross-surface pass #128: the '搜索'
-// wording — 9 occurrences. Search means only discovering
+// wording — 10 occurrences. Search means only discovering
 // devices: finding nearby devices, how the search is going,
 // what to do when it fails. It never means searching files
 // or records. It pairs with 广播 (#129): search looks inward
 // for others, broadcast announces this device outward, and
 // the two pure functions are twins. The failedFinal sentence
 // names the 重新搜索 button, and the button performs it.
+// v0.6.353 adds the tenth: the unreachable triage sentence
+// quotes the 重新搜索 button too.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -21,8 +23,8 @@ int _count(String region, String needle) =>
     needle.allMatches(region).length;
 
 void main() {
-  test('total: 9 搜索 across the library', () {
-    expect(_count(_lib(), '搜索'), 9);
+  test('total: 10 搜索 across the library', () {
+    expect(_count(_lib(), '搜索'), 10);
   });
 
   test('discoveryStatusText: three states, four occurrences', () {
@@ -35,8 +37,9 @@ void main() {
     expect(_count(src, r"'正在搜索 · 已发现 $foundCount 台'"), 1);
     // 355 + 358 + the empty line 405.
     expect(_count(src, '搜索失败'), 3);
-    // Quoted in the failedFinal sentence + the button label.
-    expect(_count(src, '重新搜索'), 2);
+    // Quoted in the failedFinal sentence + the button label +
+    // the v0.6.353 unreachable triage sentence.
+    expect(_count(src, '重新搜索'), 3);
   });
 
   test('discoveryEmptyText: three lines, one manual way back each', () {

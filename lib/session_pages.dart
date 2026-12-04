@@ -1777,6 +1777,22 @@ class _HostPageState extends State<HostPage> with WidgetsBindingObserver {
                             },
                           ),
                   ),
+                  // A dead listener must not hide behind a
+                  // live-looking code (v0.6.353): the status
+                  // card below already says the listen failed,
+                  // but the big code above it reads as usable
+                  // — this line says so right under the code.
+                  // It quotes the retry button's name exactly,
+                  // and takes the status line's plain face: no
+                  // fresh TextStyle here, the text-style census
+                  // pins seven literals.
+                  if (_listenFailed)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: Text(
+                        '监听没起来，这个码现在连不上，先点下面的「重新开启监听」。',
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   // Two deliberate rows, not a Wrap (v0.6.317):
                   // five default buttons flowed 2+3 on a 392dp
@@ -2710,6 +2726,18 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
       await _reloadGuestHistory();
     } catch (e) {
       await channel?.destroy();
+      // Record the kind for the diagnostics snapshot
+      // (v0.6.353): the message line scrolls away, the
+      // snapshot keeps the kind readable. Recorded even
+      // when this page is already gone — the failure
+      // still happened on this phone.
+      LastConnectFailure.record(
+        awaitingDecision: awaitingDecision,
+        isTimeout: e is TimeoutException,
+        isStreamClosed: e is StateError,
+        connectErrorCode:
+            e is SocketException ? e.osError?.errorCode : null,
+      );
       if (mounted) {
         setState(() {
           _connecting = false;
@@ -2720,12 +2748,16 @@ class _JoinPageState extends State<JoinPage> with WidgetsBindingObserver {
           // would send them debugging a healthy one; a
           // reply stream that closed empty in that phase
           // is a vanished peer (v0.6.78). The connect
-          // phase keeps the generic text, where that
-          // advice is correct.
+          // phase triages by the socket error code since
+          // v0.6.353 (refused / timed out / unreachable),
+          // so each death gets the debugging step that
+          // fits it instead of one generic sentence.
           _message = connectFailureText(
             isTimeout: e is TimeoutException,
             isStreamClosed: e is StateError,
             awaitingDecision: awaitingDecision,
+            connectErrorCode:
+                e is SocketException ? e.osError?.errorCode : null,
           );
         });
       }

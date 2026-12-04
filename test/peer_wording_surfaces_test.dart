@@ -1,5 +1,7 @@
 // v0.6.325 third-order cross-surface pass #112: the '对方'
-// wording — 74 occurrences, 54 distinct sentences. Most live in
+// wording — 82 occurrences, 60 distinct sentences (74 / 54
+// before v0.6.353 added 6: three connect-failure triage
+// sentences + three short diagnostics labels). Most live in
 // single-source pure functions in lan_session.dart; the shared
 // sentences are pinned with their reasons: the waiting line is
 // one status slot with four writers (3 inline + 1 pure fn),
@@ -22,8 +24,8 @@ int _count(String region, String needle) =>
     needle.allMatches(region).length;
 
 void main() {
-  test('total: 74 对方 across the library', () {
-    expect(_count(_lib(), '对方'), 74);
+  test('total: 82 对方 across the library', () {
+    expect(_count(_lib(), '对方'), 82);
   });
 
   test('pure functions: each sentence once', () {
@@ -38,6 +40,12 @@ void main() {
       '无障碍未开启，但对方可经 Shizuku 操作。',
       '无障碍未开启，对方只能看。',
       '对方已取消连接。',
+      '对方那台手机没在监听：它可能已经离开了“请求协助”页面，或者那页的监听没起来。让对方回到那页、看一眼有没有报监听没启动，再试一次。',
+      '连接超时：网络把连接拦住了。先确认两台手机连的是同一个 Wi-Fi（别一个 2.4G、一个 5G，也别一台走了移动数据），再让对方回到“请求协助”页重试。',
+      '找不到对方那台手机：地址可能变了，或者两台不在同一个网。让对方回到“请求协助”页，点「重新搜索」，按新搜到的地址再连。',
+      "label = '对方没回应';",
+      "label = '对方已断开';",
+      "label = '找不到对方';",
     ]) {
       expect(_count(src, s), 1, reason: s);
     }

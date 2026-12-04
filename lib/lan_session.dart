@@ -229,13 +229,22 @@ bool livenessStandDown({
 /// proves the phones reached each other — the host
 /// simply did not answer — and a reply stream that
 /// closes empty in that phase means the host went away
-/// mid-decision. Anything in the connect phase (before
-/// the hello went out) keeps the generic reachability
-/// text, where that advice is the right debugging step.
+/// mid-decision. The connect phase (before the hello
+/// went out) used to keep one generic reachability text
+/// for every death; since v0.6.353 it triages by the
+/// SocketException's OS error code (a typed value, never
+/// the message text): 111 refused means nothing is
+/// listening on the far end, 110 timed out means the
+/// network black-holed the attempt, 101/113 unreachable
+/// means the address is stale or the phones are not on
+/// the same network. Anything else keeps the generic
+/// text, so a code this table does not know degrades to
+/// the old wording instead of a wrong one.
 String connectFailureText({
   required bool isTimeout,
   required bool isStreamClosed,
   required bool awaitingDecision,
+  int? connectErrorCode,
 }) {
   if (awaitingDecision && isTimeout) {
     return '对方没有回应：请让对方在请求卡上点“同意”，然后再试一次。';
@@ -243,7 +252,49 @@ String connectFailureText({
   if (awaitingDecision && isStreamClosed) {
     return '对方已断开连接。';
   }
+  if (!awaitingDecision) {
+    if (connectErrorCode == 111) {
+      return '对方那台手机没在监听：它可能已经离开了“请求协助”页面，或者那页的监听没起来。让对方回到那页、看一眼有没有报监听没启动，再试一次。';
+    }
+    if (connectErrorCode == 110) {
+      return '连接超时：网络把连接拦住了。先确认两台手机连的是同一个 Wi-Fi（别一个 2.4G、一个 5G，也别一台走了移动数据），再让对方回到“请求协助”页重试。';
+    }
+    if (connectErrorCode == 101 || connectErrorCode == 113) {
+      return '找不到对方那台手机：地址可能变了，或者两台不在同一个网。让对方回到“请求协助”页，点「重新搜索」，按新搜到的地址再连。';
+    }
+  }
   return '连接失败：请确认两台手机在同一个局域网，对方正停留在“请求协助”页面。';
+}
+
+/// The last join-page connect failure kind (v0.6.353),
+/// process-memory only: the diagnostics snapshot reads
+/// it, so a failure stays readable after the message
+/// line scrolled away. Only the kind is kept — never a
+/// peer name, address or time — so it stays own-device
+/// state like the rest of the snapshot.
+class LastConnectFailure {
+  static String? label;
+
+  static void record({
+    required bool awaitingDecision,
+    required bool isTimeout,
+    required bool isStreamClosed,
+    required int? connectErrorCode,
+  }) {
+    if (awaitingDecision && isTimeout) {
+      label = '对方没回应';
+    } else if (awaitingDecision && isStreamClosed) {
+      label = '对方已断开';
+    } else if (connectErrorCode == 111) {
+      label = '拒连（111）';
+    } else if (connectErrorCode == 110) {
+      label = '超时（110）';
+    } else if (connectErrorCode == 101 || connectErrorCode == 113) {
+      label = '找不到对方';
+    } else {
+      label = '原因不明';
+    }
+  }
 }
 
 /// Parse a scanned pairing QR payload (v0.6.50). Returns the

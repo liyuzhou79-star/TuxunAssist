@@ -1,10 +1,12 @@
 // v0.6.332 third-order cross-surface pass #120: the '断开'
-// wording — 12 occurrences. Disconnect means only the connection
+// wording — 13 occurrences. Disconnect means only the connection
 // itself going away: the peer is gone, or the user taps the action
 // that ends it. It never swaps with '停止' (an action stopping)
 // or '结束' (the session being over). The host's two banner
 // buttons open the stop menu (freeze first, since v0.6.205); the
-// controller's button and icon disconnect directly.
+// controller's button and icon disconnect directly. v0.6.353 adds
+// the thirteenth: the diagnostics label '对方已断开' for a
+// connect-phase refusal (no hello ever arrived).
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -20,8 +22,8 @@ int _count(String region, String needle) =>
     needle.allMatches(region).length;
 
 void main() {
-  test('total: 12 断开 across the library', () {
-    expect(_count(_lib(), '断开'), 12);
+  test('total: 13 断开 across the library', () {
+    expect(_count(_lib(), '断开'), 13);
   });
 
   test('pure function: peer disconnected, twice', () {
@@ -50,5 +52,11 @@ void main() {
     expect(_count(src, '画面几秒没更新：可能屏幕没变化，也可能已断开。'), 1);
     expect(_count(src, '断开连接 button and by the floating bar'), 1);
     expect(_count(src, '断开连接 steps back to the'), 1);
+  });
+
+  test('diagnostics label: peer refused, once (v0.6.353)', () {
+    // Bare '对方已断开' would also match inside '对方已断开连接。'
+    // (x2), so the label is pinned with its assignment form.
+    expect(_count(_lib(), "label = '对方已断开';"), 1);
   });
 }

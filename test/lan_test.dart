@@ -291,6 +291,101 @@ void main() {
         generic);
   });
 
+  test('connectFailureText connect phase triages by socket errno', () {
+    // v0.6.353: a refused connect means nothing listens
+    // on the far end, a timed-out one means the network
+    // black-holed the attempt, an unreachable one means
+    // the address is stale or the phones are not on the
+    // same network. Each gets the debugging step that
+    // fits it; an unknown code or no code keeps the old
+    // generic text, and a code never overrides the
+    // decision phase (the phones demonstrably reached
+    // each other there).
+    expect(
+        connectFailureText(
+            isTimeout: false,
+            isStreamClosed: false,
+            awaitingDecision: false,
+            connectErrorCode: 111),
+        '对方那台手机没在监听：它可能已经离开了“请求协助”页面，或者那页的监听没起来。让对方回到那页、看一眼有没有报监听没启动，再试一次。');
+    expect(
+        connectFailureText(
+            isTimeout: false,
+            isStreamClosed: false,
+            awaitingDecision: false,
+            connectErrorCode: 110),
+        '连接超时：网络把连接拦住了。先确认两台手机连的是同一个 Wi-Fi（别一个 2.4G、一个 5G，也别一台走了移动数据），再让对方回到“请求协助”页重试。');
+    expect(
+        connectFailureText(
+            isTimeout: false,
+            isStreamClosed: false,
+            awaitingDecision: false,
+            connectErrorCode: 101),
+        '找不到对方那台手机：地址可能变了，或者两台不在同一个网。让对方回到“请求协助”页，点「重新搜索」，按新搜到的地址再连。');
+    expect(
+        connectFailureText(
+            isTimeout: false,
+            isStreamClosed: false,
+            awaitingDecision: false,
+            connectErrorCode: 113),
+        '找不到对方那台手机：地址可能变了，或者两台不在同一个网。让对方回到“请求协助”页，点「重新搜索」，按新搜到的地址再连。');
+    const generic = '连接失败：请确认两台手机在同一个局域网，对方正停留在“请求协助”页面。';
+    expect(
+        connectFailureText(
+            isTimeout: false,
+            isStreamClosed: false,
+            awaitingDecision: false,
+            connectErrorCode: 1),
+        generic);
+    expect(
+        connectFailureText(
+            isTimeout: false,
+            isStreamClosed: false,
+            awaitingDecision: false),
+        generic);
+    expect(
+        connectFailureText(
+            isTimeout: true,
+            isStreamClosed: false,
+            awaitingDecision: true,
+            connectErrorCode: 111),
+        '对方没有回应：请让对方在请求卡上点“同意”，然后再试一次。');
+  });
+
+  test('LastConnectFailure records only the kind', () {
+    LastConnectFailure.record(
+        awaitingDecision: false,
+        isTimeout: false,
+        isStreamClosed: false,
+        connectErrorCode: 111);
+    expect(LastConnectFailure.label, '拒连（111）');
+    LastConnectFailure.record(
+        awaitingDecision: false,
+        isTimeout: false,
+        isStreamClosed: false,
+        connectErrorCode: 110);
+    expect(LastConnectFailure.label, '超时（110）');
+    LastConnectFailure.record(
+        awaitingDecision: false,
+        isTimeout: false,
+        isStreamClosed: false,
+        connectErrorCode: 113);
+    expect(LastConnectFailure.label, '找不到对方');
+    LastConnectFailure.record(
+        awaitingDecision: true,
+        isTimeout: true,
+        isStreamClosed: false,
+        connectErrorCode: null);
+    expect(LastConnectFailure.label, '对方没回应');
+    LastConnectFailure.record(
+        awaitingDecision: false,
+        isTimeout: false,
+        isStreamClosed: false,
+        connectErrorCode: null);
+    expect(LastConnectFailure.label, '原因不明');
+    LastConnectFailure.label = null;
+  });
+
   test('discoveryStatusText separates retrying from gave-up', () {
     expect(discoveryStatusText('searching', 0, 0), '正在搜索 · 已发现 0 台');
     expect(discoveryStatusText('searching', 0, 2), '正在搜索 · 已发现 2 台');

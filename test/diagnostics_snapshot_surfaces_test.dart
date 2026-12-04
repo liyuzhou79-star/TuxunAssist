@@ -1,6 +1,7 @@
 // v0.6.301 third-order cross-surface pass #94: the diagnostics
-// snapshot — 26 own-device lines built in one place, read fresh
-// every time. Nine on/off lines share one ternary shape; five label
+// snapshot — 27 own-device lines built in one place, read fresh
+// every time (26 before v0.6.353 added the last-failure line).
+// Nine on/off lines share one ternary shape; five label
 // functions are reused, never rewritten; copy button, title and
 // copied-feedback each appear once.
 import 'dart:io';
@@ -25,12 +26,12 @@ int _count(String region, String needle) =>
     needle.allMatches(region).length;
 
 void main() {
-  test('snapshot: 26 lines, one builder, one call', () {
+  test('snapshot: 27 lines, one builder, one call', () {
     final lines = _snapshotLinesRegion()
         .split('\n')
         .where((l) => l.startsWith("      '"))
         .length;
-    expect(lines, 26);
+    expect(lines, 27);
     final lib = File('lib/settings_page.dart').readAsStringSync();
     expect(_count(lib, '_copyDiagnostics'), 2);
   });

@@ -1,6 +1,6 @@
 // v0.6.321 third-order cross-surface pass #108: the failure
-// wording — '失败' ×17 across the library, in four groups:
-// 13 user-visible (11 distinct sentences), 2 Rust exception
+// wording — '失败' ×18 across the library, in four groups:
+// 14 user-visible (12 distinct sentences), 2 Rust exception
 // sentences, 2 doc-comment mentions. Every failure sentence has
 // exactly one exit; no two failure sentences share an exit, and
 // no exit emits both a failure and a success sentence. The
@@ -10,6 +10,8 @@
 // the three one-offs are the failure arms of success/failure
 // ternaries. The two Rust sentences are FFI-layer StateErrors
 // caught by the fallback logic, never shown in any snackbar.
+// v0.6.353 added the 18th: the diagnostics snapshot's
+// '上次连接失败' line (a label, not a failure exit).
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -25,8 +27,8 @@ int _count(String region, String needle) =>
     needle.allMatches(region).length;
 
 void main() {
-  test('total: 17 失败 across the library', () {
-    expect(_count(_lib(), '失败'), 17);
+  test('total: 18 失败 across the library', () {
+    expect(_count(_lib(), '失败'), 18);
   });
 
   test('NSD pure functions: five failure sentences, once each', () {
@@ -55,6 +57,7 @@ void main() {
     expect(_count(src, '未同意或启动失败。'), 1);
     expect(_count(src, '测试点击发送失败。'), 1);
     expect(_count(src, '连接失败：请确认两台手机在同一个局域网'), 1);
+    expect(_count(src, '上次连接失败：'), 1);
   });
 
   test('Rust exception sentences stay inside the FFI layer', () {

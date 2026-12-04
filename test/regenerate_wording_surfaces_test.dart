@@ -1,13 +1,16 @@
 // v0.6.322 third-order cross-surface pass #109: the '重新'
-// wording — 20 occurrences in five action groups: regenerate 13,
-// re-search 2, re-broadcast 2, re-listen 1, restart 2. Each group
+// wording — 22 occurrences in five action groups: regenerate 13,
+// re-search 3, re-broadcast 2, re-listen 2, restart 2. Each group
 // has exactly one entry function. The one deliberate exception to
 // "one place" is the expired-code sentence, written identically in
 // 5 places (#80/#101 pinned it as shared wording, so the user
 // hears the same sentence wherever expiry shows up). Button labels
 // match the button names quoted inside the failure sentences.
 // User-tappable retries are buttons; system auto-retry only shows
-// up in status lines that name the manual button.
+// up in status lines that name the manual button. v0.6.353 adds
+// the two new quotes: the unreachable triage sentence quotes the
+// 重新搜索 button, and the dead-listener warning under the host
+// code quotes the 重新开启监听 button.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -23,8 +26,8 @@ int _count(String region, String needle) =>
     needle.allMatches(region).length;
 
 void main() {
-  test('total: 20 重新 across the library', () {
-    expect(_count(_lib(), '重新'), 20);
+  test('total: 22 重新 across the library', () {
+    expect(_count(_lib(), '重新'), 22);
   });
 
   test('regenerate: 13, with the expired sentence shared five times', () {
@@ -42,15 +45,19 @@ void main() {
 
   test('re-search and re-broadcast: button plus the quoted name', () {
     final src = _lib();
-    expect(_count(src, '重新搜索'), 2);
+    // The third 重新搜索 is the v0.6.353 unreachable triage
+    // sentence quoting the button.
+    expect(_count(src, '重新搜索'), 3);
     expect(_count(src, '重新广播'), 2);
     expect(_count(src, "label: const Text('重新搜索')"), 1);
     expect(_count(src, "label: const Text('重新广播')"), 1);
   });
 
-  test('re-listen once, restart pair once each', () {
+  test('re-listen twice: button plus the dead-listener warning', () {
     final src = _lib();
-    expect(_count(src, '重新开启监听'), 1);
+    // The second 重新开启监听 is the v0.6.353 warning under the
+    // host code, quoting the button exactly.
+    expect(_count(src, '重新开启监听'), 2);
     expect(_count(src, '共享已被系统停止，点按钮重新开始。'), 1);
     expect(_count(src, '对方的屏幕共享被系统暂停，等对方重新开始。'), 1);
   });

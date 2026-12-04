@@ -1,10 +1,12 @@
 // v0.6.350 third-order cross-surface pass #138: the '开启'
-// wording — 35 occurrences. Enable means only one thing:
+// wording — 36 occurrences. Enable means only one thing:
 // a switch or permission being in the on state. State and
 // action stay apart: 22 occurrences are the 已开启/未开启
 // state-word pairs (11 ternary lines), 4 are the a11y
 // status sentences, 2 are the broadcast switch lines —
-// all state. Only 3 are actions ('去开启' / '重新开启').
+// all state. Only 4 are actions ('去开启' / '重新开启'):
+// the re-listen button is quoted once more by the v0.6.353
+// dead-listener warning under the host code.
 // '已开启' and '未开启' always come in pairs: every one of
 // the 11 ternary lines carries both, once each.
 import 'dart:io';
@@ -22,8 +24,8 @@ int _count(String region, String needle) =>
     needle.allMatches(region).length;
 
 void main() {
-  test('total: 35 开启 across the library', () {
-    expect(_count(_lib(), '开启'), 35);
+  test('total: 36 开启 across the library', () {
+    expect(_count(_lib(), '开启'), 36);
   });
 
   test('state words: 已开启 x12, 未开启 x16, always paired', () {
@@ -46,7 +48,8 @@ void main() {
     final src = _lib();
     expect(_count(src, '正在开启广播…'), 1);
     expect(_count(src, '广播未开启'), 1);
-    expect(_count(src, '重新开启监听'), 1);
+    // Button label + the v0.6.353 dead-listener warning quoting it.
+    expect(_count(src, '重新开启监听'), 2);
     expect(_count(src, '去开启无障碍'), 1);
     expect(_count(src, '去「权限检查」里开启后回来扫。'), 1);
     expect(_count(src, '开启中'), 1);
