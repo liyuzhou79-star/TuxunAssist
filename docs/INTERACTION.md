@@ -17433,6 +17433,25 @@ _shareCode 的三元两支各
 
 钉账（test/assist_other_wording_surfaces_test.dart）：总数 6；「'协助别人'」×3（467/320/2770）；设置行 ×1（392，由 #166 钉过）；「只清除这台手机上「你协助别人」的记录。」×1（2287）；「tapping 协助别人 by hand」×1（main 177，本版新钉）。本版无行为变更、无界面变更、无动画变更。
 
+## 三阶跨面复查 #177：版本句式设计（v0.6.390）
+
+全库「版本」4 处。版本只说两件事：本 App 的版本号，和 Shizuku 的版本新旧。
+
+分组：
+
+- 本版版本 ×2：settings_page:365 关于行 '版本：$kAppVersion' + main:1522 关于行 const Text('版本 $kAppVersion')。
+- Shizuku 版本 ×2：native_bridge:657 'Shizuku 版本太旧，请先更新 Shizuku。' + main:1020 '没启动成功，可能和 Shizuku 版本有关。'。
+
+对照（审计结论）：
+
+- 总数 4 = 本版 2 + Shizuku 2；四处各在一行，没有一行 2 处。
+- 两件事分得清：365/1522 说的是本 App 自己的版本号（关于页/设置页各一行，写的是同一个 kAppVersion）；657/1020 说的是 Shizuku 的版本（太旧了要更新、启动失败可能和版本有关）。
+- 657 行同时含「请」（#175 共用行）——各版只钉自己的词，本版只钉「版本」，不重钉「请」。
+- 本版新钉一处：main:1020「没启动成功，可能和 Shizuku 版本有关。」此前未被任何测试钉住；其余 3 处由 app_version_surfaces/diagnostics_surfaces/about_page_surfaces/shizuku_request_hint 钉过（核对、不重钉）。
+- 无漂移、无行为变更。
+
+钉账（test/version_wording_surfaces_test.dart）：总数 4；本版版本 ×2（「版本 $kAppVersion」×1 + 「版本：$kAppVersion」×1）；Shizuku 版本 ×2（「Shizuku 版本太旧」×1 + 「和 Shizuku 版本有关」×1）；其中本版新钉：1020 整句「没启动成功，可能和 Shizuku 版本有关。」×1。本版无行为变更、无界面变更、无动画变更。
+
 ## 三阶跨面复查 #176：设置句式设计（v0.6.389）
 
 全库「设置」4 处。设置只说两件事：设置页这个地方，和把某项设置好。
@@ -17451,6 +17470,8 @@ _shareCode 的三元两支各
 - 无漂移、无行为变更。
 
 钉账（test/settings_wording_surfaces_test.dart）：总数 4；页名 const Text('设置') ×2；「设置 PIN」×1；「打开无障碍设置」×1；分项钉在 home_group_entries/home_page_surfaces/appbar_titles/dialog_title_surfaces/open_wording，本版不重复钉。本版无行为变更、无界面变更、无动画变更。
+
+- v0.6.389 三阶跨面 #176 设置句式落地：审计确认全库「设置」4 处、无缺口——设置只说两件事：设置页这个地方，和把某项设置好。页名 2 处（首页入口、设置页标题）、动词 2 处（设置 PIN、打开无障碍设置）。4 处此前已被各分面测试逐行钉过，本版只做总数复核。本地门全绿后发布（995 Dart + 19 Rust，analyze 干净）。新钉账 settings_wording_surfaces（3 测）逐项锁总数与名词/动词分法。本版无行为变更；本地门全绿后发布。
 
 ## 三阶跨面复查 #175：祈使请句式设计（v0.6.388）
 
