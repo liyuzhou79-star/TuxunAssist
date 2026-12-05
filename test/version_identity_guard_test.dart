@@ -17,8 +17,8 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('the tree carries the intended version identity', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec.contains('version: 0.6.408+437'), isTrue);
+    expect(pubspec.contains('version: 0.6.409+438'), isTrue);
     final main = File('lib/main.dart').readAsStringSync();
-    expect(main.contains("kAppVersion = '0.6.408'"), isTrue);
+    expect(main.contains("kAppVersion = '0.6.409'"), isTrue);
   });
 }
