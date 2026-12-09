@@ -6,6 +6,7 @@
 // are neutralised before counting so type-scale values cannot
 // pollute the size census.
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 
@@ -50,5 +51,51 @@ void main() {
     // (were comma-form 18, like the two history empty faces).
     expect(_count('size: 20'), 0);
     expect(_count('size: 18,'), 0);
+  });
+
+  test('launcher icon graphic sits inside the 66dp safe zone', () async {
+    // v0.6.422 icon-size fix: the blue chevron filled 0.609 wide
+    // x 0.766 tall of the launcher frame, so the desktop icon
+    // read bigger than its neighbours. The graphic is now scaled
+    // down and centred inside the 66/108 safe zone (<= 0.611 of
+    // the canvas in both directions). assets/app_icon.png is
+    // untouched on purpose: it doubles as the 30px in-app bar
+    // logo, where full-bleed is right; only the five mipmap
+    // launcher PNGs carry the scaled graphic.
+    const densities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'];
+    for (final d in densities) {
+      final bytes = File(
+        'android/app/src/main/res/mipmap-$d/ic_launcher.png',
+      ).readAsBytesSync();
+      final codec = await ui.instantiateImageCodec(bytes);
+      final image = (await codec.getNextFrame()).image;
+      final data =
+          await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      final pixels = data!.buffer.asUint8List();
+      final w = image.width;
+      final h = image.height;
+      var minX = w, minY = h, maxX = -1, maxY = -1;
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          final alpha = pixels[(y * w + x) * 4 + 3];
+          if (alpha >= 128) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      final bw = maxX - minX + 1;
+      final bh = maxY - minY + 1;
+      expect(bw / w, inInclusiveRange(0.40, 0.50),
+          reason: '$d graphic width fraction');
+      expect(bh / h, inInclusiveRange(0.55, 0.60),
+          reason: '$d graphic height fraction');
+      expect(((minX + maxX) / 2 - w / 2).abs() / w, lessThanOrEqualTo(0.02),
+          reason: '$d graphic horizontal centre');
+      expect(((minY + maxY) / 2 - h / 2).abs() / h, lessThanOrEqualTo(0.02),
+          reason: '$d graphic vertical centre');
+    }
   });
 }
