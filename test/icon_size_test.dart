@@ -54,14 +54,16 @@ void main() {
   });
 
   test('launcher icon graphic sits inside the 66dp safe zone', () async {
-    // v0.6.422 icon-size fix: the blue chevron filled 0.609 wide
-    // x 0.766 tall of the launcher frame, so the desktop icon
-    // read bigger than its neighbours. The graphic is now scaled
-    // down and centred inside the 66/108 safe zone (<= 0.611 of
-    // the canvas in both directions). assets/app_icon.png is
-    // untouched on purpose: it doubles as the 30px in-app bar
-    // logo, where full-bleed is right; only the five mipmap
-    // launcher PNGs carry the scaled graphic.
+    // v0.6.423 new original icon: the old icon turned out to be
+    // the Flutter logo itself, so the launcher icon is now a
+    // hand-drawn puzzle on a deep navy rounded square (light
+    // piece top-left, medium stepped piece middle, blue-gray
+    // piece bottom-right). The whole tile is centred inside the
+    // 66/108 safe zone (<= 0.611 of the canvas in both
+    // directions). assets/app_icon.png carries the same graphic
+    // full-bleed (it doubles as the 30px in-app bar logo, where
+    // full-bleed is right), so the two agree again — the
+    // v0.6.422 mipmap/master split is closed.
     const densities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'];
     for (final d in densities) {
       final bytes = File(
@@ -88,14 +90,75 @@ void main() {
       }
       final bw = maxX - minX + 1;
       final bh = maxY - minY + 1;
-      expect(bw / w, inInclusiveRange(0.40, 0.50),
+      expect(bw / w, inInclusiveRange(0.56, 0.61),
           reason: '$d graphic width fraction');
-      expect(bh / h, inInclusiveRange(0.55, 0.60),
+      expect(bh / h, inInclusiveRange(0.56, 0.61),
           reason: '$d graphic height fraction');
       expect(((minX + maxX) / 2 - w / 2).abs() / w, lessThanOrEqualTo(0.02),
           reason: '$d graphic horizontal centre');
       expect(((minY + maxY) / 2 - h / 2).abs() / h, lessThanOrEqualTo(0.02),
           reason: '$d graphic vertical centre');
     }
+  });
+
+  test('all three puzzle pieces stay visible against each other', () async {
+    // v0.6.423: the 16号改 draft failed exactly here — its
+    // bottom-right piece was as dark as the navy tile and
+    // vanished on the desktop. Sample 5x5 patches from the
+    // xxxhdpi icon (tile spans 40..152 of the 192 canvas):
+    // light piece (61, 53), medium bar (93, 90), blue-gray
+    // piece (125, 125), navy tile (133, 53). Every pair must
+    // be far apart in RGB, and the blue-gray piece must be
+    // clearly brighter than the navy tile.
+    final bytes = File(
+      'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png',
+    ).readAsBytesSync();
+    final codec = await ui.instantiateImageCodec(bytes);
+    final image = (await codec.getNextFrame()).image;
+    final data =
+        await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    final pixels = data!.buffer.asUint8List();
+    final w = image.width;
+    List<double> patch(int cx, int cy) {
+      var r = 0.0, g = 0.0, b = 0.0;
+      for (var y = cy - 2; y <= cy + 2; y++) {
+        for (var x = cx - 2; x <= cx + 2; x++) {
+          final i = (y * w + x) * 4;
+          r += pixels[i];
+          g += pixels[i + 1];
+          b += pixels[i + 2];
+        }
+      }
+      return [r / 25, g / 25, b / 25];
+    }
+
+    double dist(List<double> a, List<double> c) {
+      var s = 0.0;
+      for (var i = 0; i < 3; i++) {
+        s += (a[i] - c[i]) * (a[i] - c[i]);
+      }
+      return s;
+    }
+
+    double luminance(List<double> c) =>
+        0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+
+    final light = patch(61, 53);
+    final medium = patch(93, 90);
+    final gray = patch(125, 125);
+    final navy = patch(133, 53);
+    // Squared RGB distance > 40^2 for every pair of pieces.
+    expect(dist(light, medium), greaterThan(1600.0),
+        reason: 'light vs medium pieces');
+    expect(dist(medium, gray), greaterThan(1600.0),
+        reason: 'medium vs blue-gray pieces');
+    expect(dist(light, gray), greaterThan(1600.0),
+        reason: 'light vs blue-gray pieces');
+    expect(dist(gray, navy), greaterThan(1600.0),
+        reason: 'blue-gray piece vs navy tile');
+    // The bottom-right piece must read clearly brighter than
+    // the tile it sits on.
+    expect(luminance(gray) - luminance(navy), greaterThan(40.0),
+        reason: 'blue-gray piece brighter than navy tile');
   });
 }
